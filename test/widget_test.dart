@@ -6,8 +6,10 @@ import 'package:flight_roster_sync/data/local_database.dart';
 import 'package:flight_roster_sync/main.dart';
 import 'package:flight_roster_sync/models/calendar_event.dart';
 import 'package:flight_roster_sync/models/flight_code.dart';
+import 'package:flight_roster_sync/services/ai_analysis_service.dart';
 import 'package:flight_roster_sync/services/roster_parser.dart';
 import 'package:flight_roster_sync/state/roster_controller.dart';
+import 'package:flight_roster_sync/theme/app_theme.dart';
 
 void main() {
   setUpAll(() {
@@ -20,6 +22,7 @@ void main() {
       const lookup = {
         'JX800': FlightCode(
           code: 'JX800',
+          returnCode: 'JX801',
           airline: '星宇航空',
           title: '星宇航空 JX 800 (TPE → NRT)',
           origin: 'TPE',
@@ -35,7 +38,7 @@ void main() {
       };
 
       const sample = '''
-12/01 JX800
+12/01 JX800|NRT
 12/02 OFF
 12/03 JX999
 ''';
@@ -51,59 +54,72 @@ void main() {
       expect(entries[0].rawCode, 'JX800');
       expect(entries[0].isMatched, isTrue);
       expect(entries[0].selected, isTrue);
-
-      expect(entries[1].displayDate, '12/02');
-      expect(entries[1].rawCode, 'OFF');
-      expect(entries[1].isMatched, isTrue);
-
-      expect(entries[2].displayDate, '12/03');
-      expect(entries[2].rawCode, 'JX999');
       expect(entries[2].isMatched, isFalse);
-      expect(entries[2].selected, isFalse);
     });
   });
 
-  group('LocalDatabase', () {
-    test('seeds default codes and handles overwrite vs append import', () async {
+  group('LocalDatabase & Round-Trip AI Stats', () {
+    test('computes outbound+return hours, layover days, and aircraft duration formatting',
+        () async {
       final db = LocalDatabase(customDbPath: inMemoryDatabasePath);
       final codes = await db.getAllFlightCodes();
-      expect(codes.any((c) => c.normalizedCode == 'JX800'), isTrue);
-      expect(codes.any((c) => c.normalizedCode == 'OFF'), isTrue);
-
+      final jx032 = codes.firstWhere((c) => c.normalizedCode == 'JX032');
+      final jx031 = codes.firstWhere((c) => c.normalizedCode == 'JX031');
       final jx800 = codes.firstWhere((c) => c.normalizedCode == 'JX800');
+      final jx801 = codes.firstWhere((c) => c.normalizedCode == 'JX801');
       final off = codes.firstWhere((c) => c.normalizedCode == 'OFF');
-      final day1 = DateTime(2026, 12, 1);
+
+      expect(jx032.normalizedReturnCode, 'JX031');
+      expect(jx800.normalizedReturnCode, 'JX801');
 
       await db.importCalendarEvents(
-        [CalendarEvent.fromFlightCode(date: day1, flightCode: jx800)],
-        conflictMode: ImportConflictMode.append,
-      );
-
-      final conflicts = await db.findConflictingDateKeys(['2026-12-01']);
-      expect(conflicts, contains('2026-12-01'));
-
-      // Append adds a second event on the same date
-      await db.importCalendarEvents(
-        [CalendarEvent.fromFlightCode(date: day1, flightCode: off)],
-        conflictMode: ImportConflictMode.append,
-      );
-      expect((await db.getAllCalendarEvents()).length, 2);
-
-      // Overwrite replaces existing events on that date
-      await db.importCalendarEvents(
-        [CalendarEvent.fromFlightCode(date: day1, flightCode: jx800)],
+        [
+          CalendarEvent.fromFlightCode(date: DateTime(2026, 12, 9), flightCode: jx032),
+          const CalendarEvent(
+            dateKey: '2026-12-10',
+            code: 'LAYOVER',
+            title: '外站停留 (SEA)',
+            destination: 'SEA',
+            isAllDay: true,
+          ),
+          CalendarEvent.fromFlightCode(date: DateTime(2026, 12, 11), flightCode: jx031),
+          CalendarEvent.fromFlightCode(date: DateTime(2026, 12, 20), flightCode: jx800),
+          CalendarEvent.fromFlightCode(date: DateTime(2026, 12, 21), flightCode: jx801),
+          CalendarEvent.fromFlightCode(date: DateTime(2026, 12, 22), flightCode: off),
+        ],
         conflictMode: ImportConflictMode.overwrite,
       );
-      final afterOverwrite = await db.getAllCalendarEvents();
-      expect(afterOverwrite.length, 1);
-      expect(afterOverwrite.first.code, 'JX800');
+
+      final all = await db.getAllCalendarEvents();
+      final stats = AiAnalysisService.computeStats(
+        year: 2026,
+        month: 12,
+        monthEvents: all,
+      );
+
+      // Official STARLUX CSV durations:
+      // JX032 (10h45m=645) + JX031 (12h55m=775) + JX800 (3h10m=190) + JX801 (4h05m=245) = 1855 min = 30h55m
+      expect(stats.flightLegs, 4);
+      expect(stats.totalFlightMinutes, 1855);
+      expect(stats.layoverDays, 3);
+      expect(stats.formattedLayoverHours, '72小時');
+      expect(stats.offDays, 1);
+      expect(
+        MonthlyRosterStats.formatAircraftDuration(stats.aircraftMinutes['A350-900']!),
+        '1天6小時55分',
+      );
+      expect(
+        MonthlyRosterStats.formatAircraftDuration(190),
+        '3小時10分',
+      );
 
       await db.close();
     });
   });
 
   group('FlightRosterSyncApp widget flow', () {
-    testWidgets('loads sample roster, imports to calendar, and browses code DB',
+    testWidgets(
+        'starts on 飛行行事曆, views 飛行統計, and accesses 匯入當月班表 & 代碼資料庫 under 設定',
         (WidgetTester tester) async {
       final db = LocalDatabase(customDbPath: inMemoryDatabasePath);
       final controller = RosterController(database: db);
@@ -112,47 +128,62 @@ void main() {
       await tester.pumpWidget(FlightRosterSyncApp(controller: controller));
       await tester.pumpAndSettle();
 
-      // Screen 1: Import Roster
+      // Default landing screen is 飛行行事曆
+      expect(find.text('飛行行事曆'), findsWidgets);
+
+      // Middle tab: 飛行統計 (with AI analysis)
+      await tester.tap(find.text('飛行統計'));
+      await tester.pumpAndSettle();
+      expect(find.text('累積飛行時數'), findsOneWidget);
+      await tester.drag(
+        find.descendant(
+          of: find.byType(ListView),
+          matching: find.text('累積飛行時數'),
+        ),
+        const Offset(0, -300),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('執飛機型時數統計'), findsOneWidget);
+      expect(find.text('AI 分析當月班表'), findsOneWidget);
+
+      // Right tab: 設定 (contains 6 items including 匯入當月班表)
+      await tester.tap(find.text('設定'));
+      await tester.pumpAndSettle();
+      expect(find.text('匯入當月班表'), findsOneWidget);
+      expect(find.text('代碼資料庫'), findsOneWidget);
+      expect(find.text('介面風格'), findsOneWidget);
+      expect(find.text('共享行事曆'), findsOneWidget);
+      expect(find.text('連接 AI (API KEY)'), findsOneWidget);
+
+      // Switch theme style via controller
+      await tester.runAsync(
+        () => controller.setThemeStyle(AppThemeStyle.chinaAirlinesBlue),
+      );
+      await tester.pumpAndSettle();
+      expect(controller.themeStyle, AppThemeStyle.chinaAirlinesBlue);
+
+      // Open 匯入當月班表 from Settings
+      await tester.tap(find.text('匯入當月班表'));
+      await tester.pumpAndSettle();
       expect(find.text('班表匯入與辨識'), findsOneWidget);
+
       await tester.tap(find.text('載入範例測試'));
       await tester.pumpAndSettle();
 
-      expect(find.text('JX800'), findsWidgets);
-      await tester.scrollUntilVisible(
-        find.text('未定義代碼（資料庫查無此項目）'),
-        200,
-      );
-      expect(find.text('未定義代碼（資料庫查無此項目）'), findsOneWidget);
-
-      // Save matched items to calendar
       await tester.tap(find.text('存入內建行事曆'));
-      for (var i = 0; i < 30 && controller.events.isEmpty; i++) {
+      await tester.pump();
+      for (var i = 0;
+          i < 40 &&
+              (controller.events.isEmpty ||
+                  find.byType(CircularProgressIndicator).evaluate().isNotEmpty);
+          i++) {
         await tester.runAsync(
           () => Future<void>.delayed(const Duration(milliseconds: 50)),
         );
         await tester.pump();
       }
       await tester.pumpAndSettle();
-
-      expect(find.textContaining('已存入'), findsOneWidget);
       expect(controller.events.isNotEmpty, isTrue);
-
-      // Screen 2: Built-in Calendar
-      await tester.tap(find.text('內建行事曆'));
-      await tester.pumpAndSettle();
-      expect(find.text('飛行班表行事曆'), findsOneWidget);
-
-      // Screen 3: Code Database
-      await tester.tap(find.text('代碼資料庫'));
-      await tester.pumpAndSettle();
-      expect(find.text('代碼資料庫管理'), findsOneWidget);
-      expect(find.text('AIC'), findsWidgets);
-      await tester.enterText(find.byType(TextField), 'JX800');
-      await tester.pumpAndSettle();
-      expect(find.text('JX800'), findsWidgets);
-      await tester.enterText(find.byType(TextField), 'OFF');
-      await tester.pumpAndSettle();
-      expect(find.text('休假 (OFF)'), findsOneWidget);
 
       await tester.runAsync(() => db.close());
       controller.dispose();

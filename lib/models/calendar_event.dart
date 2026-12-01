@@ -6,6 +6,9 @@ class CalendarEvent {
   /// Stored as 'YYYY-MM-DD' for unambiguous local date indexing.
   final String dateKey;
   final String code;
+  final String pairingId;
+  final String pairingStartDate;
+  final String pairingEndDate;
   final String airline;
   final String title;
   final String origin;
@@ -24,6 +27,9 @@ class CalendarEvent {
     this.id,
     required this.dateKey,
     required this.code,
+    this.pairingId = '',
+    this.pairingStartDate = '',
+    this.pairingEndDate = '',
     this.airline = '',
     required this.title,
     this.origin = '',
@@ -62,7 +68,10 @@ class CalendarEvent {
       code.toUpperCase() == 'OFF' ||
       code.toUpperCase() == 'DO' ||
       code.toUpperCase() == 'REST' ||
-      (isAllDay && origin.isEmpty && destination.isEmpty);
+      (isAllDay &&
+          code.toUpperCase() != 'LAYOVER' &&
+          origin.isEmpty &&
+          destination.isEmpty);
 
   String get routeSummary {
     if (origin.isEmpty && destination.isEmpty) return '';
@@ -96,10 +105,16 @@ class CalendarEvent {
   factory CalendarEvent.fromFlightCode({
     required DateTime date,
     required FlightCode flightCode,
+    String pairingId = '',
+    String pairingStartDate = '',
+    String pairingEndDate = '',
   }) {
     return CalendarEvent(
       dateKey: formatDateKey(date),
       code: flightCode.normalizedCode,
+      pairingId: pairingId,
+      pairingStartDate: pairingStartDate,
+      pairingEndDate: pairingEndDate,
       airline: flightCode.airline,
       title: flightCode.title,
       origin: flightCode.origin,
@@ -120,6 +135,9 @@ class CalendarEvent {
     int? id,
     String? dateKey,
     String? code,
+    String? pairingId,
+    String? pairingStartDate,
+    String? pairingEndDate,
     String? airline,
     String? title,
     String? origin,
@@ -138,6 +156,9 @@ class CalendarEvent {
       id: id ?? this.id,
       dateKey: dateKey ?? this.dateKey,
       code: code ?? this.code,
+      pairingId: pairingId ?? this.pairingId,
+      pairingStartDate: pairingStartDate ?? this.pairingStartDate,
+      pairingEndDate: pairingEndDate ?? this.pairingEndDate,
       airline: airline ?? this.airline,
       title: title ?? this.title,
       origin: origin ?? this.origin,
@@ -159,6 +180,9 @@ class CalendarEvent {
       if (id != null) 'id': id,
       'date_key': dateKey,
       'code': code.trim().toUpperCase(),
+      'pairing_id': pairingId,
+      'pairing_start_date': pairingStartDate,
+      'pairing_end_date': pairingEndDate,
       'airline': airline,
       'title': title,
       'origin': origin,
@@ -182,6 +206,9 @@ class CalendarEvent {
       id: map['id'] as int?,
       dateKey: map['date_key'] as String? ?? '',
       code: (map['code'] as String? ?? '').trim().toUpperCase(),
+      pairingId: map['pairing_id'] as String? ?? '',
+      pairingStartDate: map['pairing_start_date'] as String? ?? '',
+      pairingEndDate: map['pairing_end_date'] as String? ?? '',
       airline: map['airline'] as String? ?? '',
       title: map['title'] as String? ?? '',
       origin: map['origin'] as String? ?? '',

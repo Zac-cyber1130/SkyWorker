@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 
 import 'screens/home_shell.dart';
 import 'state/roster_controller.dart';
+import 'theme/app_theme.dart';
 
 void main() {
   WidgetsFlutterBinding.ensureInitialized();
@@ -44,32 +45,16 @@ class _FlightRosterSyncAppState extends State<FlightRosterSyncApp> {
 
   @override
   Widget build(BuildContext context) {
-    final colorScheme = ColorScheme.fromSeed(
-      seedColor: const Color(0xFF0F2942),
-      secondary: const Color(0xFFC89B3C),
-      brightness: Brightness.light,
-    );
-
-    return MaterialApp(
-      title: '飛行班表小幫手',
-      debugShowCheckedModeBanner: false,
-      theme: ThemeData(
-        useMaterial3: true,
-        colorScheme: colorScheme,
-        scaffoldBackgroundColor: const Color(0xFFF4F7FA),
-        appBarTheme: AppBarTheme(
-          centerTitle: false,
-          backgroundColor: colorScheme.surface,
-          foregroundColor: colorScheme.onSurface,
-          elevation: 0,
-          scrolledUnderElevation: 1,
-        ),
-        navigationBarTheme: NavigationBarThemeData(
-          backgroundColor: colorScheme.surface,
-          indicatorColor: colorScheme.primaryContainer,
-        ),
-      ),
-      home: HomeShell(controller: _controller),
+    return ListenableBuilder(
+      listenable: _controller,
+      builder: (context, _) {
+        return MaterialApp(
+          title: '飛行班表小幫手',
+          debugShowCheckedModeBanner: false,
+          theme: AppTheme.build(_controller.themeStyle),
+          home: HomeShell(controller: _controller),
+        );
+      },
     );
   }
 }

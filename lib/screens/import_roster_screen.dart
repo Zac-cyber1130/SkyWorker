@@ -333,6 +333,7 @@ class _ImportRosterScreenState extends State<ImportRosterScreen> {
       body: Column(
         children: [
           _buildUploadHeader(theme),
+          _buildBottomActionBar(theme, selectedMatchedCount),
           if (_isRecognizing)
             const Expanded(
               child: Center(
@@ -358,7 +359,6 @@ class _ImportRosterScreenState extends State<ImportRosterScreen> {
                 },
               ),
             ),
-          _buildBottomActionBar(theme, selectedMatchedCount),
         ],
       ),
     );

@@ -82,6 +82,20 @@ class _CodeDatabaseScreenState extends State<CodeDatabaseScreen> {
         return Scaffold(
           appBar: AppBar(
             title: const Text('代碼資料庫管理'),
+            actions: [
+              IconButton(
+                tooltip: '重新匯入最新內建代碼',
+                icon: const Icon(Icons.system_update_alt),
+                onPressed: () async {
+                  final count =
+                      await widget.controller.syncBundledDefaultCodes();
+                  if (!context.mounted) return;
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    SnackBar(content: Text('已同步最新內建班表代碼（共 $count 筆）')),
+                  );
+                },
+              ),
+            ],
           ),
           floatingActionButton: FloatingActionButton.extended(
             onPressed: () => _openEditor(),

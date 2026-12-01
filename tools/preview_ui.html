@@ -1,357 +1,419 @@
 <!DOCTYPE html>
-<html lang="zh-Hant">
+<html lang="zh-Hant" data-theme="starlux_gold">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>飛行班表小幫手 (FlightRoster Sync) - 真實 OCR 測試介面</title>
+  <title>飛行班表小幫手 · FlightRoster Sync</title>
   <style>
-    :root {
-      --bg: #f4f7fa;
+    :root,
+    [data-theme="starlux_gold"] {
+      --header-bg-start: #282322;
+      --header-bg-end: #1d1a1a;
+      --header-fg: #f8f6f2;
+      --primary: #231f20;
+      --primary-hover: #3c3430;
+      --accent: #9b7e52;
+      --accent-light: #c9ab78;
+      --accent-soft: #f2ece1;
+      --accent-btn-start: #a88a5b;
+      --accent-btn-end: #8b6e42;
+      --page-bg: #f8f6f2;
+      --page-glow: rgba(201, 171, 120, 0.14);
       --card: #ffffff;
-      --border: #dde4ec;
-      --text: #0f2942;
-      --muted: #5a6b7c;
-      --primary: #0f2942;
-      --primary-fg: #ffffff;
-      --accent: #c89b3c;
-      --red-bg: #fce8e8;
-      --red-fg: #8b0d0e;
-      --blue-bg: #e3f0fb;
-      --blue-fg: #0b5a94;
-      --green-bg: #e5f5ea;
-      --green-fg: #1d6f3c;
-      --gray-bg: #eceff2;
-      --gray-fg: #4b5563;
-      --warn-bg: #fef3c7;
-      --warn-fg: #92400e;
-      --warn-border: #f59e0b;
-      --danger: #dc2626;
+      --border: #e6dfd5;
+      --border-strong: #d4c8b8;
+      --text: #231f20;
+      --muted: #6e6761;
+      --flight-bg: #f9ebeb;
+      --flight-fg: #8b1a1a;
+      --flight-border: #e7c5c5;
+      --layover-bg: #f5efe6;
+      --layover-fg: #7a5828;
+      --duty-bg: #eaf2f9;
+      --duty-fg: #155a8a;
+      --standby-bg: #ebf3ee;
+      --standby-fg: #2f6142;
+      --off-bg: #efece7;
+      --off-fg: #5e5852;
+      --warn-bg: #fdf5e6;
+      --warn-fg: #9a6312;
+      --warn-border: #d9a441;
+      --danger: #a62626;
     }
+
+    [data-theme="eva_green"] {
+      --header-bg-start: #00653a;
+      --header-bg-end: #004c2b;
+      --header-fg: #ffffff;
+      --primary: #005a32;
+      --primary-hover: #007342;
+      --accent: #e87722;
+      --accent-light: #f3a15f;
+      --accent-soft: #e3f2ea;
+      --accent-btn-start: #007544;
+      --accent-btn-end: #005a32;
+      --page-bg: #f3f8f5;
+      --page-glow: rgba(0, 139, 77, 0.10);
+      --card: #ffffff;
+      --border: #d7e6dd;
+      --border-strong: #bcd6c6;
+      --text: #142b1f;
+      --muted: #526b5d;
+      --flight-bg: #e3f3ea;
+      --flight-fg: #005a32;
+      --flight-border: #b6dec7;
+      --layover-bg: #fef1e6;
+      --layover-fg: #b8560f;
+      --duty-bg: #eaf2f9;
+      --duty-fg: #155a8a;
+      --standby-bg: #fef1e6;
+      --standby-fg: #b8560f;
+      --off-bg: #eef2ef;
+      --off-fg: #526058;
+      --warn-bg: #fdf5e6;
+      --warn-fg: #9a6312;
+      --warn-border: #d9a441;
+      --danger: #b91c1c;
+    }
+
+    [data-theme="china_airlines_blue"] {
+      --header-bg-start: #003b71;
+      --header-bg-end: #002952;
+      --header-fg: #ffffff;
+      --primary: #003b71;
+      --primary-hover: #0a4e8c;
+      --accent: #c8102e;
+      --accent-light: #e57b8d;
+      --accent-soft: #e6eff8;
+      --accent-btn-start: #004b8d;
+      --accent-btn-end: #003466;
+      --page-bg: #f4f7fb;
+      --page-glow: rgba(0, 59, 113, 0.10);
+      --card: #ffffff;
+      --border: #d8e2ee;
+      --border-strong: #bccde0;
+      --text: #10233a;
+      --muted: #55667a;
+      --flight-bg: #e7f0fa;
+      --flight-fg: #003b71;
+      --flight-border: #bfd5ee;
+      --layover-bg: #f8e8ec;
+      --layover-fg: #a6142e;
+      --duty-bg: #f8e8ec;
+      --duty-fg: #a6142e;
+      --standby-bg: #ebf3ee;
+      --standby-fg: #2f6142;
+      --off-bg: #edf1f5;
+      --off-fg: #525f6d;
+      --warn-bg: #fdf5e6;
+      --warn-fg: #9a6312;
+      --warn-border: #d9a441;
+      --danger: #c8102e;
+    }
+
     * { box-sizing: border-box; }
     body {
       margin: 0;
-      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "Noto Sans TC", sans-serif;
-      background: var(--bg);
+      font-family: -apple-system, BlinkMacSystemFont, "Noto Sans TC", "PingFang TC", "Microsoft JhengHei", sans-serif;
+      background: radial-gradient(circle at top center, var(--page-glow), transparent 42%), var(--page-bg);
       color: var(--text);
       font-size: 14px;
-      line-height: 1.45;
+      line-height: 1.5;
+      -webkit-font-smoothing: antialiased;
     }
     .shell {
       max-width: 520px;
       margin: 0 auto;
       min-height: 100vh;
-      background: var(--bg);
+      background: var(--page-bg);
       border-left: 1px solid var(--border);
       border-right: 1px solid var(--border);
       display: flex;
       flex-direction: column;
+      box-shadow: 0 0 40px rgba(0, 0, 0, 0.06);
     }
+
     header {
-      position: sticky;
-      top: 0;
-      z-index: 20;
-      background: var(--card);
-      border-bottom: 1px solid var(--border);
-      padding: 12px 16px;
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      gap: 8px;
+      position: sticky; top: 0; z-index: 25;
+      background: linear-gradient(180deg, var(--header-bg-start) 0%, var(--header-bg-end) 100%);
+      color: var(--header-fg);
+      padding: 13px 16px;
+      display: flex; align-items: center; justify-content: space-between; gap: 10px;
+      border-bottom: 2px solid var(--accent);
+      box-shadow: 0 4px 16px rgba(0, 0, 0, 0.18);
     }
-    header h1 { margin: 0; font-size: 16px; display: flex; align-items: center; gap: 6px; }
-    header .sub { font-size: 12px; color: var(--muted); }
-    main { flex: 1; padding: 14px 14px 86px; }
+    .brand { display: flex; align-items: center; gap: 11px; min-width: 0; }
+    .brand-logo {
+      width: 42px; height: 42px; border-radius: 12px;
+      background: #faf7f2; border: 1.5px solid var(--accent-light);
+      padding: 2px; object-fit: cover; flex-shrink: 0;
+    }
+    .brand-title { margin: 0; font-size: 15px; font-weight: 700; letter-spacing: 0.04em; color: #fff; line-height: 1.25; }
+    .brand-en { font-family: Georgia, serif; font-size: 10px; letter-spacing: 0.18em; text-transform: uppercase; color: var(--accent-light); margin-top: 2px; }
+    .btn-header {
+      background: rgba(255, 255, 255, 0.10); border: 1px solid rgba(255, 255, 255, 0.28);
+      color: #fff; padding: 6px 11px; border-radius: 999px; font-size: 11px; font-weight: 600; cursor: pointer;
+    }
+    .btn-header:hover { background: rgba(255, 255, 255, 0.20); }
+
+    .section-kicker {
+      font-family: Georgia, serif; font-size: 10px; letter-spacing: 0.2em;
+      text-transform: uppercase; color: var(--accent); font-weight: 600; margin-bottom: 2px;
+    }
+    .section-heading {
+      font-size: 16px; font-weight: 700; color: var(--text);
+      margin: 0 0 12px; display: flex; align-items: center; justify-content: space-between; gap: 8px;
+    }
+
+    main { flex: 1; padding: 16px 15px 92px; }
     .card {
-      background: var(--card);
-      border: 1px solid var(--border);
-      border-radius: 14px;
-      padding: 14px;
-      margin-bottom: 12px;
+      background: var(--card); border: 1px solid var(--border);
+      border-radius: 14px; padding: 15px; margin-bottom: 12px;
+      box-shadow: 0 2px 10px rgba(0, 0, 0, 0.035);
     }
+    .card-hero { border-top: 3px solid var(--accent); box-shadow: 0 6px 20px rgba(0, 0, 0, 0.055); }
     .card.warn { border-color: var(--warn-border); }
+
     .row { display: flex; align-items: center; gap: 10px; }
     .row-wrap { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
     .between { justify-content: space-between; }
+
     .btn {
-      border: 1px solid var(--border);
-      background: var(--card);
-      color: var(--text);
-      padding: 7px 12px;
-      border-radius: 9px;
-      font-size: 12px;
-      font-weight: 600;
-      cursor: pointer;
-      display: inline-flex;
-      align-items: center;
-      gap: 5px;
+      border: 1px solid var(--border-strong); background: var(--card); color: var(--text);
+      padding: 7px 13px; border-radius: 8px; font-size: 12px; font-weight: 600;
+      cursor: pointer; display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+      transition: all 0.16s ease;
     }
-    .btn:hover { background: #eef3f8; }
-    .btn:disabled { opacity: 0.45; cursor: not-allowed; }
-    .btn-primary {
-      background: var(--primary);
-      color: var(--primary-fg);
-      border-color: var(--primary);
+    .btn:hover { background: var(--accent-soft); border-color: var(--accent); }
+    .btn:disabled { opacity: 0.42; cursor: not-allowed; }
+    .btn-primary { background: var(--primary); color: #fff; border-color: var(--primary); }
+    .btn-primary:hover { background: var(--primary-hover); border-color: var(--accent); color: #fff; }
+    .btn-accent {
+      background: linear-gradient(135deg, var(--accent-btn-start), var(--accent-btn-end));
+      color: #fff; border-color: var(--accent-btn-end);
     }
-    .btn-primary:hover { opacity: 0.92; background: var(--primary); }
-    .btn-sm { padding: 4px 9px; font-size: 12px; }
+    .btn-accent:hover { opacity: 0.92; color: #fff; }
+    .btn-sm { padding: 5px 10px; font-size: 11.5px; border-radius: 7px; }
     .btn-danger { color: var(--danger); border-color: transparent; background: transparent; }
+    .btn-danger:hover { background: #fbeaea; border-color: #e7c5c5; }
+
     .preview-thumb {
-      width: 72px;
-      height: 72px;
-      border-radius: 10px;
-      border: 1px solid var(--border);
-      background: #eef3f8;
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      overflow: hidden;
-      flex-shrink: 0;
-      font-size: 26px;
-      cursor: pointer;
+      width: 74px; height: 74px; border-radius: 12px;
+      border: 1px solid var(--border-strong); background: var(--page-bg);
+      display: flex; align-items: center; justify-content: center; overflow: hidden; flex-shrink: 0; cursor: pointer;
     }
     .preview-thumb img { width: 100%; height: 100%; object-fit: cover; }
+
     .badge {
-      display: inline-block;
-      padding: 2px 8px;
-      border-radius: 6px;
-      font-size: 12px;
-      font-weight: 700;
+      display: inline-flex; align-items: center; padding: 2px 8px;
+      border-radius: 5px; font-size: 11.5px; font-weight: 700;
     }
-    .badge-red { background: var(--red-bg); color: var(--red-fg); }
-    .badge-blue { background: var(--blue-bg); color: var(--blue-fg); }
-    .badge-green { background: var(--green-bg); color: var(--green-fg); }
-    .badge-gray { background: var(--gray-bg); color: var(--gray-fg); }
-    .badge-warn { background: var(--warn-bg); color: var(--warn-fg); }
+    .badge-red { background: var(--flight-bg); color: var(--flight-fg); border: 1px solid var(--flight-border); }
+    .badge-layover { background: var(--layover-bg); color: var(--layover-fg); border: 1px solid var(--border-strong); }
+    .badge-blue { background: var(--duty-bg); color: var(--duty-fg); }
+    .badge-green { background: var(--standby-bg); color: var(--standby-fg); }
+    .badge-gray { background: var(--off-bg); color: var(--off-fg); }
+    .badge-warn { background: var(--warn-bg); color: var(--warn-fg); border: 1px solid #f0cf85; }
+
     .muted { color: var(--muted); font-size: 12px; }
     .hidden { display: none !important; }
     .input, select, textarea {
-      width: 100%;
-      padding: 7px 10px;
-      border: 1px solid var(--border);
-      border-radius: 8px;
-      font-size: 12px;
-      background: #fff;
-      color: var(--text);
-      font-family: inherit;
+      width: 100%; padding: 8px 11px; border: 1px solid var(--border-strong);
+      border-radius: 8px; font-size: 12.5px; background: #fff; color: var(--text); font-family: inherit;
     }
+    .input:focus, textarea:focus { outline: none; border-color: var(--accent); }
     .grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
     .grid-3 { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 8px; }
+
+    /* Calendar with STARLUX-style continuous connected multi-day pairing bars */
     .cal-weekdays {
-      display: grid;
-      grid-template-columns: repeat(7, 1fr);
-      gap: 4px;
-      text-align: center;
-      font-size: 12px;
-      font-weight: 700;
-      color: var(--muted);
-      margin-bottom: 6px;
+      display: grid; grid-template-columns: repeat(7, 1fr); gap: 2px; text-align: center;
+      font-size: 11px; font-weight: 700; letter-spacing: 0.08em; color: var(--muted);
+      padding-bottom: 6px; border-bottom: 1px solid var(--border); margin-bottom: 6px;
     }
-    .cal-grid {
-      display: grid;
-      grid-template-columns: repeat(7, 1fr);
-      gap: 4px;
-    }
-    .cal-cell {
-      min-height: 58px;
+    .cal-grid { display: flex; flex-direction: column; gap: 4px; }
+    .cal-week {
       border: 1px solid var(--border);
-      border-radius: 9px;
+      border-radius: 10px;
       background: #fff;
-      padding: 4px 3px;
-      display: flex;
-      flex-direction: column;
-      align-items: center;
+      padding: 4px 2px 6px;
+    }
+    .cal-days-row {
+      display: grid;
+      grid-template-columns: repeat(7, 1fr);
       gap: 2px;
-      cursor: pointer;
+      margin-bottom: 4px;
     }
-    .cal-cell:hover { background: #f2f6fa; }
-    .cal-cell.selected {
-      border-color: var(--primary);
-      background: #e9f1f9;
-      box-shadow: inset 0 0 0 1px var(--primary);
-    }
-    .cal-cell.today { border-color: var(--accent); }
-    .cal-day-num { font-size: 12px; font-weight: 600; }
-    .cal-tag {
-      width: 100%;
+    .cal-day-btn {
+      border: 1px solid transparent;
+      border-radius: 7px;
+      background: transparent;
+      padding: 4px 2px;
       text-align: center;
-      font-size: 10px;
+      cursor: pointer;
+      font-size: 12px;
+      font-weight: 600;
+      color: var(--text);
+    }
+    .cal-day-btn:hover { background: var(--page-bg); }
+    .cal-day-btn.selected {
+      background: var(--accent-soft);
+      border-color: var(--accent);
+      color: var(--primary);
+      font-weight: 800;
+    }
+    .cal-day-btn.in-pairing {
+      background: var(--flight-bg);
+      color: var(--flight-fg);
       font-weight: 700;
-      padding: 1px 2px;
-      border-radius: 4px;
+    }
+    .cal-day-btn.today {
+      box-shadow: inset 0 -2px 0 var(--primary);
+    }
+    .cal-bars-row {
+      display: grid;
+      grid-template-columns: repeat(7, 1fr);
+      row-gap: 3px;
+      column-gap: 2px;
+      min-height: 22px;
+    }
+    .cal-bar {
+      border: none;
+      padding: 3px 4px;
+      font-size: 10.5px;
+      font-weight: 700;
+      text-align: center;
       white-space: nowrap;
       overflow: hidden;
       text-overflow: ellipsis;
+      cursor: pointer;
+      border-radius: 5px;
+      letter-spacing: 0.02em;
     }
-    .bottom-nav {
-      position: fixed;
-      bottom: 0;
-      left: 0;
-      right: 0;
-      z-index: 20;
+    .cal-bar.bar-flight {
+      background: #8b1a1a;
+      color: #ffffff;
     }
+    [data-theme="eva_green"] .cal-bar.bar-flight { background: #005a32; color: #fff; }
+    [data-theme="china_airlines_blue"] .cal-bar.bar-flight { background: #003b71; color: #fff; }
+    .cal-bar.bar-blue { background: #155a8a; color: #ffffff; }
+    .cal-bar.bar-green { background: #4c805c; color: #ffffff; }
+    .cal-bar.bar-gray { background: #a8a49e; color: #ffffff; }
+    .cal-bar.bar-cont-left { border-top-left-radius: 0; border-bottom-left-radius: 0; }
+    .cal-bar.bar-cont-right { border-top-right-radius: 0; border-bottom-right-radius: 0; }
+    .cal-bar.bar-active { outline: 2px solid var(--accent); outline-offset: 1px; }
+
+    /* Settings Vertical Icon Menu */
+    .settings-item {
+      width: 100%; text-align: left; background: var(--card); border: 1px solid var(--border);
+      border-radius: 15px; padding: 14px 15px; margin-bottom: 11px;
+      display: flex; align-items: center; gap: 14px; cursor: pointer;
+      box-shadow: 0 2px 10px rgba(0, 0, 0, 0.03); transition: all 0.16s ease;
+    }
+    .settings-item:hover { border-color: var(--accent); background: var(--accent-soft); transform: translateY(-1px); }
+    .settings-icon {
+      width: 48px; height: 48px; border-radius: 14px; flex-shrink: 0;
+      background: var(--accent-soft); border: 1px solid var(--border-strong);
+      display: flex; align-items: center; justify-content: center; font-size: 22px;
+    }
+    .settings-title { font-size: 14.5px; font-weight: 700; color: var(--text); }
+    .settings-sub { font-size: 12px; color: var(--muted); margin-top: 2px; }
+    .settings-arrow { margin-left: auto; color: var(--accent); font-weight: 700; font-size: 16px; }
+
+    .chip {
+      border: 1px solid var(--border-strong); background: var(--card); color: var(--text);
+      padding: 5px 11px; border-radius: 999px; font-size: 12px; font-weight: 600; cursor: pointer;
+    }
+    .chip.active { background: var(--primary); color: #fff; border-color: var(--primary); }
+
+    /* Bottom Navigation */
+    .bottom-nav { position: fixed; bottom: 0; left: 0; right: 0; z-index: 25; }
     .bottom-nav-inner {
-      max-width: 520px;
-      margin: 0 auto;
-      background: var(--card);
-      border-top: 1px solid var(--border);
-      border-left: 1px solid var(--border);
-      border-right: 1px solid var(--border);
-      display: grid;
-      grid-template-columns: repeat(3, 1fr);
+      max-width: 520px; margin: 0 auto; background: rgba(255, 255, 255, 0.96);
+      backdrop-filter: blur(10px); border-top: 1px solid var(--border);
+      border-left: 1px solid var(--border); border-right: 1px solid var(--border);
+      display: grid; grid-template-columns: repeat(3, 1fr);
+      box-shadow: 0 -4px 18px rgba(0, 0, 0, 0.06);
     }
     .nav-btn {
-      background: transparent;
-      border: none;
-      border-top: 2px solid transparent;
-      padding: 9px 4px;
-      cursor: pointer;
-      display: flex;
-      flex-direction: column;
-      align-items: center;
-      gap: 2px;
-      font-size: 12px;
-      color: var(--muted);
-      font-weight: 500;
+      background: transparent; border: none; border-top: 2.5px solid transparent;
+      padding: 9px 4px 10px; cursor: pointer;
+      display: flex; flex-direction: column; align-items: center; gap: 2px;
+      font-size: 11.5px; color: var(--muted); font-weight: 600;
     }
-    .nav-btn.active {
-      border-top-color: var(--primary);
-      color: var(--primary);
-      font-weight: 700;
-    }
+    .nav-btn.active { border-top-color: var(--accent); color: var(--text); background: var(--accent-soft); }
+    .nav-btn .nav-en { font-family: Georgia, serif; font-size: 9px; letter-spacing: 0.12em; color: var(--accent); }
+
     .spinner {
-      width: 18px;
-      height: 18px;
-      border: 2.5px solid #cbd5e1;
-      border-top-color: var(--primary);
-      border-radius: 50%;
-      animation: spin 0.7s linear infinite;
-      display: inline-block;
+      width: 18px; height: 18px; border: 2.5px solid var(--border-strong);
+      border-top-color: var(--accent); border-radius: 50%; animation: spin 0.7s linear infinite; display: inline-block;
     }
     @keyframes spin { to { transform: rotate(360deg); } }
+
     .toast {
-      position: fixed;
-      bottom: 76px;
-      left: 50%;
-      transform: translateX(-50%);
-      z-index: 50;
-      background: var(--primary);
-      color: #fff;
-      padding: 10px 14px;
-      border-radius: 10px;
-      font-size: 12px;
-      box-shadow: 0 6px 20px rgba(0, 0, 0, 0.2);
-      display: flex;
-      align-items: center;
-      gap: 12px;
-      max-width: 92%;
+      position: fixed; bottom: 78px; left: 50%; transform: translateX(-50%); z-index: 50;
+      background: var(--primary); color: #fff; border: 1px solid var(--accent);
+      padding: 10px 15px; border-radius: 10px; font-size: 12px;
+      box-shadow: 0 8px 24px rgba(0, 0, 0, 0.25); display: flex; align-items: center; gap: 12px; max-width: 92%;
     }
-    .toast button {
-      background: transparent;
-      border: none;
-      color: #fde68a;
-      font-weight: 700;
-      cursor: pointer;
-      text-decoration: underline;
-    }
+    .toast button { background: transparent; border: none; color: var(--accent-light); font-weight: 700; cursor: pointer; text-decoration: underline; }
+
     .modal-backdrop {
-      position: fixed;
-      inset: 0;
-      z-index: 60;
-      background: rgba(15, 23, 42, 0.55);
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      padding: 16px;
+      position: fixed; inset: 0; z-index: 60; background: rgba(15, 18, 22, 0.6);
+      backdrop-filter: blur(2px); display: flex; align-items: center; justify-content: center; padding: 16px;
     }
     .modal-box {
-      background: var(--card);
-      border-radius: 16px;
-      max-width: 440px;
-      width: 100%;
-      max-height: 85vh;
-      overflow-y: auto;
-      padding: 16px;
+      background: var(--card); border: 1px solid var(--border-strong); border-top: 3px solid var(--accent);
+      border-radius: 16px; max-width: 440px; width: 100%; max-height: 85vh; overflow-y: auto; padding: 18px;
     }
     .ocr-log {
-      background: #0f172a;
-      color: #e2e8f0;
-      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
-      font-size: 11px;
-      padding: 10px;
-      border-radius: 8px;
-      white-space: pre-wrap;
-      max-height: 200px;
-      overflow-y: auto;
-      margin-top: 8px;
+      background: #1d1a1a; color: #e8dfd2; font-family: ui-monospace, monospace; font-size: 11px;
+      padding: 10px 12px; border-radius: 8px; white-space: pre-wrap; max-height: 200px; overflow-y: auto; margin-top: 8px;
     }
+    .stat-card {
+      background: var(--card); border: 1px solid var(--border);
+      border-radius: 13px; padding: 12px 13px;
+    }
+    .stat-val { font-size: 16px; font-weight: 800; color: var(--text); margin-top: 4px; }
+    .stat-lbl { font-size: 11.5px; color: var(--muted); }
+    .aircraft-row {
+      display: flex; align-items: center; justify-content: space-between;
+      padding: 8px 0; border-bottom: 1px solid var(--border);
+    }
+    .aircraft-row:last-child { border-bottom: none; }
   </style>
 </head>
 <body>
   <div class="shell">
     <header>
-      <div>
-        <h1>✈️ 飛行班表小幫手</h1>
-        <div class="sub">FlightRoster Sync · 真實 Tesseract OCR 驗證版</div>
+      <div class="brand">
+        <img src="/api/app-logo" alt="FlightRoster Sync Logo" class="brand-logo" />
+        <div style="min-width:0;">
+          <h1 class="brand-title">飛行班表小幫手</h1>
+          <div class="brand-en">FLIGHTROSTER SYNC</div>
+        </div>
       </div>
-      <button id="btn-reset" class="btn btn-sm" type="button">重設資料</button>
+      <button id="btn-reset" class="btn-header" type="button">重設資料</button>
     </header>
 
     <main>
-      <!-- ==================== SCREEN 1: IMPORT ==================== -->
-      <section id="screen-import">
-        <div class="card">
-          <div class="row" style="align-items:flex-start;">
-            <div id="preview-box" class="preview-thumb" title="點擊檢視大圖">🖼️</div>
-            <div style="flex:1; min-width:0;">
-              <div id="upload-status" style="font-weight:700; margin-bottom:6px;">請上傳班表截圖或點擊下方實測按鈕</div>
-              <div class="row-wrap">
-                <label class="btn btn-primary">
-                  📷 選擇班表截圖
-                  <input id="file-input" type="file" accept="image/*" class="hidden" />
-                </label>
-              </div>
-              <div class="row-wrap" style="margin-top:8px;">
-                <button id="btn-test-attached-1" type="button" class="btn btn-sm">
-                  🧪 實測附件 S__45932595.jpg (2026.12)
-                </button>
-                <button id="btn-test-attached-2" type="button" class="btn btn-sm">
-                  🧪 實測附件 2026-12-01_085736.png (2024.01)
-                </button>
-              </div>
-            </div>
+      <!-- ==================== TAB 1 (DEFAULT): 飛行行事曆 ==================== -->
+      <section id="screen-calendar">
+        <div class="section-kicker">FLIGHT SCHEDULE</div>
+        <div class="section-heading">
+          <span id="calendar-screen-title">飛行行事曆</span>
+          <button id="btn-quick-import" class="btn btn-sm" type="button" onclick="jumpToImport()">📷 匯入班表</button>
+        </div>
+
+        <div id="owner-switcher-bar" class="hidden card" style="padding:10px 12px;">
+          <div class="row between">
+            <div id="owner-chips" class="row-wrap" style="gap:6px;"></div>
+            <button id="btn-sync-subs" class="btn btn-sm" type="button">🔄 同步</button>
           </div>
-
-          <div id="ocr-loading" class="hidden row" style="margin-top:12px; padding-top:10px; border-top:1px solid var(--border);">
-            <span class="spinner"></span>
-            <span class="muted" style="color:var(--primary); font-weight:600;">正在執行真實 Tesseract OCR 與星宇月曆格線辨識...</span>
-          </div>
-
-          <details id="ocr-log-details" class="hidden" style="margin-top:10px; padding-top:10px; border-top:1px solid var(--border);">
-            <summary class="muted" style="cursor:pointer; font-weight:600;">檢視本次 OCR 原始辨識紀錄</summary>
-            <div id="ocr-log-content" class="ocr-log"></div>
-          </details>
         </div>
 
-        <div id="ocr-summary-bar" class="hidden row between" style="margin-bottom:8px; padding:0 4px;">
-          <span id="ocr-meta-info" class="muted"></span>
-          <label class="muted" style="display:flex; align-items:center; gap:5px; cursor:pointer;">
-            <input id="chk-only-current-month" type="checkbox" checked />
-            僅勾選當月日期
-          </label>
-        </div>
-
-        <div id="ocr-list-container"></div>
-
-        <div class="card row between" style="margin-top:12px;">
-          <div id="import-selection-summary" class="muted" style="font-weight:600;">尚未勾選可存入行程</div>
-          <button id="btn-save-calendar" class="btn btn-primary" type="button" disabled>存入內建行事曆</button>
-        </div>
-      </section>
-
-      <!-- ==================== SCREEN 2: CALENDAR ==================== -->
-      <section id="screen-calendar" class="hidden">
-        <div class="card">
-          <div class="row between" style="margin-bottom:10px;">
+        <div class="card card-hero">
+          <div class="row between" style="margin-bottom:12px;">
             <button id="btn-prev-month" class="btn btn-sm" type="button">◀</button>
             <div style="text-align:center;">
               <div id="calendar-month-label" style="font-weight:700; font-size:15px;"></div>
@@ -363,43 +425,226 @@
             </div>
           </div>
           <div class="cal-weekdays">
-            <div style="color:var(--danger);">日</div>
-            <div>一</div><div>二</div><div>三</div><div>四</div><div>五</div>
-            <div style="color:var(--danger);">六</div>
+            <div style="color:var(--danger);">SUN</div>
+            <div>MON</div><div>TUE</div><div>WED</div><div>THU</div><div>FRI</div>
+            <div style="color:var(--danger);">SAT</div>
           </div>
           <div id="calendar-grid" class="cal-grid"></div>
         </div>
 
-        <div class="row between" style="margin:12px 4px 8px;">
+        <div class="row between" style="margin:14px 4px 8px;">
           <div>
             <div id="selected-day-title" style="font-weight:700; font-size:15px;"></div>
             <div id="selected-day-subtitle" class="muted"></div>
           </div>
-          <button id="btn-add-event" class="btn btn-primary btn-sm" type="button">＋ 新增行程</button>
+          <button id="btn-add-event" class="btn btn-accent btn-sm" type="button">＋ 新增行程</button>
         </div>
         <div id="day-events-list"></div>
       </section>
 
-      <!-- ==================== SCREEN 3: CODE DATABASE ==================== -->
-      <section id="screen-codes" class="hidden">
-        <div class="row" style="margin-bottom:12px;">
-          <input id="code-search" class="input" type="search" placeholder="搜尋代碼、航線、航空公司或備註..." />
-          <button id="btn-add-code" class="btn btn-primary" style="flex-shrink:0;" type="button">＋ 新增代碼</button>
+      <!-- ==================== TAB 2: 飛行統計（含 AI 分析當月班表） ==================== -->
+      <section id="screen-stats" class="hidden">
+        <div class="section-kicker">FLIGHT ANALYTICS</div>
+        <h2 class="section-heading">飛行統計與 AI 分析</h2>
+
+        <div class="card card-hero" style="padding:10px 12px;">
+          <div class="row between">
+            <button id="btn-stats-prev" class="btn btn-sm" type="button">◀</button>
+            <strong id="stats-month-label" style="font-size:15px;"></strong>
+            <button id="btn-stats-next" class="btn btn-sm" type="button">▶</button>
+          </div>
         </div>
-        <div id="code-list"></div>
+
+        <div class="grid-2" style="margin-bottom:12px;">
+          <div class="stat-card">
+            <div class="stat-lbl">🕒 累積飛行時數（去＋回程）</div>
+            <div id="stat-hours" class="stat-val">0 小時 0 分鐘</div>
+          </div>
+          <div class="stat-card">
+            <div class="stat-lbl">✈️ 飛行航段 / 飛行日數</div>
+            <div id="stat-legs" class="stat-val">0 段 / 0 天</div>
+          </div>
+          <div class="stat-card">
+            <div class="stat-lbl">🏨 外站時數</div>
+            <div id="stat-layover" class="stat-val">0小時</div>
+          </div>
+          <div class="stat-card">
+            <div class="stat-lbl">🌴 休假 / 勤務天數</div>
+            <div id="stat-off" class="stat-val">0 休 / 0 勤</div>
+          </div>
+        </div>
+
+        <div class="card">
+          <div style="font-weight:700; margin-bottom:6px;">🛩️ 執飛機型時數統計</div>
+          <div class="muted" style="margin-bottom:8px;">依去回程實際航段累計（超過 24 小時自動換算為 X天X小時）</div>
+          <div id="stats-aircraft-list"></div>
+        </div>
+
+        <div class="card" style="border-left:3px solid var(--accent);">
+          <div class="row between" style="margin-bottom:6px;">
+            <strong style="font-size:15px;">✨ AI 分析當月班表</strong>
+            <span id="ai-mode-badge" class="badge badge-gray">本機統計模式</span>
+          </div>
+          <div class="muted" style="margin-bottom:10px;">
+            綜合分析當月去回程飛行狀況、外站天數、累積飛行時數與執飛機型種類。
+          </div>
+          <button id="btn-run-ai-stats" class="btn btn-accent" style="width:100%;" type="button">
+            ✨ 執行 AI 當月班表分析
+          </button>
+          <div id="stats-ai-loading" class="hidden row" style="margin-top:10px;">
+            <span class="spinner"></span>
+            <span class="muted">正在分析當月班表...</span>
+          </div>
+          <div id="stats-ai-output" class="hidden" style="margin-top:12px; white-space:pre-wrap; font-size:12.5px; background:var(--page-bg); border:1px solid var(--border); border-radius:10px; padding:12px;"></div>
+        </div>
+      </section>
+
+      <!-- ==================== TAB 3: 設定（含 匯入當月班表 等 6 項直向 Icon 選單） ==================== -->
+      <section id="screen-settings" class="hidden">
+        <!-- Main Settings Vertical Icon Menu -->
+        <div id="settings-menu-view">
+          <div class="section-kicker">SETTINGS</div>
+          <h2 class="section-heading">系統設定與功能選單</h2>
+
+          <button type="button" class="settings-item" onclick="openSettingsSub('import')">
+            <div class="settings-icon">📷</div>
+            <div>
+              <div class="settings-title">匯入當月班表</div>
+              <div class="settings-sub">上傳班表截圖進行 OCR 辨識、自動配對去回程並完整匯入</div>
+            </div>
+            <span class="settings-arrow">›</span>
+          </button>
+
+          <button type="button" class="settings-item" onclick="openSettingsSub('codes')">
+            <div class="settings-icon">🗂️</div>
+            <div>
+              <div class="settings-title">代碼資料庫</div>
+              <div id="sub-codes-desc" class="settings-sub">管理地端去回程航班代碼</div>
+            </div>
+            <span class="settings-arrow">›</span>
+          </button>
+
+          <button type="button" class="settings-item" onclick="openThemeModal()">
+            <div class="settings-icon">🎨</div>
+            <div>
+              <div class="settings-title">介面風格</div>
+              <div id="sub-theme-desc" class="settings-sub">目前主題：星宇大地金（預設）</div>
+            </div>
+            <span class="settings-arrow">›</span>
+          </button>
+
+          <button type="button" class="settings-item" onclick="openShareModal()">
+            <div class="settings-icon">👥</div>
+            <div>
+              <div class="settings-title">共享行事曆</div>
+              <div id="sub-share-desc" class="settings-sub">雲端固定邀請碼即時訂閱同步</div>
+            </div>
+            <span class="settings-arrow">›</span>
+          </button>
+
+          <button type="button" class="settings-item" onclick="openAiKeyModal()">
+            <div class="settings-icon">✨</div>
+            <div>
+              <div class="settings-title">連接 AI (API KEY)</div>
+              <div id="sub-ai-desc" class="settings-sub">設定 Google Gemini API Key</div>
+            </div>
+            <span class="settings-arrow">›</span>
+          </button>
+
+          <button type="button" class="settings-item" onclick="openAboutModal()">
+            <div class="settings-icon">ℹ️</div>
+            <div>
+              <div class="settings-title">關於</div>
+              <div class="settings-sub">飛行班表小幫手 v1.3.0 · 現役星宇航班 116 筆 (2026.12.3)</div>
+            </div>
+            <span class="settings-arrow">›</span>
+          </button>
+        </div>
+
+        <!-- Sub-view 1: 匯入當月班表 -->
+        <div id="settings-import-view" class="hidden">
+          <div class="row between" style="margin-bottom:10px;">
+            <button type="button" class="btn btn-sm" onclick="closeSettingsSub()">◀ 返回設定</button>
+          </div>
+          <div class="section-kicker">ROSTER IMPORT · OCR</div>
+          <h2 class="section-heading">匯入當月班表</h2>
+
+          <div class="card card-hero">
+            <div class="row" style="align-items:flex-start;">
+              <div id="preview-box" class="preview-thumb" title="點擊檢視大圖">
+                <img src="/api/app-logo" alt="預覽圖" style="opacity:0.85;" />
+              </div>
+              <div style="flex:1; min-width:0;">
+                <div id="upload-status" style="font-weight:700; font-size:13.5px; margin-bottom:8px;">
+                  請上傳班表截圖或點擊下方實測
+                </div>
+                <div class="row-wrap">
+                  <label class="btn btn-accent">
+                    📷 選擇班表截圖
+                    <input id="file-input" type="file" accept="image/*" class="hidden" />
+                  </label>
+                </div>
+                <div class="row-wrap" style="margin-top:8px;">
+                  <button id="btn-test-attached-1" type="button" class="btn btn-sm">實測 S__45932595.jpg (2026.12)</button>
+                  <button id="btn-test-attached-2" type="button" class="btn btn-sm">實測 2026-12-01_085736.png (2024.01)</button>
+                </div>
+              </div>
+            </div>
+
+            <div id="ocr-loading" class="hidden row" style="margin-top:12px; padding-top:10px; border-top:1px solid var(--border);">
+              <span class="spinner"></span>
+              <span class="muted" style="color:var(--accent); font-weight:600;">正在執行真實 Tesseract OCR、跨週合併與去回程自動配對...</span>
+            </div>
+
+            <details id="ocr-log-details" class="hidden" style="margin-top:10px; padding-top:10px; border-top:1px solid var(--border);">
+              <summary class="muted" style="cursor:pointer; font-weight:600;">檢視本次 OCR 原始辨識紀錄</summary>
+              <div id="ocr-log-content" class="ocr-log"></div>
+            </details>
+          </div>
+
+          <!-- Save Action Bar placed directly below OCR log & ABOVE the list -->
+          <div class="card row between" style="border-left:3px solid var(--accent); background:var(--accent-soft);">
+            <div>
+              <div id="import-selection-summary" style="font-weight:700; font-size:12.5px;">尚未勾選可存入行程</div>
+              <div id="ocr-meta-info" class="muted">完整匯入整份班表（含跨月與去回程航段）</div>
+            </div>
+            <button id="btn-save-calendar" class="btn btn-primary" style="flex-shrink:0;" type="button" disabled>存入內建行事曆</button>
+          </div>
+
+          <div id="ocr-list-container"></div>
+        </div>
+
+        <!-- Sub-view 2: 代碼資料庫 -->
+        <div id="settings-codes-view" class="hidden">
+          <div class="row between" style="margin-bottom:12px;">
+            <button type="button" class="btn btn-sm" onclick="closeSettingsSub()">◀ 返回設定</button>
+            <button type="button" id="btn-sync-bundled-codes" class="btn btn-sm">📥 重新匯入最新內建代碼</button>
+          </div>
+          <div class="section-kicker">CODE DIRECTORY</div>
+          <h2 class="section-heading">地端代碼資料庫（含去回程配對）</h2>
+          <div class="row" style="margin-bottom:12px;">
+            <input id="code-search" class="input" type="search" placeholder="搜尋代碼、回程代碼、航線、機型..." />
+            <button id="btn-add-code" class="btn btn-accent" style="flex-shrink:0;" type="button">＋ 新增代碼</button>
+          </div>
+          <div id="code-list"></div>
+        </div>
       </section>
     </main>
 
+    <!-- Bottom Navigation: 飛行行事曆 / 飛行統計 / 設定 -->
     <nav class="bottom-nav">
       <div class="bottom-nav-inner">
-        <button data-tab="import" class="nav-btn active" type="button">
-          <span style="font-size:16px;">📷</span><span>班表匯入</span>
+        <button data-tab="calendar" class="nav-btn active" type="button">
+          <span>飛行行事曆</span>
+          <span class="nav-en">CALENDAR</span>
         </button>
-        <button data-tab="calendar" class="nav-btn" type="button">
-          <span style="font-size:16px;">📅</span><span>內建行事曆</span>
+        <button data-tab="stats" class="nav-btn" type="button">
+          <span>飛行統計</span>
+          <span class="nav-en">STATS & AI</span>
         </button>
-        <button data-tab="codes" class="nav-btn" type="button">
-          <span style="font-size:16px;">🗂️</span><span>代碼資料庫</span>
+        <button data-tab="settings" class="nav-btn" type="button">
+          <span>設定</span>
+          <span class="nav-en">SETTINGS</span>
         </button>
       </div>
     </nav>
@@ -415,49 +660,80 @@
   </div>
 
   <script>
-    const STORAGE_CODES_KEY = 'skyworker_ocr_codes_v2';
-    const STORAGE_EVENTS_KEY = 'skyworker_ocr_events_v2';
+    const K_CODES = 'skyworker_v13_codes';
+    const K_EVENTS = 'skyworker_v12_events';
+    const K_THEME = 'skyworker_v12_theme';
+    const K_GEMINI = 'skyworker_v12_gemini_key';
+    const K_SHARE_CODE = 'skyworker_v12_share_code';
+    const K_SHARE_NAME = 'skyworker_v12_share_name';
+    const K_AUTO_SYNC = 'skyworker_v12_auto_sync';
+    const K_SUBS = 'skyworker_v12_subs';
+
+    const THEME_META = {
+      starlux_gold: { name: '星宇大地金（預設）', sub: '曜石黑 × 大地金 × 暖象牙白', c1: '#231f20', c2: '#9b7e52' },
+      eva_green: { name: '長榮經典綠', sub: '長榮深綠 × 經典翠綠 × 暖橘細節', c1: '#005a32', c2: '#e87722' },
+      china_airlines_blue: { name: '華航經典藍', sub: '深海典雅藍 × 梅花緋紅 × 晨曦藍白', c1: '#003b71', c2: '#c8102e' }
+    };
 
     let defaultCodesCache = [];
     let flightCodes = [];
-    let calendarEvents = loadEvents();
+    let myEvents = loadJson(K_EVENTS, []);
+    let subscriptions = loadJson(K_SUBS, []);
+    let activeSubCode = null;
     let ocrEntries = [];
     let currentPreviewUrl = null;
     let lastOcrMonth = null;
+
+    let currentTheme = localStorage.getItem(K_THEME) || 'starlux_gold';
+    let geminiApiKey = localStorage.getItem(K_GEMINI) || '';
+    let ownerShareCode = localStorage.getItem(K_SHARE_CODE) || generateShareCode();
+    let ownerDisplayName = localStorage.getItem(K_SHARE_NAME) || '我的飛行班表';
+    let autoCloudSync = (localStorage.getItem(K_AUTO_SYNC) ?? '1') === '1';
+    localStorage.setItem(K_SHARE_CODE, ownerShareCode);
 
     const now = new Date();
     let focusedYear = now.getFullYear();
     let focusedMonth = now.getMonth();
     let selectedDateKey = formatDateKey(now);
+    let statsYear = now.getFullYear();
+    let statsMonth = now.getMonth();
 
+    function generateShareCode() {
+      const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+      let p = '';
+      for (let i = 0; i < 4; i++) p += chars[Math.floor(Math.random() * chars.length)];
+      return `SKY-${p}`;
+    }
+    function loadJson(key, fallback) {
+      try { const v = JSON.parse(localStorage.getItem(key) || 'null'); return v ?? fallback; } catch (_) { return fallback; }
+    }
+    function persist() {
+      localStorage.setItem(K_CODES, JSON.stringify(flightCodes));
+      localStorage.setItem(K_EVENTS, JSON.stringify(myEvents));
+      localStorage.setItem(K_SUBS, JSON.stringify(subscriptions));
+      localStorage.setItem(K_THEME, currentTheme);
+      localStorage.setItem(K_GEMINI, geminiApiKey);
+      localStorage.setItem(K_SHARE_CODE, ownerShareCode);
+      localStorage.setItem(K_SHARE_NAME, ownerDisplayName);
+      localStorage.setItem(K_AUTO_SYNC, autoCloudSync ? '1' : '0');
+    }
     function pad2(n) { return String(n).padStart(2, '0'); }
     function formatDateKey(d) { return `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}`; }
     function escapeHtml(s) {
       return String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
     }
 
-    function loadEvents() {
-      try { return JSON.parse(localStorage.getItem(STORAGE_EVENTS_KEY) || '[]'); } catch (_) { return []; }
-    }
-    function persist() {
-      try {
-        localStorage.setItem(STORAGE_CODES_KEY, JSON.stringify(flightCodes));
-        localStorage.setItem(STORAGE_EVENTS_KEY, JSON.stringify(calendarEvents));
-      } catch (_) {}
+    function applyTheme(themeKey) {
+      currentTheme = THEME_META[themeKey] ? themeKey : 'starlux_gold';
+      document.documentElement.setAttribute('data-theme', currentTheme);
+      persist();
+      updateSettingsDescriptions();
     }
 
-    async function initCodes() {
-      const res = await fetch('/api/default-codes');
-      defaultCodesCache = (await res.json()).map((c, i) => ({ id: `def_${i}_${c.code}`, ...c }));
-      try {
-        const saved = JSON.parse(localStorage.getItem(STORAGE_CODES_KEY) || 'null');
-        flightCodes = Array.isArray(saved) && saved.length ? saved : JSON.parse(JSON.stringify(defaultCodesCache));
-      } catch (_) {
-        flightCodes = JSON.parse(JSON.stringify(defaultCodesCache));
-      }
-      renderImportScreen();
-      renderCalendarScreen();
-      renderCodeList();
+    function activeEventsList() {
+      if (!activeSubCode) return myEvents;
+      const sub = subscriptions.find(s => s.inviteCode === activeSubCode);
+      return sub ? sub.events : myEvents;
     }
 
     function codeLookupMap() {
@@ -465,23 +741,85 @@
       for (const c of flightCodes) map[c.code.trim().toUpperCase()] = c;
       return map;
     }
-
     function routeSummary(item) {
       if (!item.origin && !item.destination) return '';
       return item.destination ? `${item.origin} ➔ ${item.destination}` : item.origin;
     }
-
     function terminalGateSummary(item) {
       const o = [item.origin, item.origin_terminal ? `航廈${item.origin_terminal}` : '', item.origin_gate].filter(Boolean);
       const d = [item.destination, item.destination_terminal ? `航廈${item.destination_terminal}` : '', item.destination_gate].filter(Boolean);
       if (!o.length && !d.length) return '';
       return d.length ? `${o.join(' ')} ➔ ${d.join(' ')}` : o.join(' ');
     }
-
     function timeRangeLabel(item) {
       if (item.is_all_day) return '全天';
       if (!item.start_time && !item.end_time) return '未設定時間';
       return item.end_time ? `${item.start_time} - ${item.end_time}` : item.start_time;
+    }
+
+    function formatAircraftDuration(totalMinutes) {
+      if (!totalMinutes || totalMinutes <= 0) return '0小時';
+      const totalHours = Math.floor(totalMinutes / 60);
+      const mins = totalMinutes % 60;
+      if (totalHours >= 24) {
+        const days = Math.floor(totalHours / 24);
+        const remHours = totalHours % 24;
+        return mins > 0 ? `${days}天${remHours}小時${mins}分` : `${days}天${remHours}小時`;
+      }
+      return mins > 0 ? `${totalHours}小時${mins}分` : `${totalHours}小時`;
+    }
+
+    function computeLocalMonthlyStats(year, month0, events) {
+      const prefix = `${year}-${pad2(month0 + 1)}-`;
+      const monthEvs = events.filter(e => e.dateKey.startsWith(prefix));
+      const durRe = /(\d+)\s*小時\s*(\d+)?\s*分?/;
+      const acRe = /\b(A350-\d+|A330-\d+neo|A321neo|A320neo|B777-\d+[A-Z]*|B787-\d+|B737-\d+)\b/i;
+
+      const byDate = {};
+      for (const ev of monthEvs) (byDate[ev.dateKey] ||= []).push(ev);
+
+      const flightDates = new Set();
+      let flightLegs = 0, offDays = 0, dutyDays = 0, layoverDays = 0, totalMinutes = 0;
+      const aircraftMinutes = {};
+
+      for (const [dk, dayEvs] of Object.entries(byDate)) {
+        let hasOutboundAway = false;
+        let hasReturnHome = false;
+        for (const ev of dayEvs) {
+          const code = String(ev.code || '').toUpperCase();
+          if (code === 'LAYOVER') { layoverDays++; continue; }
+          if (ev.is_all_day || code === 'DO' || code === 'OFF' || code === 'REST') { offDays++; continue; }
+          if (code === 'AIC' || code.startsWith('SH') || code === 'SBY') { dutyDays++; continue; }
+
+          flightDates.add(dk);
+          flightLegs++;
+          const dm = String(ev.duration || '').match(durRe);
+          const mins = dm ? (parseInt(dm[1], 10) * 60 + parseInt(dm[2] || '0', 10)) : 0;
+          totalMinutes += mins;
+
+          const origin = String(ev.origin || '').toUpperCase();
+          const dest = String(ev.destination || '').toUpperCase();
+          if (dest && dest !== 'TPE') hasOutboundAway = true;
+          if (origin && origin !== 'TPE' && dest === 'TPE') hasReturnHome = true;
+
+          const acM = `${ev.notes || ''} ${ev.title || ''}`.match(acRe);
+          if (acM) {
+            aircraftMinutes[acM[1]] = (aircraftMinutes[acM[1]] || 0) + mins;
+          }
+        }
+        if (hasOutboundAway && !hasReturnHome) layoverDays++;
+      }
+
+      return {
+        flightDays: flightDates.size,
+        flightLegs,
+        offDays,
+        dutyDays,
+        layoverDays,
+        totalMinutes,
+        formattedFlightHours: `${Math.floor(totalMinutes / 60)} 小時 ${totalMinutes % 60} 分鐘`,
+        aircraftMinutes
+      };
     }
 
     let toastTimer = null;
@@ -510,104 +848,6 @@
       if (e.target.id === 'modal-backdrop') closeModal();
     });
 
-    function setPreviewImage(url, label) {
-      currentPreviewUrl = url;
-      document.getElementById('preview-box').innerHTML = `<img src="${url}" alt="班表截圖" />`;
-      document.getElementById('upload-status').textContent = label;
-    }
-
-    document.getElementById('preview-box').addEventListener('click', () => {
-      if (!currentPreviewUrl) return;
-      openModal(`
-        <div class="row between" style="margin-bottom:8px;">
-          <strong>班表截圖原圖預覽</strong>
-          <button class="btn btn-sm" onclick="closeModal()">關閉</button>
-        </div>
-        <img src="${currentPreviewUrl}" style="width:100%; border-radius:10px; border:1px solid var(--border);" />
-      `);
-    });
-
-    function applyOcrResponse(data) {
-      const lookup = codeLookupMap();
-      const onlyCurrent = document.getElementById('chk-only-current-month').checked;
-      lastOcrMonth = { year: data.year, month: data.month - 1 };
-
-      ocrEntries = (data.entries || []).map((item, idx) => {
-        const code = String(item.rawCode || '').toUpperCase();
-        const matched = lookup[code] || null;
-        return {
-          id: `ocr_${Date.now()}_${idx}`,
-          dateKey: item.dateKey,
-          rawCode: code,
-          rawLabel: item.rawLabel || code,
-          color: item.color || 'red',
-          spanDays: item.spanDays || 1,
-          dayIndexInSpan: item.dayIndexInSpan || 1,
-          isCurrentMonth: item.isCurrentMonth !== false,
-          matchedCode: matched,
-          selected: Boolean(matched) && (!onlyCurrent || item.isCurrentMonth !== false)
-        };
-      });
-
-      document.getElementById('ocr-log-details').classList.remove('hidden');
-      document.getElementById('ocr-log-content').textContent = data.rawText || '(無原始文字)';
-      document.getElementById('ocr-summary-bar').classList.remove('hidden');
-      const matchedCount = ocrEntries.filter(e => e.matchedCode).length;
-      const unmatchedCount = ocrEntries.length - matchedCount;
-      document.getElementById('ocr-meta-info').textContent =
-        `辨識完成 (${data.elapsedMs}ms) · ${data.year}.${pad2(data.month)} · 共 ${ocrEntries.length} 筆（比對成功 ${matchedCount}、未定義 ${unmatchedCount}）`;
-
-      renderImportScreen();
-      showToast(`真實 OCR 完成：辨識出 ${ocrEntries.length} 筆班表資料`);
-    }
-
-    async function runSampleOcr(sampleName) {
-      setPreviewImage(`/api/sample-image/${sampleName}`, `正在辨識：${sampleName}`);
-      document.getElementById('ocr-loading').classList.remove('hidden');
-      try {
-        const res = await fetch('/api/ocr-sample', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ sample: sampleName })
-        });
-        const data = await res.json();
-        if (!res.ok) throw new Error(data.error || 'OCR 失敗');
-        document.getElementById('upload-status').textContent = `已辨識：${sampleName}`;
-        applyOcrResponse(data);
-      } catch (err) {
-        showToast(`OCR 錯誤：${err.message}`);
-      } finally {
-        document.getElementById('ocr-loading').classList.add('hidden');
-      }
-    }
-
-    document.getElementById('btn-test-attached-1').addEventListener('click', () => runSampleOcr('S__45932595.jpg'));
-    document.getElementById('btn-test-attached-2').addEventListener('click', () => runSampleOcr('2026-12-01_085736.png'));
-
-    function compressImageDataUrl(dataUrl, maxWidth = 1000, quality = 0.88) {
-      return new Promise((resolve, reject) => {
-        const img = new Image();
-        img.onload = () => {
-          let w = img.naturalWidth || img.width;
-          let h = img.naturalHeight || img.height;
-          if (w > maxWidth) {
-            h = Math.round((h * maxWidth) / w);
-            w = maxWidth;
-          }
-          const canvas = document.createElement('canvas');
-          canvas.width = w;
-          canvas.height = h;
-          const ctx = canvas.getContext('2d');
-          ctx.fillStyle = '#ffffff';
-          ctx.fillRect(0, 0, w, h);
-          ctx.drawImage(img, 0, 0, w, h);
-          resolve(canvas.toDataURL('image/jpeg', quality));
-        };
-        img.onerror = () => reject(new Error('無法讀取所選圖片檔案'));
-        img.src = dataUrl;
-      });
-    }
-
     async function postJsonSafe(url, bodyObj) {
       const res = await fetch(url, {
         method: 'POST',
@@ -616,274 +856,224 @@
       });
       const text = await res.text();
       let data;
-      try {
-        data = JSON.parse(text);
-      } catch (_) {
-        throw new Error(text || `HTTP ${res.status}`);
-      }
+      try { data = JSON.parse(text); } catch (_) { throw new Error(text || `HTTP ${res.status}`); }
       if (!res.ok) throw new Error(data.error || `HTTP ${res.status}`);
       return data;
     }
 
-    document.getElementById('file-input').addEventListener('change', (e) => {
-      const file = e.target.files?.[0];
-      if (!file) return;
-      const reader = new FileReader();
-      reader.onload = async () => {
-        const rawDataUrl = reader.result;
-        setPreviewImage(rawDataUrl, `正在上傳並辨識：${file.name}`);
-        document.getElementById('ocr-loading').classList.remove('hidden');
-        try {
-          const compactDataUrl = await compressImageDataUrl(rawDataUrl, 1000, 0.88);
-          const chunkSize = 32000;
-          const total = Math.ceil(compactDataUrl.length / chunkSize);
-          const uploadId = `u_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
-
-          for (let i = 0; i < total; i++) {
-            const chunk = compactDataUrl.slice(i * chunkSize, (i + 1) * chunkSize);
-            await postJsonSafe('/api/ocr-chunk', { uploadId, index: i, total, chunk });
-          }
-
-          const data = await postJsonSafe('/api/ocr-finish', {
-            uploadId,
-            total,
-            fileName: file.name
-          });
-          document.getElementById('upload-status').textContent = `已辨識：${file.name}`;
-          applyOcrResponse(data);
-        } catch (err) {
-          showToast(`OCR 錯誤：${err.message}`);
-        } finally {
-          document.getElementById('ocr-loading').classList.add('hidden');
-          e.target.value = '';
-        }
-      };
-      reader.readAsDataURL(file);
-    });
-
-    document.getElementById('chk-only-current-month').addEventListener('change', (e) => {
-      const onlyCurrent = e.target.checked;
-      ocrEntries = ocrEntries.map(item => ({
-        ...item,
-        selected: Boolean(item.matchedCode) && (!onlyCurrent || item.isCurrentMonth)
-      }));
-      renderImportScreen();
-    });
-
-    function rematchOcrEntries() {
-      const lookup = codeLookupMap();
-      ocrEntries = ocrEntries.map(e => ({ ...e, matchedCode: lookup[e.rawCode] || null }));
-    }
-
-    function colorBadgeClass(color, isMatched) {
-      if (!isMatched) return 'badge-warn';
-      if (color === 'gray') return 'badge-gray';
-      if (color === 'blue') return 'badge-blue';
-      if (color === 'green') return 'badge-green';
-      return 'badge-red';
-    }
-
-    function renderImportScreen() {
-      const container = document.getElementById('ocr-list-container');
-      const validSelected = ocrEntries.filter(e => e.selected && e.matchedCode);
-      document.getElementById('import-selection-summary').textContent =
-        validSelected.length ? `已勾選 ${validSelected.length} 筆可存入行程` : '尚未勾選可存入行程';
-      document.getElementById('btn-save-calendar').disabled = validSelected.length === 0;
-
-      if (!ocrEntries.length) {
-        container.innerHTML = `
-          <div class="card" style="text-align:center; border-style:dashed; padding:28px 16px;">
-            <div style="font-size:32px; margin-bottom:6px;">🛫</div>
-            <div style="font-weight:700; margin-bottom:4px;">點擊上方「實測附件 S__45932595.jpg」或上傳自己的班表截圖</div>
-            <div class="muted">後端會即時執行真實 Tesseract OCR + 星宇班表月曆格線偵測（支援跨日長程航班如 JX032|SEA、JX800|NRT）。</div>
-          </div>
-        `;
-        return;
-      }
-
-      container.innerHTML = ocrEntries.map((entry, idx) => {
-        const m = entry.matchedCode;
-        const isMatched = Boolean(m);
-        const spanTag = entry.spanDays > 1
-          ? `<span class="muted">（跨 ${entry.spanDays} 日 · 第 ${entry.dayIndexInSpan} 天）</span>`
-          : '';
-        const otherMonthTag = !entry.isCurrentMonth
-          ? `<span class="badge badge-gray" style="font-size:10px;">他月</span>`
-          : '';
-
-        return `
-          <div class="card ${isMatched ? '' : 'warn'}" style="padding:11px 12px; margin-bottom:8px;">
-            <div class="row" style="align-items:flex-start;">
-              <input type="checkbox" style="margin-top:4px;" ${entry.selected ? 'checked' : ''} ${isMatched ? '' : 'disabled'} onchange="toggleOcr(${idx}, this.checked)" />
-              <div style="flex:1; min-width:0;">
-                <div class="row-wrap between" style="margin-bottom:4px;">
-                  <div class="row-wrap" style="gap:6px;">
-                    <input type="date" value="${entry.dateKey}" onchange="updateOcrDate(${idx}, this.value)" style="width:auto; padding:2px 6px; font-size:12px; border:1px solid var(--border); border-radius:6px;" />
-                    <span class="badge ${colorBadgeClass(entry.color, isMatched)}">${escapeHtml(entry.rawLabel)}</span>
-                    ${otherMonthTag}
-                    ${spanTag}
-                  </div>
-                  <button type="button" class="btn btn-sm" onclick="openManualCodePicker(${idx})">更改</button>
-                </div>
-                ${isMatched ? `
-                  <div style="font-weight:700; font-size:13px;">${escapeHtml(m.title)}</div>
-                  <div class="row-wrap muted" style="gap:12px; margin-top:2px;">
-                    ${routeSummary(m) ? `<span>✈️ ${escapeHtml(routeSummary(m))}</span>` : ''}
-                    <span>🕒 ${escapeHtml(timeRangeLabel(m))}</span>
-                  </div>
-                ` : `
-                  <div style="color:var(--warn-fg); font-weight:700; font-size:12px; margin-bottom:6px;">⚠️ 未定義代碼（代碼資料庫查無 ${escapeHtml(entry.rawCode)}）</div>
-                  <div class="row-wrap">
-                    <button type="button" class="btn btn-sm" onclick="openManualCodePicker(${idx})">手動選擇代碼</button>
-                    <button type="button" class="btn btn-sm" onclick="openCodeEditorModal(null, '${escapeHtml(entry.rawCode)}', ${idx})">新增至資料庫</button>
-                    <button type="button" class="btn btn-sm btn-danger" onclick="removeOcr(${idx})">略過</button>
-                  </div>
-                `}
-              </div>
-            </div>
-          </div>
-        `;
-      }).join('');
-    }
-
-    window.toggleOcr = (i, checked) => { ocrEntries[i].selected = checked; renderImportScreen(); };
-    window.updateOcrDate = (i, val) => { if (val) { ocrEntries[i].dateKey = val; renderImportScreen(); } };
-    window.removeOcr = (i) => { ocrEntries.splice(i, 1); renderImportScreen(); };
-
-    window.openManualCodePicker = (idx) => {
-      const entry = ocrEntries[idx];
-      const items = flightCodes.map(c => `
-        <button type="button" class="btn" style="width:100%; justify-content:space-between; margin-bottom:6px; text-align:left;" onclick="applyManualCode(${idx}, '${escapeHtml(c.code)}')">
-          <span><strong>${escapeHtml(c.code)}</strong> · ${escapeHtml(c.title)}</span>
-          <span class="muted">${escapeHtml(timeRangeLabel(c))}</span>
-        </button>
-      `).join('');
-      openModal(`
-        <div class="row between" style="margin-bottom:10px;">
-          <strong>為 ${entry.dateKey} 選擇代碼</strong>
-          <button class="btn btn-sm" onclick="closeModal()">✕</button>
-        </div>
-        ${items}
-      `);
-    };
-
-    window.applyManualCode = (idx, codeStr) => {
-      const matched = codeLookupMap()[codeStr.toUpperCase()];
-      if (matched) {
-        ocrEntries[idx].rawCode = matched.code;
-        ocrEntries[idx].rawLabel = matched.code;
-        ocrEntries[idx].matchedCode = matched;
-        ocrEntries[idx].selected = true;
-      }
-      closeModal();
-      renderImportScreen();
-    };
-
-    function executeImport(validEntries, mode) {
-      if (mode === 'overwrite') {
-        const keys = new Set(validEntries.map(e => e.dateKey));
-        calendarEvents = calendarEvents.filter(ev => !keys.has(ev.dateKey));
-      }
-      for (const e of validEntries) {
-        const c = e.matchedCode;
-        calendarEvents.push({
-          id: `ev_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
-          dateKey: e.dateKey,
-          code: c.code,
-          color: e.color,
-          airline: c.airline || '',
-          title: c.title,
-          origin: c.origin || '',
-          origin_terminal: c.origin_terminal || '',
-          origin_gate: c.origin_gate || '',
-          destination: c.destination || '',
-          destination_terminal: c.destination_terminal || '',
-          destination_gate: c.destination_gate || '',
-          start_time: c.start_time || '',
-          end_time: c.end_time || '',
-          duration: c.duration || '',
-          is_all_day: Boolean(c.is_all_day),
-          notes: c.notes || ''
+    async function autoPublishIfEnabled() {
+      if (!autoCloudSync) return;
+      try {
+        await postJsonSafe('/api/share/publish', {
+          inviteCode: ownerShareCode,
+          ownerName: ownerDisplayName,
+          events: myEvents
         });
-      }
-      persist();
-      if (lastOcrMonth) {
-        focusedYear = lastOcrMonth.year;
-        focusedMonth = lastOcrMonth.month;
-        selectedDateKey = validEntries[0].dateKey;
-      }
-      renderCalendarScreen();
-      showToast(`已存入 ${validEntries.length} 筆行程`, '查看月曆', () => switchTab('calendar'));
+      } catch (_) {}
     }
 
-    document.getElementById('btn-save-calendar').addEventListener('click', () => {
-      const valid = ocrEntries.filter(e => e.selected && e.matchedCode);
-      if (!valid.length) return;
-      const existingDates = new Set(calendarEvents.map(e => e.dateKey));
-      const conflicts = new Set(valid.map(e => e.dateKey).filter(d => existingDates.has(d)));
-      if (conflicts.size > 0) {
-        openModal(`
-          <h3 style="margin:0 0 8px;">偵測到既有行程</h3>
-          <p class="muted" style="margin:0 0 14px;">有 ${conflicts.size} 個日期在內建行事曆中已有舊資料，請問要如何處理？</p>
-          <div class="row" style="justify-content:flex-end;">
-            <button class="btn" onclick="closeModal()">取消</button>
-            <button class="btn" id="m-append">保留並新增</button>
-            <button class="btn btn-primary" id="m-overwrite">覆蓋舊資料</button>
-          </div>
-        `);
-        document.getElementById('m-append').onclick = () => { closeModal(); executeImport(valid, 'append'); };
-        document.getElementById('m-overwrite').onclick = () => { closeModal(); executeImport(valid, 'overwrite'); };
-      } else {
-        executeImport(valid, 'append');
-      }
-    });
+    async function initApp() {
+      applyTheme(currentTheme);
+      const res = await fetch('/api/default-codes');
+      defaultCodesCache = (await res.json()).map((c, i) => ({ id: `def_${i}_${c.code}`, ...c }));
+      const saved = loadJson(K_CODES, null);
+      flightCodes = Array.isArray(saved) && saved.length ? saved : JSON.parse(JSON.stringify(defaultCodesCache));
+      updateSettingsDescriptions();
+      renderCalendarScreen();
+      renderStatsScreen();
+      renderImportScreen();
+      renderCodeList();
+    }
 
-    // ==================== CALENDAR ====================
+    function updateSettingsDescriptions() {
+      document.getElementById('sub-codes-desc').textContent =
+        `管理地端去回程航班代碼（共 ${flightCodes.length} 筆，隨 App 更新同步）`;
+      document.getElementById('sub-theme-desc').textContent =
+        `目前主題：${THEME_META[currentTheme].name}`;
+      document.getElementById('sub-share-desc').textContent =
+        subscriptions.length
+          ? `已訂閱 ${subscriptions.length} 位親友 · 我的邀請碼 ${ownerShareCode}`
+          : `我的固定邀請碼：${ownerShareCode}（雲端即時訂閱）`;
+      document.getElementById('sub-ai-desc').textContent =
+        geminiApiKey ? '已設定 Google Gemini API Key（可於飛行統計執行 AI 分析）' : '尚未設定 Google Gemini API Key';
+      const badge = document.getElementById('ai-mode-badge');
+      if (badge) {
+        badge.textContent = geminiApiKey ? 'Gemini AI 已連線' : '本機統計模式';
+        badge.className = `badge ${geminiApiKey ? 'badge-green' : 'badge-gray'}`;
+      }
+    }
+
+    // ==================== TAB 1: CALENDAR ====================
     function eventBadgeClass(ev) {
-      if (ev.code === 'DO' || ev.code === 'OFF' || ev.is_all_day) return 'badge-gray';
-      if (ev.code === 'AIC') return 'badge-blue';
-      if (ev.code.startsWith('SH') || ev.code === 'SBY') return 'badge-green';
+      const code = String(ev.code || '').toUpperCase();
+      if (code === 'LAYOVER') return 'badge-layover';
+      if (code === 'DO' || code === 'OFF' || ev.is_all_day) return 'badge-gray';
+      if (code === 'AIC') return 'badge-blue';
+      if (code.startsWith('SH') || code === 'SBY') return 'badge-green';
       return 'badge-red';
+    }
+
+    function barStyleClass(ev) {
+      const code = String(ev.code || '').toUpperCase();
+      if (code === 'DO' || code === 'OFF' || (ev.is_all_day && code !== 'LAYOVER')) return 'bar-gray';
+      if (code === 'AIC') return 'bar-blue';
+      if (code.startsWith('SH') || code === 'SBY') return 'bar-green';
+      return 'bar-flight';
+    }
+
+    function detailEventsForDateKey(evList, targetKey) {
+      const dayEvents = evList.filter(e => e.dateKey === targetKey);
+      const pairingIds = new Set(dayEvents.map(e => e.pairingId).filter(Boolean));
+      if (!pairingIds.size) return { list: dayEvents, pairingSpan: null };
+
+      const combined = [];
+      const seen = new Set();
+      let spanStart = null, spanEnd = null;
+      for (const ev of evList) {
+        if (ev.dateKey === targetKey || (ev.pairingId && pairingIds.has(ev.pairingId))) {
+          if (ev.pairingStartDate && (!spanStart || ev.pairingStartDate < spanStart)) spanStart = ev.pairingStartDate;
+          if (ev.pairingEndDate && (!spanEnd || ev.pairingEndDate > spanEnd)) spanEnd = ev.pairingEndDate;
+          const k = `${ev.id || ''}_${ev.dateKey}_${ev.code}`;
+          if (!seen.has(k)) { seen.add(k); combined.push(ev); }
+        }
+      }
+      combined.sort((a, b) => a.dateKey.localeCompare(b.dateKey));
+      return {
+        list: combined,
+        pairingSpan: (spanStart && spanEnd && spanStart !== spanEnd) ? `${spanStart.slice(5).replace('-', '/')} ➔ ${spanEnd.slice(5).replace('-', '/')}` : null
+      };
     }
 
     function renderCalendarScreen() {
+      const isShared = Boolean(activeSubCode);
+      const activeSub = subscriptions.find(s => s.inviteCode === activeSubCode);
+      document.getElementById('calendar-screen-title').textContent =
+        isShared && activeSub ? `${activeSub.ownerName}（親友共享）` : '飛行行事曆';
+      document.getElementById('btn-add-event').classList.toggle('hidden', isShared);
+
+      const switcherBar = document.getElementById('owner-switcher-bar');
+      if (subscriptions.length > 0) {
+        switcherBar.classList.remove('hidden');
+        const chips = [
+          `<button type="button" class="chip ${!activeSubCode ? 'active' : ''}" onclick="selectOwner(null)">我的班表</button>`,
+          ...subscriptions.map(s =>
+            `<button type="button" class="chip ${activeSubCode === s.inviteCode ? 'active' : ''}" onclick="selectOwner('${escapeHtml(s.inviteCode)}')">${escapeHtml(s.ownerName)}</button>`
+          )
+        ];
+        document.getElementById('owner-chips').innerHTML = chips.join('');
+      } else {
+        switcherBar.classList.add('hidden');
+      }
+
+      const evList = activeEventsList();
       document.getElementById('calendar-month-label').textContent = `${focusedYear} 年 ${pad2(focusedMonth + 1)} 月`;
       const prefix = `${focusedYear}-${pad2(focusedMonth + 1)}-`;
-      const monthCount = calendarEvents.filter(e => e.dateKey.startsWith(prefix)).length;
+      const monthCount = evList.filter(e => e.dateKey.startsWith(prefix)).length;
       document.getElementById('calendar-month-count').textContent = `本月已排 ${monthCount} 筆行程`;
 
       const byDate = {};
-      for (const ev of calendarEvents) (byDate[ev.dateKey] ||= []).push(ev);
+      for (const ev of evList) (byDate[ev.dateKey] ||= []).push(ev);
+
+      // Selected pairing IDs so all days in the active pairing highlight together
+      const selectedPairingIds = new Set(
+        (byDate[selectedDateKey] || []).map(e => e.pairingId).filter(Boolean)
+      );
 
       const firstDay = new Date(focusedYear, focusedMonth, 1);
       const leading = firstDay.getDay();
       const daysInMonth = new Date(focusedYear, focusedMonth + 1, 0).getDate();
-      const totalCells = Math.ceil((leading + daysInMonth) / 7) * 7;
+      const numWeeks = Math.ceil((leading + daysInMonth) / 7);
       const todayKey = formatDateKey(now);
 
-      const cells = [];
-      for (let i = 0; i < totalCells; i++) {
-        const d = i - leading + 1;
-        if (d < 1 || d > daysInMonth) { cells.push('<div></div>'); continue; }
-        const key = `${focusedYear}-${pad2(focusedMonth + 1)}-${pad2(d)}`;
-        const evs = byDate[key] || [];
-        const first = evs[0];
-        cells.push(`
-          <button type="button" class="cal-cell ${key === selectedDateKey ? 'selected' : ''} ${key === todayKey ? 'today' : ''}" onclick="selectDate('${key}')">
-            <span class="cal-day-num">${d}</span>
-            ${first ? `<span class="cal-tag ${eventBadgeClass(first)}">${escapeHtml(first.code)}</span>` : ''}
-            ${evs.length > 1 ? `<span style="font-size:10px; color:var(--muted);">+${evs.length - 1}</span>` : ''}
-          </button>
+      const weekHtmlList = [];
+      for (let w = 0; w < numWeeks; w++) {
+        const weekSlots = [];
+        for (let c = 0; c < 7; c++) {
+          const d = w * 7 + c - leading + 1;
+          if (d < 1 || d > daysInMonth) {
+            weekSlots.push(null);
+          } else {
+            const key = `${focusedYear}-${pad2(focusedMonth + 1)}-${pad2(d)}`;
+            weekSlots.push({ day: d, key, evs: byDate[key] || [] });
+          }
+        }
+
+        // Row 1: Day numbers
+        const daysRow = weekSlots.map(slot => {
+          if (!slot) return '<div></div>';
+          const isSel = slot.key === selectedDateKey;
+          const inPair = !isSel && slot.evs.some(e => e.pairingId && selectedPairingIds.has(e.pairingId));
+          const isToday = slot.key === todayKey;
+          return `<button type="button" class="cal-day-btn ${isSel ? 'selected' : ''} ${inPair ? 'in-pairing' : ''} ${isToday ? 'today' : ''}" onclick="selectDate('${slot.key}')">${slot.day}</button>`;
+        }).join('');
+
+        // Row 2: Connected horizontal bars (merges consecutive columns sharing the same pairingId)
+        const barItems = [];
+        let col = 0;
+        while (col < 7) {
+          const slot = weekSlots[col];
+          if (!slot || !slot.evs.length) {
+            col++;
+            continue;
+          }
+          const primaryEv = slot.evs[0];
+          const pid = primaryEv.pairingId || '';
+          let endCol = col;
+
+          if (pid) {
+            while (
+              endCol + 1 < 7 &&
+              weekSlots[endCol + 1] &&
+              weekSlots[endCol + 1].evs.some(e => e.pairingId === pid)
+            ) {
+              endCol++;
+            }
+          }
+
+          const spanLen = endCol - col + 1;
+          const contLeft = pid && primaryEv.pairingStartDate && primaryEv.pairingStartDate < slot.key;
+          const contRight = pid && primaryEv.pairingEndDate && primaryEv.pairingEndDate > weekSlots[endCol].key;
+          const isActiveBar = pid
+            ? selectedPairingIds.has(pid)
+            : (slot.key === selectedDateKey);
+
+          const label = primaryEv.pairingLabel
+            ? primaryEv.pairingLabel
+            : (primaryEv.code === 'LAYOVER' ? '外站' : primaryEv.code);
+
+          barItems.push(`
+            <button
+              type="button"
+              class="cal-bar ${barStyleClass(primaryEv)} ${contLeft ? 'bar-cont-left' : ''} ${contRight ? 'bar-cont-right' : ''} ${isActiveBar ? 'bar-active' : ''}"
+              style="grid-column: ${col + 1} / span ${spanLen};"
+              onclick="selectDate('${slot.key}')"
+              title="${escapeHtml(label)}"
+            >${escapeHtml(label)}</button>
+          `);
+          col = endCol + 1;
+        }
+
+        weekHtmlList.push(`
+          <div class="cal-week">
+            <div class="cal-days-row">${daysRow}</div>
+            <div class="cal-bars-row">${barItems.join('')}</div>
+          </div>
         `);
       }
-      document.getElementById('calendar-grid').innerHTML = cells.join('');
+      document.getElementById('calendar-grid').innerHTML = weekHtmlList.join('');
 
       const weekdays = ['日', '一', '二', '三', '四', '五', '六'];
       const [sy, sm, sd] = selectedDateKey.split('-').map(Number);
       const wd = weekdays[new Date(sy, sm - 1, sd).getDay()];
-      const list = byDate[selectedDateKey] || [];
-      document.getElementById('selected-day-title').textContent = `${pad2(sm)}/${pad2(sd)}（週${wd}）`;
-      document.getElementById('selected-day-subtitle').textContent = list.length ? `${list.length} 筆行程` : '無排班';
+      const detail = detailEventsForDateKey(evList, selectedDateKey);
+      const list = detail.list;
+
+      document.getElementById('selected-day-title').textContent = detail.pairingSpan
+        ? `${pad2(sm)}/${pad2(sd)}（週${wd}）· 整趟來回 ${detail.pairingSpan}`
+        : `${pad2(sm)}/${pad2(sd)}（週${wd}）`;
+      document.getElementById('selected-day-subtitle').textContent = list.length
+        ? (detail.pairingSpan ? `同趟來回共 ${list.length} 筆（含去程與回程）` : `${list.length} 筆行程`)
+        : '無排班';
 
       const listEl = document.getElementById('day-events-list');
       if (!list.length) {
@@ -892,39 +1082,158 @@
       }
       listEl.innerHTML = list.map(ev => {
         const tg = terminalGateSummary(ev);
+        const dateTag = ev.dateKey.slice(5).replace('-', '/');
         return `
-          <div class="card" style="padding:12px 14px; margin-bottom:8px;">
+          <div class="card" style="padding:13px 14px; margin-bottom:8px; border-left:3px solid var(--accent);">
             <div class="row between" style="align-items:flex-start; margin-bottom:6px;">
-              <div class="row" style="gap:8px; flex:1; min-width:0;">
-                <span class="badge ${eventBadgeClass(ev)}">${escapeHtml(ev.code)}</span>
+              <div class="row-wrap" style="gap:6px; flex:1; min-width:0;">
+                <span class="badge badge-gray" style="font-size:11px;">${dateTag}</span>
+                <span class="badge ${eventBadgeClass(ev)}">${escapeHtml(ev.code === 'LAYOVER' ? '外站停留' : ev.code)}</span>
                 <strong style="font-size:14px;">${escapeHtml(ev.title)}</strong>
               </div>
-              <div class="row" style="gap:4px;">
-                <button class="btn btn-sm" onclick="openEventEditorModal('${ev.id}')">編輯</button>
-                <button class="btn btn-sm btn-danger" onclick="deleteEvent('${ev.id}')">刪除</button>
-              </div>
+              ${isShared ? '' : `
+                <div class="row" style="gap:4px;">
+                  <button class="btn btn-sm" onclick="openEventEditorModal('${ev.id}')">編輯</button>
+                  <button class="btn btn-sm btn-danger" onclick="deleteEvent('${ev.id}')">刪除</button>
+                </div>
+              `}
             </div>
             <div class="row-wrap muted" style="gap:12px;">
-              <span>🕒 ${escapeHtml(timeRangeLabel(ev))}</span>
-              ${ev.duration ? `<span>⏱️ ${escapeHtml(ev.duration)}</span>` : ''}
+              <span>◷ ${escapeHtml(timeRangeLabel(ev))}</span>
+              ${ev.duration ? `<span>⏱ ${escapeHtml(ev.duration)}</span>` : ''}
             </div>
-            ${tg ? `<div class="muted" style="margin-top:4px;">🛫 ${escapeHtml(tg)}</div>` : ''}
-            ${ev.notes ? `<div class="muted" style="margin-top:4px;">📝 ${escapeHtml(ev.notes)}</div>` : ''}
+            ${tg ? `<div class="muted" style="margin-top:4px;">✈ ${escapeHtml(tg)}</div>` : ''}
+            ${ev.notes ? `<div class="muted" style="margin-top:4px;">✎ ${escapeHtml(ev.notes)}</div>` : ''}
           </div>
         `;
       }).join('');
     }
 
     window.selectDate = (k) => { selectedDateKey = k; renderCalendarScreen(); };
-    window.deleteEvent = (id) => {
-      calendarEvents = calendarEvents.filter(e => e.id !== id);
+    window.selectOwner = async (code) => {
+      activeSubCode = code;
+      if (code) await refreshSubscriptions(true);
+      renderCalendarScreen();
+      renderStatsScreen();
+    };
+    window.jumpToImport = () => {
+      switchTab('settings');
+      openSettingsSub('import');
+    };
+
+    async function refreshSubscriptions(silent = false) {
+      let updated = 0;
+      for (let i = 0; i < subscriptions.length; i++) {
+        try {
+          const res = await fetch(`/api/share/subscribe/${encodeURIComponent(subscriptions[i].inviteCode)}`);
+          if (res.ok) { subscriptions[i] = await res.json(); updated++; }
+        } catch (_) {}
+      }
       persist();
       renderCalendarScreen();
+      renderStatsScreen();
+      updateSettingsDescriptions();
+      if (!silent) showToast(`已從雲端同步 ${updated} 位親友最新班表`);
+    }
+    document.getElementById('btn-sync-subs').addEventListener('click', () => refreshSubscriptions(false));
+
+    // ==================== TAB 2: 飛行統計 + AI 分析（離線防呆版） ====================
+    function buildBrowserLocalSummary(year, month1, s) {
+      const acText = Object.entries(s.aircraftMinutes).length
+        ? Object.entries(s.aircraftMinutes)
+            .sort((a, b) => b[1] - a[1])
+            .map(([k, v]) => `${k}（${formatAircraftDuration(v)}）`)
+            .join('、')
+        : '尚未於備註標註機型';
+      return [
+        `【${year} 年 ${pad2(month1)} 月 本機統計分析（至「設定 ➔ 連接 AI」填入 Gemini API Key 可啟用 AI 深度建議）】`,
+        `• 飛行狀況：本月共 ${s.flightDays} 天飛行日（合計 ${s.flightLegs} 個去回程航段）、${s.offDays} 天休假、${s.dutyDays} 天地面/待命勤務。`,
+        `• 外站時數：共 ${s.layoverDays * 24}小時。`,
+        `• 飛行時數：依去回程實際航段累計 ${s.formattedFlightHours}。`,
+        `• 執飛機型時數：${acText}。`
+      ].join('\n');
+    }
+
+    function renderStatsScreen() {
+      document.getElementById('stats-month-label').textContent = `${statsYear} 年 ${pad2(statsMonth + 1)} 月`;
+      const s = computeLocalMonthlyStats(statsYear, statsMonth, activeEventsList());
+      document.getElementById('stat-hours').textContent = s.formattedFlightHours;
+      document.getElementById('stat-legs').textContent = `${s.flightLegs} 段 / ${s.flightDays} 天`;
+      document.getElementById('stat-layover').textContent = `${s.layoverDays * 24}小時`;
+      document.getElementById('stat-off').textContent = `${s.offDays} 休 / ${s.dutyDays} 勤`;
+
+      const acEntries = Object.entries(s.aircraftMinutes).sort((a, b) => b[1] - a[1]);
+      const acEl = document.getElementById('stats-aircraft-list');
+      if (!acEntries.length) {
+        acEl.innerHTML = `<div class="muted">本月尚無執飛機型紀錄（請先匯入班表）</div>`;
+      } else {
+        acEl.innerHTML = acEntries.map(([ac, mins]) => `
+          <div class="aircraft-row">
+            <strong>✈️ ${escapeHtml(ac)}</strong>
+            <span class="badge badge-red">${escapeHtml(formatAircraftDuration(mins))}</span>
+          </div>
+        `).join('');
+      }
+      updateSettingsDescriptions();
+    }
+
+    document.getElementById('btn-stats-prev').addEventListener('click', () => {
+      statsMonth--; if (statsMonth < 0) { statsMonth = 11; statsYear--; }
+      document.getElementById('stats-ai-output').classList.add('hidden');
+      renderStatsScreen();
+    });
+    document.getElementById('btn-stats-next').addEventListener('click', () => {
+      statsMonth++; if (statsMonth > 11) { statsMonth = 0; statsYear++; }
+      document.getElementById('stats-ai-output').classList.add('hidden');
+      renderStatsScreen();
+    });
+
+    document.getElementById('btn-run-ai-stats').addEventListener('click', async () => {
+      const prefix = `${statsYear}-${pad2(statsMonth + 1)}-`;
+      const monthEvents = activeEventsList().filter(e => e.dateKey.startsWith(prefix));
+      const localStats = computeLocalMonthlyStats(statsYear, statsMonth, activeEventsList());
+      const outEl = document.getElementById('stats-ai-output');
+
+      // If no Gemini API Key is set, compute locally in the browser (never depends on localhost server!)
+      if (!geminiApiKey.trim()) {
+        outEl.textContent = buildBrowserLocalSummary(statsYear, statsMonth + 1, localStats);
+        outEl.classList.remove('hidden');
+        return;
+      }
+
+      document.getElementById('stats-ai-loading').classList.remove('hidden');
+      outEl.classList.add('hidden');
+      try {
+        const res = await postJsonSafe('/api/ai-analyze', {
+          year: statsYear,
+          month: statsMonth + 1,
+          events: monthEvents,
+          apiKey: geminiApiKey
+        });
+        outEl.textContent = res.summaryText;
+        outEl.classList.remove('hidden');
+      } catch (err) {
+        // Fallback cleanly to local summary if backend is sleeping or unreachable
+        outEl.textContent =
+          `⚠️ 無法連線雲端 AI（${err.message}），已自動切換為本機離線統計：\n\n` +
+          buildBrowserLocalSummary(statsYear, statsMonth + 1, localStats);
+        outEl.classList.remove('hidden');
+      } finally {
+        document.getElementById('stats-ai-loading').classList.add('hidden');
+      }
+    });
+
+    window.deleteEvent = async (id) => {
+      myEvents = myEvents.filter(e => e.id !== id);
+      persist();
+      renderCalendarScreen();
+      renderStatsScreen();
+      await autoPublishIfEnabled();
       showToast('已刪除行程');
     };
 
     window.openEventEditorModal = (eventId) => {
-      const existing = eventId ? calendarEvents.find(e => e.id === eventId) : null;
+      const existing = eventId ? myEvents.find(e => e.id === eventId) : null;
       const e = existing || { code:'', airline:'', title:'', origin:'', origin_terminal:'', origin_gate:'', destination:'', destination_terminal:'', destination_gate:'', start_time:'', end_time:'', duration:'', is_all_day:false, notes:'' };
       const chips = flightCodes.map(c => `<button type="button" class="btn btn-sm" onclick="fillEvent('${escapeHtml(c.code)}')">${escapeHtml(c.code)}</button>`).join('');
       openModal(`
@@ -940,9 +1249,7 @@
             <input class="input" name="airline" value="${escapeHtml(e.airline)}" placeholder="航空公司" />
           </div>
           <input class="input" name="title" required value="${escapeHtml(e.title)}" placeholder="行程標題 *" />
-          <label class="muted" style="display:flex; align-items:center; gap:6px;">
-            <input type="checkbox" name="is_all_day" ${e.is_all_day ? 'checked' : ''} /> 全天行程
-          </label>
+          <label class="muted" style="display:flex; align-items:center; gap:6px;"><input type="checkbox" name="is_all_day" ${e.is_all_day ? 'checked' : ''} /> 全天行程</label>
           <div class="grid-3">
             <input class="input" name="start_time" value="${escapeHtml(e.start_time)}" placeholder="起飛 08:25" />
             <input class="input" name="end_time" value="${escapeHtml(e.end_time)}" placeholder="抵達 12:35" />
@@ -958,14 +1265,14 @@
             <input class="input" name="destination_terminal" value="${escapeHtml(e.destination_terminal)}" placeholder="航廈" />
             <input class="input" name="destination_gate" value="${escapeHtml(e.destination_gate)}" placeholder="登機門" />
           </div>
-          <textarea class="input" name="notes" rows="2" placeholder="備註">${escapeHtml(e.notes)}</textarea>
+          <textarea class="input" name="notes" rows="2" placeholder="備註（可含機型如 A350-900）">${escapeHtml(e.notes)}</textarea>
           <div class="row" style="justify-content:flex-end; margin-top:4px;">
             <button type="button" class="btn" onclick="closeModal()">取消</button>
-            <button type="submit" class="btn btn-primary">儲存</button>
+            <button type="submit" class="btn btn-accent">儲存</button>
           </div>
         </form>
       `);
-      document.getElementById('ev-form').onsubmit = (ev) => {
+      document.getElementById('ev-form').onsubmit = async (ev) => {
         ev.preventDefault();
         const fd = new FormData(ev.target);
         const item = {
@@ -986,10 +1293,12 @@
           destination_gate: fd.get('destination_gate').trim().toUpperCase(),
           notes: fd.get('notes').trim()
         };
-        calendarEvents = existing ? calendarEvents.map(x => x.id === existing.id ? item : x) : [...calendarEvents, item];
+        myEvents = existing ? myEvents.map(x => x.id === existing.id ? item : x) : [...myEvents, item];
         persist();
         closeModal();
         renderCalendarScreen();
+        renderStatsScreen();
+        await autoPublishIfEnabled();
         showToast(existing ? '已更新行程' : '已新增行程');
       };
     };
@@ -1004,23 +1313,607 @@
       f.elements['is_all_day'].checked = Boolean(c.is_all_day);
     };
 
-    // ==================== CODE DATABASE ====================
-    function renderCodeList() {
-      const q = document.getElementById('code-search').value.trim().toLowerCase();
-      const filtered = flightCodes.filter(c => !q || [c.code, c.title, c.airline, c.origin, c.destination, c.notes].some(v => String(v || '').toLowerCase().includes(q)));
-      const el = document.getElementById('code-list');
-      if (!filtered.length) {
-        el.innerHTML = `<div class="card muted" style="text-align:center; border-style:dashed;">找不到符合的代碼</div>`;
+    // ==================== IMPORT + AUTOMATIC ROUND-TRIP EXPANSION ====================
+    function setPreviewImage(url, label) {
+      currentPreviewUrl = url;
+      document.getElementById('preview-box').innerHTML = `<img src="${url}" alt="班表截圖" />`;
+      document.getElementById('upload-status').textContent = label;
+    }
+
+    document.getElementById('preview-box').addEventListener('click', () => {
+      if (!currentPreviewUrl) return;
+      openModal(`
+        <div class="row between" style="margin-bottom:10px;">
+          <strong>班表截圖原圖預覽</strong>
+          <button class="btn btn-sm" onclick="closeModal()">關閉</button>
+        </div>
+        <img src="${currentPreviewUrl}" style="width:100%; border-radius:10px; border:1px solid var(--border);" />
+      `);
+    });
+
+    /**
+     * Expands raw OCR entries into full round-trip pairings:
+     * - 1-day flight with return_code -> Outbound + Return on the same day
+     * - 2-day flight with return_code -> Day 1 Outbound, Day 2 Return
+     * - 3+ day flight with return_code -> Day 1 Outbound, Middle days LAYOVER, Last day Return
+     * - Cross-month days are kept completely (full roster import).
+     */
+    function expandOcrToRoundTripEntries(rawEntries) {
+      const lookup = codeLookupMap();
+      const expanded = [];
+      let seq = 0;
+
+      // Group consecutive entries of the same multi-day span to compute pairingStartDate & pairingEndDate
+      let idx = 0;
+      while (idx < rawEntries.length) {
+        const item = rawEntries[idx];
+        const baseCode = String(item.rawCode || '').toUpperCase();
+        const outbound = lookup[baseCode] || null;
+        const span = item.spanDays || 1;
+        const retCodeKey = outbound?.return_code ? outbound.return_code.trim().toUpperCase() : '';
+        const retFlight = retCodeKey ? (lookup[retCodeKey] || null) : null;
+
+        // Collect all items in this pairing block (length = span if dayIndexInSpan starts at 1)
+        const block = [item];
+        if (span > 1 && (item.dayIndexInSpan || 1) === 1) {
+          for (let step = 1; step < span && idx + step < rawEntries.length; step++) {
+            const nxt = rawEntries[idx + step];
+            if (String(nxt.rawCode || '').toUpperCase() === baseCode && nxt.spanDays === span) {
+              block.push(nxt);
+            } else {
+              break;
+            }
+          }
+        }
+
+        const startDate = block[0].dateKey;
+        const endDate = block[block.length - 1].dateKey;
+        const pairingId = (outbound && retFlight) ? `pair_${startDate}_${outbound.code}` : '';
+        const pairingLabel = (outbound && outbound.destination)
+          ? `${outbound.code}|${outbound.destination}`
+          : (item.rawLabel || baseCode);
+
+        for (let b = 0; b < block.length; b++) {
+          const cur = block[b];
+          const dayIdx = cur.dayIndexInSpan || (b + 1);
+
+          if (outbound && retFlight) {
+            if (span === 1) {
+              expanded.push({
+                id: `ocr_${Date.now()}_${seq++}`,
+                dateKey: cur.dateKey,
+                pairingId,
+                pairingStartDate: startDate,
+                pairingEndDate: endDate,
+                pairingLabel,
+                rawCode: outbound.code,
+                rawLabel: `${outbound.code} 去程`,
+                color: 'red',
+                legTag: '當日來回 · 去程',
+                matchedCode: outbound,
+                selected: true
+              });
+              expanded.push({
+                id: `ocr_${Date.now()}_${seq++}`,
+                dateKey: cur.dateKey,
+                pairingId,
+                pairingStartDate: startDate,
+                pairingEndDate: endDate,
+                pairingLabel,
+                rawCode: retFlight.code,
+                rawLabel: `${retFlight.code} 回程`,
+                color: 'red',
+                legTag: '當日來回 · 回程',
+                matchedCode: retFlight,
+                selected: true
+              });
+            } else if (dayIdx === 1) {
+              expanded.push({
+                id: `ocr_${Date.now()}_${seq++}`,
+                dateKey: cur.dateKey,
+                pairingId,
+                pairingStartDate: startDate,
+                pairingEndDate: endDate,
+                pairingLabel,
+                rawCode: outbound.code,
+                rawLabel: `${outbound.code} 去程`,
+                color: 'red',
+                legTag: `跨 ${span} 日 · 第 1 天出發`,
+                matchedCode: outbound,
+                selected: true
+              });
+            } else if (dayIdx === span) {
+              expanded.push({
+                id: `ocr_${Date.now()}_${seq++}`,
+                dateKey: cur.dateKey,
+                pairingId,
+                pairingStartDate: startDate,
+                pairingEndDate: endDate,
+                pairingLabel,
+                rawCode: retFlight.code,
+                rawLabel: `${retFlight.code} 回程`,
+                color: 'red',
+                legTag: `跨 ${span} 日 · 第 ${span} 天返台`,
+                matchedCode: retFlight,
+                selected: true
+              });
+            } else {
+              const dest = outbound.destination || '外站';
+              expanded.push({
+                id: `ocr_${Date.now()}_${seq++}`,
+                dateKey: cur.dateKey,
+                pairingId,
+                pairingStartDate: startDate,
+                pairingEndDate: endDate,
+                pairingLabel,
+                rawCode: 'LAYOVER',
+                rawLabel: `外站 (${dest})`,
+                color: 'layover',
+                legTag: `跨 ${span} 日 · 第 ${dayIdx} 天外站停留`,
+                matchedCode: {
+                  code: 'LAYOVER',
+                  airline: outbound.airline || '星宇航空',
+                  title: `外站停留 (${dest})`,
+                  origin: dest,
+                  origin_terminal: '',
+                  origin_gate: '',
+                  destination: dest,
+                  destination_terminal: '',
+                  destination_gate: '',
+                  start_time: '',
+                  end_time: '',
+                  duration: '',
+                  is_all_day: true,
+                  notes: `${outbound.code} / ${retFlight.code} 外站過夜停留`
+                },
+                selected: true
+              });
+            }
+          } else {
+            expanded.push({
+              id: `ocr_${Date.now()}_${seq++}`,
+              dateKey: cur.dateKey,
+              pairingId: '',
+              pairingStartDate: '',
+              pairingEndDate: '',
+              pairingLabel: cur.rawLabel || baseCode,
+              rawCode: baseCode,
+              rawLabel: cur.rawLabel || baseCode,
+              color: cur.color || 'red',
+              legTag: span > 1 ? `跨 ${span} 日` : '',
+              matchedCode: outbound,
+              selected: Boolean(outbound)
+            });
+          }
+        }
+        idx += block.length;
+      }
+      return expanded;
+    }
+
+    function applyOcrResponse(data) {
+      lastOcrMonth = { year: data.year, month: data.month - 1 };
+      ocrEntries = expandOcrToRoundTripEntries(data.entries || []);
+
+      document.getElementById('ocr-log-details').classList.remove('hidden');
+      document.getElementById('ocr-log-content').textContent = data.rawText || '(無原始文字)';
+      const matchedCount = ocrEntries.filter(e => e.matchedCode).length;
+      document.getElementById('ocr-meta-info').textContent =
+        `辨識完成 (${data.elapsedMs}ms) · ${data.year}.${pad2(data.month)} · 已自動展開去回程共 ${ocrEntries.length} 筆（比對 ${matchedCount}、未定義 ${ocrEntries.length - matchedCount}）`;
+
+      renderImportScreen();
+      showToast(`真實 OCR 完成：已展開去回程共 ${ocrEntries.length} 筆行程`);
+    }
+
+    async function runSampleOcr(sampleName) {
+      setPreviewImage(`/api/sample-image/${sampleName}`, `正在辨識：${sampleName}`);
+      document.getElementById('ocr-loading').classList.remove('hidden');
+      try {
+        const data = await postJsonSafe('/api/ocr-sample', { sample: sampleName });
+        document.getElementById('upload-status').textContent = `已辨識：${sampleName}`;
+        applyOcrResponse(data);
+      } catch (err) {
+        showToast(`OCR 錯誤：${err.message}`);
+      } finally {
+        document.getElementById('ocr-loading').classList.add('hidden');
+      }
+    }
+
+    document.getElementById('btn-test-attached-1').addEventListener('click', () => runSampleOcr('S__45932595.jpg'));
+    document.getElementById('btn-test-attached-2').addEventListener('click', () => runSampleOcr('2026-12-01_085736.png'));
+
+    function compressImageDataUrl(dataUrl, maxWidth = 1000, quality = 0.88) {
+      return new Promise((resolve, reject) => {
+        const img = new Image();
+        img.onload = () => {
+          let w = img.naturalWidth || img.width;
+          let h = img.naturalHeight || img.height;
+          if (w > maxWidth) { h = Math.round((h * maxWidth) / w); w = maxWidth; }
+          const canvas = document.createElement('canvas');
+          canvas.width = w; canvas.height = h;
+          const ctx = canvas.getContext('2d');
+          ctx.fillStyle = '#ffffff'; ctx.fillRect(0, 0, w, h);
+          ctx.drawImage(img, 0, 0, w, h);
+          resolve(canvas.toDataURL('image/jpeg', quality));
+        };
+        img.onerror = () => reject(new Error('無法讀取所選圖片檔案'));
+        img.src = dataUrl;
+      });
+    }
+
+    document.getElementById('file-input').addEventListener('change', (e) => {
+      const file = e.target.files?.[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = async () => {
+        const rawDataUrl = reader.result;
+        setPreviewImage(rawDataUrl, `正在上傳並辨識：${file.name}`);
+        document.getElementById('ocr-loading').classList.remove('hidden');
+        try {
+          const compactDataUrl = await compressImageDataUrl(rawDataUrl, 1000, 0.88);
+          const chunkSize = 32000;
+          const total = Math.ceil(compactDataUrl.length / chunkSize);
+          const uploadId = `u_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
+          for (let i = 0; i < total; i++) {
+            await postJsonSafe('/api/ocr-chunk', {
+              uploadId, index: i, total, chunk: compactDataUrl.slice(i * chunkSize, (i + 1) * chunkSize)
+            });
+          }
+          const data = await postJsonSafe('/api/ocr-finish', { uploadId, total, fileName: file.name });
+          document.getElementById('upload-status').textContent = `已辨識：${file.name}`;
+          applyOcrResponse(data);
+        } catch (err) {
+          showToast(`OCR 錯誤：${err.message}`);
+        } finally {
+          document.getElementById('ocr-loading').classList.add('hidden');
+          e.target.value = '';
+        }
+      };
+      reader.readAsDataURL(file);
+    });
+
+    function rematchOcrEntries() {
+      const lookup = codeLookupMap();
+      ocrEntries = ocrEntries.map(e => {
+        if (e.rawCode === 'LAYOVER') return e;
+        return { ...e, matchedCode: lookup[e.rawCode] || null };
+      });
+    }
+
+    function colorBadgeClass(color, isMatched) {
+      if (!isMatched) return 'badge-warn';
+      if (color === 'layover') return 'badge-layover';
+      if (color === 'gray') return 'badge-gray';
+      if (color === 'blue') return 'badge-blue';
+      if (color === 'green') return 'badge-green';
+      return 'badge-red';
+    }
+
+    function renderImportScreen() {
+      const container = document.getElementById('ocr-list-container');
+      const validSelected = ocrEntries.filter(e => e.selected && e.matchedCode);
+      document.getElementById('import-selection-summary').textContent =
+        validSelected.length ? `已勾選 ${validSelected.length} 筆可存入行程` : '尚未勾選可存入行程';
+      document.getElementById('btn-save-calendar').disabled = validSelected.length === 0;
+
+      if (!ocrEntries.length) {
+        container.innerHTML = `
+          <div class="card" style="text-align:center; border-style:dashed; padding:26px 16px;">
+            <img src="/api/app-logo" alt="Logo" style="width:54px; height:54px; border-radius:14px; border:1px solid var(--border-strong); margin-bottom:8px;" />
+            <div style="font-weight:700; margin-bottom:4px;">上傳每月飛行班表截圖</div>
+            <div class="muted">系統會自動合併跨週班、展開去回程航段與外站停留，完整匯入至內建行事曆。</div>
+          </div>
+        `;
         return;
       }
+
+      container.innerHTML = ocrEntries.map((entry, idx) => {
+        const m = entry.matchedCode;
+        const isMatched = Boolean(m);
+        return `
+          <div class="card ${isMatched ? '' : 'warn'}" style="padding:11px 12px; margin-bottom:8px;">
+            <div class="row" style="align-items:flex-start;">
+              <input type="checkbox" style="margin-top:4px;" ${entry.selected ? 'checked' : ''} ${isMatched ? '' : 'disabled'} onchange="toggleOcr(${idx}, this.checked)" />
+              <div style="flex:1; min-width:0;">
+                <div class="row-wrap between" style="margin-bottom:4px;">
+                  <div class="row-wrap" style="gap:6px;">
+                    <input type="date" value="${entry.dateKey}" onchange="updateOcrDate(${idx}, this.value)" style="width:auto; padding:2px 7px; font-size:12px; border:1px solid var(--border-strong); border-radius:6px;" />
+                    <span class="badge ${colorBadgeClass(entry.color, isMatched)}">${escapeHtml(entry.rawLabel)}</span>
+                    ${entry.legTag ? `<span class="muted">${escapeHtml(entry.legTag)}</span>` : ''}
+                  </div>
+                  <button type="button" class="btn btn-sm" onclick="openManualCodePicker(${idx})">更改</button>
+                </div>
+                ${isMatched ? `
+                  <div style="font-weight:700; font-size:13.5px;">${escapeHtml(m.title)}</div>
+                  <div class="row-wrap muted" style="gap:12px; margin-top:2px;">
+                    ${routeSummary(m) ? `<span>✈ ${escapeHtml(routeSummary(m))}</span>` : ''}
+                    <span>◷ ${escapeHtml(timeRangeLabel(m))}</span>
+                    ${m.duration ? `<span>⏱ ${escapeHtml(m.duration)}</span>` : ''}
+                  </div>
+                ` : `
+                  <div style="color:var(--warn-fg); font-weight:700; font-size:12px; margin-bottom:6px;">⚠ 未定義代碼（地端資料庫查無 ${escapeHtml(entry.rawCode)}）</div>
+                  <div class="row-wrap">
+                    <button type="button" class="btn btn-sm" onclick="openManualCodePicker(${idx})">手動選擇代碼</button>
+                    <button type="button" class="btn btn-sm btn-accent" onclick="openCodeEditorModal(null, '${escapeHtml(entry.rawCode)}', ${idx})">新增至資料庫</button>
+                    <button type="button" class="btn btn-sm btn-danger" onclick="removeOcr(${idx})">略過</button>
+                  </div>
+                `}
+              </div>
+            </div>
+          </div>
+        `;
+      }).join('');
+    }
+
+    window.toggleOcr = (i, c) => { ocrEntries[i].selected = c; renderImportScreen(); };
+    window.updateOcrDate = (i, v) => { if (v) { ocrEntries[i].dateKey = v; renderImportScreen(); } };
+    window.removeOcr = (i) => { ocrEntries.splice(i, 1); renderImportScreen(); };
+    window.openManualCodePicker = (idx) => {
+      const entry = ocrEntries[idx];
+      const items = flightCodes.map(c => `
+        <button type="button" class="btn" style="width:100%; justify-content:space-between; margin-bottom:6px; text-align:left;" onclick="applyManualCode(${idx}, '${escapeHtml(c.code)}')">
+          <span><strong>${escapeHtml(c.code)}</strong> · ${escapeHtml(c.title)}</span>
+          <span class="muted">${escapeHtml(timeRangeLabel(c))}</span>
+        </button>
+      `).join('');
+      openModal(`<div class="row between" style="margin-bottom:10px;"><strong>為 ${entry.dateKey} 選擇代碼</strong><button class="btn btn-sm" onclick="closeModal()">✕</button></div>${items}`);
+    };
+    window.applyManualCode = (idx, codeStr) => {
+      const matched = codeLookupMap()[codeStr.toUpperCase()];
+      if (matched) {
+        ocrEntries[idx].rawCode = matched.code;
+        ocrEntries[idx].rawLabel = matched.code;
+        ocrEntries[idx].matchedCode = matched;
+        ocrEntries[idx].selected = true;
+      }
+      closeModal();
+      renderImportScreen();
+    };
+
+    async function executeImport(validEntries, mode) {
+      if (mode === 'overwrite') {
+        const keys = new Set(validEntries.map(e => e.dateKey));
+        myEvents = myEvents.filter(ev => !keys.has(ev.dateKey));
+      }
+      for (const e of validEntries) {
+        const c = e.matchedCode;
+        myEvents.push({
+          id: `ev_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
+          dateKey: e.dateKey,
+          pairingId: e.pairingId || '',
+          pairingStartDate: e.pairingStartDate || '',
+          pairingEndDate: e.pairingEndDate || '',
+          pairingLabel: e.pairingLabel || '',
+          code: c.code,
+          airline: c.airline || '',
+          title: c.title,
+          origin: c.origin || '',
+          origin_terminal: c.origin_terminal || '',
+          origin_gate: c.origin_gate || '',
+          destination: c.destination || '',
+          destination_terminal: c.destination_terminal || '',
+          destination_gate: c.destination_gate || '',
+          start_time: c.start_time || '',
+          end_time: c.end_time || '',
+          duration: c.duration || '',
+          is_all_day: Boolean(c.is_all_day),
+          notes: c.notes || ''
+        });
+      }
+      activeSubCode = null;
+      persist();
+      if (lastOcrMonth) {
+        focusedYear = lastOcrMonth.year;
+        focusedMonth = lastOcrMonth.month;
+        statsYear = lastOcrMonth.year;
+        statsMonth = lastOcrMonth.month;
+        selectedDateKey = `${lastOcrMonth.year}-${pad2(lastOcrMonth.month + 1)}-01`;
+      }
+      renderCalendarScreen();
+      renderStatsScreen();
+      await autoPublishIfEnabled();
+      showToast(`已存入 ${validEntries.length} 筆去回程行程`, '查看統計', () => switchTab('stats'));
+    }
+
+    document.getElementById('btn-save-calendar').addEventListener('click', () => {
+      const valid = ocrEntries.filter(e => e.selected && e.matchedCode);
+      if (!valid.length) return;
+      const existingDates = new Set(myEvents.map(e => e.dateKey));
+      const conflicts = new Set(valid.map(e => e.dateKey).filter(d => existingDates.has(d)));
+      if (conflicts.size > 0) {
+        openModal(`
+          <h3 style="margin:0 0 8px;">偵測到既有行程</h3>
+          <p class="muted" style="margin:0 0 14px;">有 ${conflicts.size} 個日期已有舊資料，請問要如何處理？</p>
+          <div class="row" style="justify-content:flex-end;">
+            <button class="btn" onclick="closeModal()">取消</button>
+            <button class="btn" id="m-append">保留並新增</button>
+            <button class="btn btn-accent" id="m-overwrite">覆蓋舊資料</button>
+          </div>
+        `);
+        document.getElementById('m-append').onclick = () => { closeModal(); executeImport(valid, 'append'); };
+        document.getElementById('m-overwrite').onclick = () => { closeModal(); executeImport(valid, 'overwrite'); };
+      } else {
+        executeImport(valid, 'append');
+      }
+    });
+
+    // ==================== TAB 3: SETTINGS SUB-VIEWS & MODALS ====================
+    window.openSettingsSub = (sub) => {
+      document.getElementById('settings-menu-view').classList.add('hidden');
+      document.getElementById('settings-import-view').classList.toggle('hidden', sub !== 'import');
+      document.getElementById('settings-codes-view').classList.toggle('hidden', sub !== 'codes');
+      if (sub === 'codes') renderCodeList();
+      if (sub === 'import') renderImportScreen();
+    };
+    window.closeSettingsSub = () => {
+      document.getElementById('settings-import-view').classList.add('hidden');
+      document.getElementById('settings-codes-view').classList.add('hidden');
+      document.getElementById('settings-menu-view').classList.remove('hidden');
+      updateSettingsDescriptions();
+    };
+
+    window.openThemeModal = () => {
+      const cards = Object.entries(THEME_META).map(([key, info]) => `
+        <button type="button" class="settings-item" style="margin-bottom:8px; ${currentTheme === key ? 'border-color:var(--accent); background:var(--accent-soft);' : ''}" onclick="pickTheme('${key}')">
+          <div class="row" style="gap:4px;">
+            <span style="width:20px; height:20px; border-radius:50%; background:${info.c1}; display:inline-block; border:1px solid #ccc;"></span>
+            <span style="width:20px; height:20px; border-radius:50%; background:${info.c2}; display:inline-block; border:1px solid #ccc;"></span>
+          </div>
+          <div>
+            <div class="settings-title" style="font-size:13.5px;">${info.name}</div>
+            <div class="settings-sub">${info.sub}</div>
+          </div>
+          ${currentTheme === key ? '<span class="settings-arrow">✓</span>' : ''}
+        </button>
+      `).join('');
+      openModal(`<div class="row between" style="margin-bottom:10px;"><strong>選擇介面風格</strong><button class="btn btn-sm" onclick="closeModal()">✕</button></div>${cards}`);
+    };
+    window.pickTheme = (key) => { applyTheme(key); closeModal(); showToast(`已切換介面風格：${THEME_META[key].name}`); };
+
+    window.openShareModal = () => {
+      const subRows = subscriptions.length
+        ? subscriptions.map(s => `
+            <div class="row between" style="padding:8px 0; border-bottom:1px solid var(--border);">
+              <div>
+                <strong style="font-size:13px;">${escapeHtml(s.ownerName)}</strong>
+                <div class="muted">邀請碼：${escapeHtml(s.inviteCode)} · ${(s.events || []).length} 筆行程</div>
+              </div>
+              <div class="row" style="gap:4px;">
+                <button type="button" class="btn btn-sm" onclick="viewSharedFromModal('${escapeHtml(s.inviteCode)}')">查看</button>
+                <button type="button" class="btn btn-sm btn-danger" onclick="removeSub('${escapeHtml(s.inviteCode)}')">移除</button>
+              </div>
+            </div>
+          `).join('')
+        : `<div class="muted" style="padding:6px 0;">尚未訂閱親友班表。可輸入 <strong>SKY-DEMO</strong> 體驗訂閱示範機師班表！</div>`;
+
+      openModal(`
+        <div class="row between" style="margin-bottom:8px;">
+          <strong>共享行事曆（雲端即時訂閱）</strong>
+          <button class="btn btn-sm" onclick="closeModal()">✕</button>
+        </div>
+        <div class="card" style="background:var(--page-bg); margin-bottom:12px;">
+          <div class="muted" style="margin-bottom:4px;">我的固定共享邀請碼（親友輸入一次即可長期自動同步）</div>
+          <div class="row between" style="margin-bottom:8px;">
+            <strong style="font-size:20px; letter-spacing:2px; color:var(--primary);">${escapeHtml(ownerShareCode)}</strong>
+            <button type="button" class="btn btn-sm" onclick="copyShareCode()">📋 複製</button>
+          </div>
+          <input id="share-owner-name" class="input" value="${escapeHtml(ownerDisplayName)}" placeholder="分享顯示名稱" style="margin-bottom:8px;" />
+          <label class="muted" style="display:flex; align-items:center; gap:6px; margin-bottom:10px;">
+            <input id="share-auto-sync" type="checkbox" ${autoCloudSync ? 'checked' : ''} />
+            更新班表時自動推送至雲端同步給親友
+          </label>
+          <button type="button" class="btn btn-accent" style="width:100%;" onclick="publishMyRosterNow()">☁️ 立即發佈 / 同步我的班表</button>
+        </div>
+        <div style="font-weight:700; margin-bottom:6px;">訂閱親友班表</div>
+        <div class="row" style="margin-bottom:10px;">
+          <input id="sub-code-input" class="input" placeholder="輸入親友邀請碼（如 SKY-DEMO）" />
+          <button type="button" class="btn btn-primary" style="flex-shrink:0;" onclick="subscribeCodeNow()">訂閱</button>
+        </div>
+        <div>${subRows}</div>
+      `);
+    };
+
+    window.copyShareCode = () => { navigator.clipboard?.writeText(ownerShareCode).catch(() => {}); showToast(`已複製邀請碼：${ownerShareCode}`); };
+    window.publishMyRosterNow = async () => {
+      ownerDisplayName = document.getElementById('share-owner-name').value.trim() || '我的飛行班表';
+      autoCloudSync = document.getElementById('share-auto-sync').checked;
+      persist();
+      try {
+        await postJsonSafe('/api/share/publish', { inviteCode: ownerShareCode, ownerName: ownerDisplayName, events: myEvents });
+        updateSettingsDescriptions();
+        showToast(`已同步 ${myEvents.length} 筆班表至雲端`);
+      } catch (err) { showToast(`同步失敗：${err.message}`); }
+    };
+    window.subscribeCodeNow = async () => {
+      const code = document.getElementById('sub-code-input').value.trim().toUpperCase();
+      if (!code) return;
+      try {
+        const res = await fetch(`/api/share/subscribe/${encodeURIComponent(code)}`);
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.error || '訂閱失敗');
+        subscriptions = [...subscriptions.filter(s => s.inviteCode !== data.inviteCode), data];
+        persist();
+        updateSettingsDescriptions();
+        renderCalendarScreen();
+        openShareModal();
+        showToast(`已成功訂閱「${data.ownerName}」的班表！`);
+      } catch (err) { showToast(err.message); }
+    };
+    window.viewSharedFromModal = (code) => {
+      activeSubCode = code;
+      const sub = subscriptions.find(s => s.inviteCode === code);
+      if (sub && sub.events && sub.events.length) {
+        const [y, m] = sub.events[0].dateKey.split('-').map(Number);
+        focusedYear = y; focusedMonth = m - 1; statsYear = y; statsMonth = m - 1; selectedDateKey = sub.events[0].dateKey;
+      }
+      closeModal();
+      switchTab('calendar');
+    };
+    window.removeSub = (code) => {
+      subscriptions = subscriptions.filter(s => s.inviteCode !== code);
+      if (activeSubCode === code) activeSubCode = null;
+      persist();
+      updateSettingsDescriptions();
+      renderCalendarScreen();
+      renderStatsScreen();
+      openShareModal();
+    };
+
+    window.openAiKeyModal = () => {
+      openModal(`
+        <div class="row between" style="margin-bottom:8px;">
+          <strong>連接 AI (Google Gemini API KEY)</strong>
+          <button class="btn btn-sm" onclick="closeModal()">✕</button>
+        </div>
+        <p class="muted" style="margin-top:0;">
+          AI 功能整合於底部「<strong>飛行統計</strong>」頁面，用於分析當月班表的飛行狀況、外站天數、累積飛時與機型時數。
+        </p>
+        <input id="gemini-key-input" type="password" class="input" value="${escapeHtml(geminiApiKey)}" placeholder="輸入 Google Gemini API Key (AIzaSy...)" style="margin-bottom:12px;" />
+        <div class="row between">
+          <button type="button" class="btn btn-danger" onclick="clearGeminiKey()">清除金鑰</button>
+          <div class="row" style="gap:6px;">
+            <button type="button" class="btn" onclick="closeModal()">取消</button>
+            <button type="button" class="btn btn-accent" onclick="saveGeminiKey()">儲存金鑰</button>
+          </div>
+        </div>
+      `);
+    };
+    window.saveGeminiKey = () => { geminiApiKey = document.getElementById('gemini-key-input').value.trim(); persist(); updateSettingsDescriptions(); closeModal(); showToast(geminiApiKey ? '已儲存 Google Gemini API Key' : '已清除 API Key'); };
+    window.clearGeminiKey = () => { geminiApiKey = ''; persist(); updateSettingsDescriptions(); closeModal(); showToast('已清除 API Key'); };
+
+    window.openAboutModal = () => {
+      openModal(`
+        <div class="row between" style="margin-bottom:10px;">
+          <div class="row">
+            <img src="/api/app-logo" style="width:42px; height:42px; border-radius:10px; border:1px solid var(--border-strong);" />
+            <div><strong>飛行班表小幫手</strong><div class="muted">FlightRoster Sync · v1.3.0</div></div>
+          </div>
+          <button class="btn btn-sm" onclick="closeModal()">✕</button>
+        </div>
+        <ul class="muted" style="padding-left:18px; margin:8px 0 0; line-height:1.8;">
+          <li>地端內建班表代碼版本：<strong>2026.12.3</strong>（含星宇航空現役 110 筆航班＋6 筆勤務代碼）</li>
+          <li>月曆支援連續跨日長條顯示，點選任一天同步檢視去回程航班</li>
+          <li>支援外站時數（XX小時）與執飛機型時數統計（超過 24 小時換算 X天X小時）</li>
+          <li>支援三套航空主題與雲端邀請碼親友即時訂閱</li>
+        </ul>
+      `);
+    };
+
+    // ==================== CODE DATABASE ====================
+    function renderCodeList() {
+      const q = (document.getElementById('code-search')?.value || '').trim().toLowerCase();
+      const filtered = flightCodes.filter(c => !q || [c.code, c.return_code, c.title, c.airline, c.origin, c.destination, c.notes].some(v => String(v || '').toLowerCase().includes(q)));
+      const el = document.getElementById('code-list');
+      if (!filtered.length) { el.innerHTML = `<div class="card muted" style="text-align:center; border-style:dashed;">找不到符合的代碼</div>`; return; }
       el.innerHTML = filtered.map(c => {
         const tg = terminalGateSummary(c);
         return `
           <div class="card" style="padding:12px 14px; margin-bottom:8px;">
             <div class="row between" style="align-items:flex-start; margin-bottom:4px;">
-              <div class="row" style="gap:8px; flex:1; min-width:0;">
+              <div class="row-wrap" style="gap:6px; flex:1; min-width:0;">
                 <span class="badge ${eventBadgeClass(c)}">${escapeHtml(c.code)}</span>
-                <strong style="font-size:13px;">${escapeHtml(c.title)}</strong>
+                ${c.return_code ? `<span class="badge badge-layover" style="font-size:10.5px;">回程 ${escapeHtml(c.return_code)}</span>` : ''}
+                <strong style="font-size:13.5px;">${escapeHtml(c.title)}</strong>
               </div>
               <div class="row" style="gap:4px;">
                 <button class="btn btn-sm" onclick="openCodeEditorModal('${c.id}')">編輯</button>
@@ -1028,9 +1921,9 @@
               </div>
             </div>
             <div class="row-wrap muted" style="gap:12px;">
-              <span>🕒 ${escapeHtml(timeRangeLabel(c))}</span>
-              ${c.duration ? `<span>⏱️ ${escapeHtml(c.duration)}</span>` : ''}
-              ${tg ? `<span>🛫 ${escapeHtml(tg)}</span>` : ''}
+              <span>◷ ${escapeHtml(timeRangeLabel(c))}</span>
+              ${c.duration ? `<span>⏱ ${escapeHtml(c.duration)}</span>` : ''}
+              ${tg ? `<span>✈ ${escapeHtml(tg)}</span>` : ''}
             </div>
             ${c.notes ? `<div class="muted" style="margin-top:3px;">${escapeHtml(c.notes)}</div>` : ''}
           </div>
@@ -1038,32 +1931,42 @@
       }).join('');
     }
 
+    document.getElementById('btn-sync-bundled-codes').addEventListener('click', () => {
+      flightCodes = JSON.parse(JSON.stringify(defaultCodesCache));
+      persist();
+      rematchOcrEntries();
+      renderCodeList();
+      renderImportScreen();
+      updateSettingsDescriptions();
+      showToast(`已重新匯入最新內建代碼（共 ${flightCodes.length} 筆）`);
+    });
+
     window.deleteCode = (id) => {
       flightCodes = flightCodes.filter(c => c.id !== id);
       persist();
       rematchOcrEntries();
       renderCodeList();
       renderImportScreen();
+      updateSettingsDescriptions();
       showToast('已刪除代碼');
     };
 
     window.openCodeEditorModal = (codeId, prefill = '', linkedIdx = null) => {
       const existing = codeId ? flightCodes.find(c => c.id === codeId) : null;
-      const c = existing || { code: prefill, airline:'', title:'', origin:'', origin_terminal:'', origin_gate:'', destination:'', destination_terminal:'', destination_gate:'', start_time:'', end_time:'', duration:'', is_all_day:false, notes:'' };
+      const c = existing || { code: prefill, return_code:'', airline:'', title:'', origin:'', origin_terminal:'', origin_gate:'', destination:'', destination_terminal:'', destination_gate:'', start_time:'', end_time:'', duration:'', is_all_day:false, notes:'' };
       openModal(`
         <div class="row between" style="margin-bottom:10px;">
           <strong>${existing ? '編輯代碼' : '新增代碼'}</strong>
           <button class="btn btn-sm" onclick="closeModal()">✕</button>
         </div>
         <form id="code-form" style="display:flex; flex-direction:column; gap:8px;">
-          <div class="grid-2">
-            <input class="input" name="code" required value="${escapeHtml(c.code)}" placeholder="代碼名稱 * (如 JX800)" />
+          <div class="grid-3">
+            <input class="input" name="code" required value="${escapeHtml(c.code)}" placeholder="代碼 * (JX800)" />
+            <input class="input" name="return_code" value="${escapeHtml(c.return_code || '')}" placeholder="回程代碼 (JX801)" />
             <input class="input" name="airline" value="${escapeHtml(c.airline)}" placeholder="航空公司" />
           </div>
           <input class="input" name="title" required value="${escapeHtml(c.title)}" placeholder="行程標題 *" />
-          <label class="muted" style="display:flex; align-items:center; gap:6px;">
-            <input type="checkbox" name="is_all_day" ${c.is_all_day ? 'checked' : ''} /> 全天行程
-          </label>
+          <label class="muted" style="display:flex; align-items:center; gap:6px;"><input type="checkbox" name="is_all_day" ${c.is_all_day ? 'checked' : ''} /> 全天行程</label>
           <div class="grid-3">
             <input class="input" name="start_time" value="${escapeHtml(c.start_time)}" placeholder="起始 08:25" />
             <input class="input" name="end_time" value="${escapeHtml(c.end_time)}" placeholder="結束 12:35" />
@@ -1079,10 +1982,10 @@
             <input class="input" name="destination_terminal" value="${escapeHtml(c.destination_terminal)}" placeholder="航廈" />
             <input class="input" name="destination_gate" value="${escapeHtml(c.destination_gate)}" placeholder="登機門" />
           </div>
-          <textarea class="input" name="notes" rows="2" placeholder="備註">${escapeHtml(c.notes)}</textarea>
+          <textarea class="input" name="notes" rows="2" placeholder="備註（可含機型如：機型：A350-900）">${escapeHtml(c.notes)}</textarea>
           <div class="row" style="justify-content:flex-end; margin-top:4px;">
             <button type="button" class="btn" onclick="closeModal()">取消</button>
-            <button type="submit" class="btn btn-primary">儲存代碼</button>
+            <button type="submit" class="btn btn-accent">儲存代碼</button>
           </div>
         </form>
       `);
@@ -1092,6 +1995,7 @@
         const item = {
           id: existing ? existing.id : `c_${Date.now()}`,
           code: fd.get('code').trim().toUpperCase(),
+          return_code: fd.get('return_code').trim().toUpperCase(),
           airline: fd.get('airline').trim(),
           title: fd.get('title').trim(),
           is_all_day: fd.get('is_all_day') === 'on',
@@ -1106,11 +2010,9 @@
           destination_gate: fd.get('destination_gate').trim().toUpperCase(),
           notes: fd.get('notes').trim()
         };
-        if (existing) {
-          flightCodes = flightCodes.map(x => x.id === existing.id ? item : x);
-        } else {
-          flightCodes = [...flightCodes.filter(x => x.code !== item.code), item];
-        }
+        flightCodes = existing
+          ? flightCodes.map(x => x.id === existing.id ? item : x)
+          : [...flightCodes.filter(x => x.code !== item.code), item];
         flightCodes.sort((a, b) => a.code.localeCompare(b.code));
         persist();
         rematchOcrEntries();
@@ -1122,20 +2024,22 @@
         closeModal();
         renderCodeList();
         renderImportScreen();
+        updateSettingsDescriptions();
         showToast(`已儲存代碼 ${item.code}`);
       };
     };
 
+    // ==================== NAVIGATION ====================
     function switchTab(tab) {
-      ['import', 'calendar', 'codes'].forEach(t => {
+      ['calendar', 'stats', 'settings'].forEach(t => {
         document.getElementById(`screen-${t}`).classList.toggle('hidden', t !== tab);
       });
       document.querySelectorAll('.nav-btn').forEach(btn => {
         btn.classList.toggle('active', btn.dataset.tab === tab);
       });
       if (tab === 'calendar') renderCalendarScreen();
-      if (tab === 'codes') renderCodeList();
-      if (tab === 'import') renderImportScreen();
+      if (tab === 'stats') renderStatsScreen();
+      if (tab === 'settings') closeSettingsSub();
     }
 
     document.querySelectorAll('.nav-btn').forEach(btn => btn.addEventListener('click', () => switchTab(btn.dataset.tab)));
@@ -1158,21 +2062,26 @@
     document.getElementById('code-search').addEventListener('input', renderCodeList);
     document.getElementById('btn-reset').addEventListener('click', () => {
       flightCodes = JSON.parse(JSON.stringify(defaultCodesCache));
-      calendarEvents = [];
+      myEvents = [];
+      subscriptions = [];
+      activeSubCode = null;
       ocrEntries = [];
       currentPreviewUrl = null;
+      applyTheme('starlux_gold');
       persist();
-      document.getElementById('preview-box').innerHTML = '🖼️';
-      document.getElementById('upload-status').textContent = '請上傳班表截圖或點擊下方實測按鈕';
+      document.getElementById('preview-box').innerHTML = '<img src="/api/app-logo" alt="預覽圖" style="opacity:0.85;" />';
+      document.getElementById('upload-status').textContent = '請上傳班表截圖或點擊下方實測';
       document.getElementById('ocr-log-details').classList.add('hidden');
-      document.getElementById('ocr-summary-bar').classList.add('hidden');
-      renderImportScreen();
+      document.getElementById('stats-ai-output').classList.add('hidden');
       renderCalendarScreen();
+      renderStatsScreen();
+      renderImportScreen();
       renderCodeList();
+      updateSettingsDescriptions();
       showToast('已重設為預設資料');
     });
 
-    initCodes();
+    initApp();
   </script>
 </body>
 </html>

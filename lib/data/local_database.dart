@@ -5,6 +5,7 @@ import 'package:sqflite/sqflite.dart';
 
 import '../models/calendar_event.dart';
 import '../models/flight_code.dart';
+import '../models/shared_subscription.dart';
 
 enum ImportConflictMode {
   overwrite,
@@ -13,10 +14,15 @@ enum ImportConflictMode {
 
 class LocalDatabase {
   static const _dbName = 'flight_roster_sync.db';
-  static const _dbVersion = 1;
+  static const _dbVersion = 4;
+
+  /// Increment this whenever bundled default_flight_codes.json is updated in an App release.
+  static const bundledCodesVersion = '2026.12.3';
 
   static const tableFlightCodes = 'flight_codes';
   static const tableCalendarEvents = 'calendar_events';
+  static const tableAppSettings = 'app_settings';
+  static const tableSharedSubscriptions = 'shared_subscriptions';
 
   Database? _db;
   final String? customDbPath;
@@ -48,6 +54,7 @@ class LocalDatabase {
           CREATE TABLE $tableFlightCodes (
             id INTEGER PRIMARY KEY AUTOINCREMENT,
             code TEXT NOT NULL UNIQUE,
+            return_code TEXT NOT NULL DEFAULT '',
             airline TEXT NOT NULL DEFAULT '',
             title TEXT NOT NULL,
             origin TEXT NOT NULL DEFAULT '',
@@ -69,6 +76,9 @@ class LocalDatabase {
             id INTEGER PRIMARY KEY AUTOINCREMENT,
             date_key TEXT NOT NULL,
             code TEXT NOT NULL,
+            pairing_id TEXT NOT NULL DEFAULT '',
+            pairing_start_date TEXT NOT NULL DEFAULT '',
+            pairing_end_date TEXT NOT NULL DEFAULT '',
             airline TEXT NOT NULL DEFAULT '',
             title TEXT NOT NULL,
             origin TEXT NOT NULL DEFAULT '',
@@ -88,20 +98,98 @@ class LocalDatabase {
         await db.execute(
           'CREATE INDEX idx_calendar_events_date_key ON $tableCalendarEvents(date_key)',
         );
+
+        await _createV2Tables(db);
+      },
+      onUpgrade: (db, oldVersion, newVersion) async {
+        if (oldVersion < 2) {
+          await _createV2Tables(db);
+        }
+        if (oldVersion < 3) {
+          await db.execute(
+            "ALTER TABLE $tableFlightCodes ADD COLUMN return_code TEXT NOT NULL DEFAULT ''",
+          );
+        }
+        if (oldVersion < 4) {
+          await db.execute(
+            "ALTER TABLE $tableCalendarEvents ADD COLUMN pairing_id TEXT NOT NULL DEFAULT ''",
+          );
+          await db.execute(
+            "ALTER TABLE $tableCalendarEvents ADD COLUMN pairing_start_date TEXT NOT NULL DEFAULT ''",
+          );
+          await db.execute(
+            "ALTER TABLE $tableCalendarEvents ADD COLUMN pairing_end_date TEXT NOT NULL DEFAULT ''",
+          );
+        }
       },
     );
 
-    await _seedDefaultCodesIfEmpty(db);
+    await _syncBundledCodesOnAppUpdate(db);
     return db;
   }
 
-  Future<void> _seedDefaultCodesIfEmpty(Database db) async {
+  Future<void> _createV2Tables(Database db) async {
+    await db.execute('''
+      CREATE TABLE IF NOT EXISTS $tableAppSettings (
+        key TEXT PRIMARY KEY,
+        value TEXT NOT NULL
+      )
+    ''');
+
+    await db.execute('''
+      CREATE TABLE IF NOT EXISTS $tableSharedSubscriptions (
+        invite_code TEXT PRIMARY KEY,
+        owner_name TEXT NOT NULL,
+        updated_at TEXT NOT NULL,
+        events_json TEXT NOT NULL
+      )
+    ''');
+  }
+
+  Future<void> _syncBundledCodesOnAppUpdate(Database db) async {
+    final rows = await db.query(
+      tableAppSettings,
+      where: 'key = ?',
+      whereArgs: ['bundled_codes_version'],
+    );
+    final installedVersion =
+        rows.isNotEmpty ? rows.first['value'] as String? : null;
+
     final countResult = await db.rawQuery(
       'SELECT COUNT(*) as cnt FROM $tableFlightCodes',
     );
     final count = Sqflite.firstIntValue(countResult) ?? 0;
-    if (count > 0) return;
 
+    if (count == 0 || installedVersion != bundledCodesVersion) {
+      await _upsertBundledCodes(db, overwriteExisting: false);
+      await db.insert(
+        tableAppSettings,
+        {'key': 'bundled_codes_version', 'value': bundledCodesVersion},
+        conflictAlgorithm: ConflictAlgorithm.replace,
+      );
+    }
+  }
+
+  /// Re-imports the latest bundled flight codes from assets/default_flight_codes.json
+  /// (used on App update or manual refresh from Code Database screen).
+  Future<int> syncBundledDefaultCodes({bool overwriteExisting = true}) async {
+    final db = await database;
+    final count = await _upsertBundledCodes(
+      db,
+      overwriteExisting: overwriteExisting,
+    );
+    await db.insert(
+      tableAppSettings,
+      {'key': 'bundled_codes_version', 'value': bundledCodesVersion},
+      conflictAlgorithm: ConflictAlgorithm.replace,
+    );
+    return count;
+  }
+
+  Future<int> _upsertBundledCodes(
+    Database db, {
+    required bool overwriteExisting,
+  }) async {
     List<Map<String, Object?>> seedItems;
     try {
       final rawJson = await rootBundle.loadString(
@@ -121,10 +209,13 @@ class LocalDatabase {
       batch.insert(
         tableFlightCodes,
         map,
-        conflictAlgorithm: ConflictAlgorithm.ignore,
+        conflictAlgorithm: overwriteExisting
+            ? ConflictAlgorithm.replace
+            : ConflictAlgorithm.ignore,
       );
     }
     await batch.commit(noResult: true);
+    return seedItems.length;
   }
 
   List<FlightCode> _fallbackSeedCodes() {
@@ -143,7 +234,7 @@ class LocalDatabase {
         endTime: '12:35',
         duration: '3小時10分鐘',
         isAllDay: false,
-        notes: '臺北市飛往東京都',
+        notes: '機型：A350-900｜臺北市飛往東京都',
       ),
       FlightCode(
         code: 'OFF',
@@ -153,6 +244,55 @@ class LocalDatabase {
         notes: '例行休假',
       ),
     ];
+  }
+
+  // -------------------- App Settings --------------------
+
+  Future<Map<String, String>> getAllSettings() async {
+    final db = await database;
+    final rows = await db.query(tableAppSettings);
+    return {
+      for (final row in rows)
+        row['key'] as String: row['value'] as String,
+    };
+  }
+
+  Future<void> setSetting(String key, String value) async {
+    final db = await database;
+    await db.insert(
+      tableAppSettings,
+      {'key': key, 'value': value},
+      conflictAlgorithm: ConflictAlgorithm.replace,
+    );
+  }
+
+  // -------------------- Shared Subscriptions --------------------
+
+  Future<List<SharedSubscription>> getAllSubscriptions() async {
+    final db = await database;
+    final rows = await db.query(
+      tableSharedSubscriptions,
+      orderBy: 'owner_name ASC',
+    );
+    return rows.map(SharedSubscription.fromDbMap).toList();
+  }
+
+  Future<void> saveSubscription(SharedSubscription subscription) async {
+    final db = await database;
+    await db.insert(
+      tableSharedSubscriptions,
+      subscription.toDbMap(),
+      conflictAlgorithm: ConflictAlgorithm.replace,
+    );
+  }
+
+  Future<void> deleteSubscription(String inviteCode) async {
+    final db = await database;
+    await db.delete(
+      tableSharedSubscriptions,
+      where: 'invite_code = ?',
+      whereArgs: [inviteCode.trim().toUpperCase()],
+    );
   }
 
   // -------------------- Flight Codes CRUD --------------------

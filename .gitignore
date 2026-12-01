@@ -3,6 +3,7 @@
 *.log
 *.pyc
 __pycache__/
+tools/.cloud_sync_store.json
 *.swp
 .DS_Store
 .atom/

@@ -343,7 +343,7 @@ def parse_roster_image(image_path: str) -> Dict[str, Any]:
                     + f"  {raw_label} ({color})"
                 )
 
-        # Deduplicate by (dateKey, rawCode) preserving order
+        # Deduplicate by (dateKey, rawCode) preserving chronological order
         seen = set()
         unique_entries = []
         for item in sorted(entries, key=lambda x: x["dateKey"]):
@@ -351,6 +351,32 @@ def parse_roster_image(image_path: str) -> Dict[str, Any]:
             if k not in seen:
                 seen.add(k)
                 unique_entries.append(item)
+
+        # Merge cross-week consecutive flight bars of the same code (e.g. Sat 12/05 + Sun 12/06 JX741)
+        i = 0
+        while i < len(unique_entries):
+            cur = unique_entries[i]
+            if cur["color"] != "red":
+                i += 1
+                continue
+            j = i
+            while j + 1 < len(unique_entries):
+                nxt = unique_entries[j + 1]
+                d_cur = date.fromisoformat(unique_entries[j]["dateKey"])
+                d_nxt = date.fromisoformat(nxt["dateKey"])
+                if (
+                    nxt["color"] == "red"
+                    and nxt["rawCode"] == cur["rawCode"]
+                    and (d_nxt - d_cur).days == 1
+                ):
+                    j += 1
+                else:
+                    break
+            total_span = j - i + 1
+            for k_idx in range(i, j + 1):
+                unique_entries[k_idx]["spanDays"] = total_span
+                unique_entries[k_idx]["dayIndexInSpan"] = (k_idx - i) + 1
+            i = j + 1
 
         return {
             "mode": "starlux_grid",

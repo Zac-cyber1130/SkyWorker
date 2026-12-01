@@ -88,6 +88,72 @@ class _CalendarScreenState extends State<CalendarScreen> {
     }
   }
 
+  Future<void> _openAiAnalysis() async {
+    showDialog<void>(
+      context: context,
+      barrierDismissible: false,
+      builder: (_) => const AlertDialog(
+        content: Row(
+          children: [
+            CircularProgressIndicator(),
+            SizedBox(width: 16),
+            Expanded(child: Text('正在分析當月飛行狀況與時數...')),
+          ],
+        ),
+      ),
+    );
+
+    try {
+      final result = await widget.controller.analyzeMonth(
+        _focusedMonth.year,
+        _focusedMonth.month,
+      );
+      if (!mounted) return;
+      Navigator.of(context).pop();
+
+      await showDialog<void>(
+        context: context,
+        builder: (context) => AlertDialog(
+          title: Text(
+            '${_focusedMonth.year}/${_focusedMonth.month.toString().padLeft(2, '0')} ${result.usedGemini ? 'Gemini AI 班表分析' : '當月班表基礎統計'}',
+          ),
+          content: SingleChildScrollView(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 8,
+                  children: [
+                    Chip(label: Text('飛行 ${result.stats.flightDays} 天')),
+                    Chip(label: Text('外站 ${result.stats.layoverDays} 天')),
+                    Chip(label: Text('休假 ${result.stats.offDays} 天')),
+                    Chip(label: Text('飛時 ${result.stats.formattedFlightHours}')),
+                  ],
+                ),
+                const SizedBox(height: 12),
+                Text(result.summaryText),
+              ],
+            ),
+          ),
+          actions: [
+            FilledButton(
+              onPressed: () => Navigator.of(context).pop(),
+              child: const Text('關閉'),
+            ),
+          ],
+        ),
+      );
+    } catch (e) {
+      if (!mounted) return;
+      Navigator.of(context).pop();
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('AI 分析失敗：$e')),
+      );
+    }
+  }
+
   bool _isSameDay(DateTime a, DateTime b) {
     return a.year == b.year && a.month == b.month && a.day == b.day;
   }
@@ -101,30 +167,44 @@ class _CalendarScreenState extends State<CalendarScreen> {
     return ListenableBuilder(
       listenable: widget.controller,
       builder: (context, _) {
-        final dayEvents = widget.controller.eventsForDate(_selectedDate);
+        final dayEvents = widget.controller.detailEventsForDate(_selectedDate);
         final monthTotal = widget.controller.countEventsInMonth(
           _focusedMonth.year,
           _focusedMonth.month,
         );
+        final isShared = widget.controller.isViewingSharedRoster;
+        final activeSub = widget.controller.activeSubscription;
 
         return Scaffold(
           appBar: AppBar(
-            title: const Text('飛行班表行事曆'),
+            title: Text(isShared ? '${activeSub!.ownerName}（親友共享）' : '飛行行事曆'),
             actions: [
+              IconButton(
+                tooltip: 'AI 當月班表分析',
+                onPressed: _openAiAnalysis,
+                icon: const Icon(Icons.auto_awesome),
+              ),
               TextButton.icon(
                 onPressed: _goToToday,
                 icon: const Icon(Icons.today, size: 18),
                 label: const Text('今天'),
+                style: TextButton.styleFrom(
+                  foregroundColor: theme.appBarTheme.foregroundColor,
+                ),
               ),
             ],
           ),
-          floatingActionButton: FloatingActionButton.extended(
-            onPressed: () => _openEventEditor(),
-            icon: const Icon(Icons.add),
-            label: const Text('新增行程'),
-          ),
+          floatingActionButton: isShared
+              ? null
+              : FloatingActionButton.extended(
+                  onPressed: () => _openEventEditor(),
+                  icon: const Icon(Icons.add),
+                  label: const Text('新增行程'),
+                ),
           body: CustomScrollView(
             slivers: [
+              if (widget.controller.subscriptions.isNotEmpty)
+                SliverToBoxAdapter(child: _buildOwnerSwitcher(theme)),
               SliverToBoxAdapter(child: _buildMonthHeader(theme, monthTotal)),
               SliverToBoxAdapter(child: _buildWeekdayRow(theme)),
               SliverToBoxAdapter(child: _buildCalendarGrid(theme, today)),
@@ -146,7 +226,11 @@ class _CalendarScreenState extends State<CalendarScreen> {
                   sliver: SliverList.builder(
                     itemCount: dayEvents.length,
                     itemBuilder: (context, index) {
-                      return _buildEventCard(theme, dayEvents[index]);
+                      return _buildEventCard(
+                        theme,
+                        dayEvents[index],
+                        readOnly: isShared,
+                      );
                     },
                   ),
                 ),
@@ -154,6 +238,54 @@ class _CalendarScreenState extends State<CalendarScreen> {
           ),
         );
       },
+    );
+  }
+
+  Widget _buildOwnerSwitcher(ThemeData theme) {
+    final activeCode = widget.controller.activeSubscriptionCode;
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(12, 10, 12, 2),
+      child: Row(
+        children: [
+          Expanded(
+            child: SingleChildScrollView(
+              scrollDirection: Axis.horizontal,
+              child: Row(
+                children: [
+                  ChoiceChip(
+                    label: const Text('我的班表'),
+                    selected: activeCode == null,
+                    onSelected: (_) =>
+                        widget.controller.selectCalendarOwner(null),
+                  ),
+                  const SizedBox(width: 8),
+                  for (final sub in widget.controller.subscriptions) ...[
+                    ChoiceChip(
+                      label: Text(sub.ownerName),
+                      selected: activeCode == sub.inviteCode,
+                      onSelected: (_) => widget.controller
+                          .selectCalendarOwner(sub.inviteCode),
+                    ),
+                    const SizedBox(width: 8),
+                  ],
+                ],
+              ),
+            ),
+          ),
+          IconButton(
+            tooltip: '重新同步親友雲端班表',
+            icon: const Icon(Icons.sync),
+            onPressed: () async {
+              await widget.controller.refreshSubscriptions();
+              if (mounted) {
+                ScaffoldMessenger.of(context).showSnackBar(
+                  const SnackBar(content: Text('已完成親友班表雲端同步')),
+                );
+              }
+            },
+          ),
+        ],
+      ),
     );
   }
 
@@ -391,7 +523,11 @@ class _CalendarScreenState extends State<CalendarScreen> {
     );
   }
 
-  Widget _buildEventCard(ThemeData theme, CalendarEvent event) {
+  Widget _buildEventCard(
+    ThemeData theme,
+    CalendarEvent event, {
+    bool readOnly = false,
+  }) {
     final isOff = event.isOffDay;
     final accentColor = isOff
         ? Colors.green.shade700
@@ -442,18 +578,20 @@ class _CalendarScreenState extends State<CalendarScreen> {
                     ),
                   ),
                 ),
-                IconButton(
-                  tooltip: '編輯',
-                  visualDensity: VisualDensity.compact,
-                  icon: const Icon(Icons.edit_outlined, size: 20),
-                  onPressed: () => _openEventEditor(event: event),
-                ),
-                IconButton(
-                  tooltip: '刪除',
-                  visualDensity: VisualDensity.compact,
-                  icon: const Icon(Icons.delete_outline, size: 20),
-                  onPressed: () => _confirmDeleteEvent(event),
-                ),
+                if (!readOnly) ...[
+                  IconButton(
+                    tooltip: '編輯',
+                    visualDensity: VisualDensity.compact,
+                    icon: const Icon(Icons.edit_outlined, size: 20),
+                    onPressed: () => _openEventEditor(event: event),
+                  ),
+                  IconButton(
+                    tooltip: '刪除',
+                    visualDensity: VisualDensity.compact,
+                    icon: const Icon(Icons.delete_outline, size: 20),
+                    onPressed: () => _confirmDeleteEvent(event),
+                  ),
+                ],
               ],
             ),
             const SizedBox(height: 10),

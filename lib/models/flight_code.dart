@@ -1,6 +1,7 @@
 class FlightCode {
   final int? id;
   final String code;
+  final String returnCode;
   final String airline;
   final String title;
   final String origin;
@@ -18,6 +19,7 @@ class FlightCode {
   const FlightCode({
     this.id,
     required this.code,
+    this.returnCode = '',
     this.airline = '',
     required this.title,
     this.origin = '',
@@ -34,6 +36,7 @@ class FlightCode {
   });
 
   String get normalizedCode => code.trim().toUpperCase();
+  String get normalizedReturnCode => returnCode.trim().toUpperCase();
 
   String get routeSummary {
     if (origin.isEmpty && destination.isEmpty) return '';
@@ -67,6 +70,7 @@ class FlightCode {
   FlightCode copyWith({
     int? id,
     String? code,
+    String? returnCode,
     String? airline,
     String? title,
     String? origin,
@@ -84,6 +88,7 @@ class FlightCode {
     return FlightCode(
       id: id ?? this.id,
       code: code ?? this.code,
+      returnCode: returnCode ?? this.returnCode,
       airline: airline ?? this.airline,
       title: title ?? this.title,
       origin: origin ?? this.origin,
@@ -104,6 +109,7 @@ class FlightCode {
     return {
       if (id != null) 'id': id,
       'code': normalizedCode,
+      'return_code': normalizedReturnCode,
       'airline': airline,
       'title': title,
       'origin': origin,
@@ -126,6 +132,7 @@ class FlightCode {
     return FlightCode(
       id: map['id'] as int?,
       code: (map['code'] as String? ?? '').trim().toUpperCase(),
+      returnCode: (map['return_code'] as String? ?? '').trim().toUpperCase(),
       airline: map['airline'] as String? ?? '',
       title: map['title'] as String? ?? '',
       origin: map['origin'] as String? ?? '',
