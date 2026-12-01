@@ -71,11 +71,15 @@ class _FlightStatsScreenState extends State<FlightStatsScreen> {
           _focusedMonth.year,
           _focusedMonth.month,
         );
-        final stats = AiAnalysisService.computeStats(
+        final offlineStats = AiAnalysisService.computeStats(
           year: _focusedMonth.year,
           month: _focusedMonth.month,
           monthEvents: monthEvents,
         );
+        // When Gemini AI analysis has succeeded, overwrite top stats with AI results
+        final hasAiApplied = _aiResult != null && _aiResult!.usedGemini;
+        final displayStats = hasAiApplied ? _aiResult!.stats : offlineStats;
+        final hasApiKey = widget.controller.geminiApiKey.trim().isNotEmpty;
 
         return Scaffold(
           appBar: AppBar(
@@ -90,11 +94,13 @@ class _FlightStatsScreenState extends State<FlightStatsScreen> {
                 shape: RoundedRectangleBorder(
                   borderRadius: BorderRadius.circular(14),
                   side: BorderSide(
-                    color: theme.colorScheme.outlineVariant.withValues(alpha: 0.7),
+                    color:
+                        theme.colorScheme.outlineVariant.withValues(alpha: 0.7),
                   ),
                 ),
                 child: Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
                   child: Row(
                     children: [
                       IconButton(
@@ -103,12 +109,24 @@ class _FlightStatsScreenState extends State<FlightStatsScreen> {
                         icon: const Icon(Icons.chevron_left),
                       ),
                       Expanded(
-                        child: Text(
-                          '${_focusedMonth.year} 年 ${_focusedMonth.month.toString().padLeft(2, '0')} 月 飛行統計',
-                          textAlign: TextAlign.center,
-                          style: theme.textTheme.titleMedium?.copyWith(
-                            fontWeight: FontWeight.bold,
-                          ),
+                        child: Column(
+                          children: [
+                            Text(
+                              '${_focusedMonth.year} 年 ${_focusedMonth.month.toString().padLeft(2, '0')} 月 飛行統計',
+                              textAlign: TextAlign.center,
+                              style: theme.textTheme.titleMedium?.copyWith(
+                                fontWeight: FontWeight.bold,
+                              ),
+                            ),
+                            if (hasAiApplied)
+                              Text(
+                                '✓ 已完成 AI 分析（歷史實飛＋表定）',
+                                style: theme.textTheme.labelSmall?.copyWith(
+                                  color: Colors.green.shade700,
+                                  fontWeight: FontWeight.bold,
+                                ),
+                              ),
+                          ],
                         ),
                       ),
                       IconButton(
@@ -132,27 +150,51 @@ class _FlightStatsScreenState extends State<FlightStatsScreen> {
                 childAspectRatio: 1.9,
                 children: [
                   _StatTile(
-                    label: '累積飛行時數',
-                    value: stats.formattedFlightHours,
+                    label: hasAiApplied ? '累積飛行時數 (AI)' : '累積飛行時數',
+                    value: displayStats.formattedFlightHours,
                     icon: Icons.schedule,
                   ),
                   _StatTile(
                     label: '飛行航段 / 天數',
-                    value: '${stats.flightLegs} 段 / ${stats.flightDays} 天',
+                    value:
+                        '${displayStats.flightLegs} 段 / ${displayStats.flightDays} 天',
                     icon: Icons.flight_takeoff,
                   ),
                   _StatTile(
                     label: '外站時數',
-                    value: stats.formattedLayoverHours,
+                    value: displayStats.formattedLayoverHours,
                     icon: Icons.hotel_outlined,
                   ),
                   _StatTile(
                     label: '休假 / 勤務天數',
-                    value: '${stats.offDays} 休 / ${stats.dutyStandbyDays} 勤',
+                    value:
+                        '${displayStats.offDays} 休 / ${displayStats.dutyStandbyDays} 勤',
                     icon: Icons.beach_access_outlined,
                   ),
                 ],
               ),
+
+              if (hasAiApplied && _aiResult!.delaySummary.isNotEmpty) ...[
+                const SizedBox(height: 12),
+                Card(
+                  elevation: 0,
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(14),
+                    side: BorderSide(color: theme.colorScheme.secondary),
+                  ),
+                  child: ListTile(
+                    leading: Icon(
+                      Icons.av_timer,
+                      color: theme.colorScheme.secondary,
+                    ),
+                    title: const Text(
+                      'DELAY / 準點狀況',
+                      style: TextStyle(fontWeight: FontWeight.bold),
+                    ),
+                    subtitle: Text(_aiResult!.delaySummary),
+                  ),
+                ),
+              ],
               const SizedBox(height: 14),
 
               // Aircraft Hours Card
@@ -161,7 +203,8 @@ class _FlightStatsScreenState extends State<FlightStatsScreen> {
                 shape: RoundedRectangleBorder(
                   borderRadius: BorderRadius.circular(14),
                   side: BorderSide(
-                    color: theme.colorScheme.outlineVariant.withValues(alpha: 0.7),
+                    color:
+                        theme.colorScheme.outlineVariant.withValues(alpha: 0.7),
                   ),
                 ),
                 child: Padding(
@@ -170,13 +213,13 @@ class _FlightStatsScreenState extends State<FlightStatsScreen> {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Text(
-                        '執飛機型時數統計',
+                        hasAiApplied ? '執飛機型時數統計（AI 已更新）' : '執飛機型時數統計',
                         style: theme.textTheme.titleSmall?.copyWith(
                           fontWeight: FontWeight.bold,
                         ),
                       ),
                       const SizedBox(height: 10),
-                      if (stats.aircraftMinutes.isEmpty)
+                      if (displayStats.aircraftMinutes.isEmpty)
                         Text(
                           '本月尚無執飛機型資料',
                           style: theme.textTheme.bodySmall?.copyWith(
@@ -184,7 +227,7 @@ class _FlightStatsScreenState extends State<FlightStatsScreen> {
                           ),
                         )
                       else
-                        ...stats.aircraftMinutes.entries.map(
+                        ...displayStats.aircraftMinutes.entries.map(
                           (e) => Padding(
                             padding: const EdgeInsets.symmetric(vertical: 4),
                             child: Row(
@@ -251,28 +294,38 @@ class _FlightStatsScreenState extends State<FlightStatsScreen> {
                               ),
                             ),
                           ),
+                          if (hasAiApplied)
+                            Chip(
+                              label: const Text('已完成 AI 分析'),
+                              visualDensity: VisualDensity.compact,
+                              backgroundColor: Colors.green.shade100,
+                            ),
                         ],
                       ),
-                      const SizedBox(height: 6),
-                      Text(
-                        '分析當月飛行狀況、外站天數、飛行時數與執飛機型分布。',
-                        style: theme.textTheme.bodySmall?.copyWith(
-                          color: theme.colorScheme.onSurfaceVariant,
-                        ),
-                      ),
-                      const SizedBox(height: 12),
+                      const SizedBox(height: 8),
                       FilledButton.icon(
                         onPressed: _isAnalyzing ? null : _runAiAnalysis,
                         icon: _isAnalyzing
                             ? const SizedBox(
                                 width: 16,
                                 height: 16,
-                                child: CircularProgressIndicator(strokeWidth: 2),
+                                child:
+                                    CircularProgressIndicator(strokeWidth: 2),
                               )
                             : const Icon(Icons.auto_awesome),
-                        label: Text(_isAnalyzing ? '分析中...' : '執行 AI 當月班表分析'),
+                        label: Text(
+                            _isAnalyzing ? '正在連線 Gemini AI 分析...' : '執行 AI 當月班表分析'),
                         style: FilledButton.styleFrom(
                           minimumSize: const Size.fromHeight(44),
+                        ),
+                      ),
+                      const SizedBox(height: 8),
+                      Text(
+                        hasApiKey
+                            ? '將透過 Gemini AI 分析已完成航班的歷史實飛時數、機型與 DELAY 狀況，並自動更新上方資訊欄。'
+                            : AiAnalysisService.missingApiKeyMessage,
+                        style: theme.textTheme.bodySmall?.copyWith(
+                          color: theme.colorScheme.onSurfaceVariant,
                         ),
                       ),
                       if (_aiError != null) ...[
@@ -282,7 +335,7 @@ class _FlightStatsScreenState extends State<FlightStatsScreen> {
                           style: TextStyle(color: theme.colorScheme.error),
                         ),
                       ],
-                      if (_aiResult != null) ...[
+                      if (_aiResult != null && _aiResult!.usedGemini) ...[
                         const SizedBox(height: 12),
                         Container(
                           width: double.infinity,

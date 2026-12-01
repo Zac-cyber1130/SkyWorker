@@ -208,38 +208,39 @@ def _compute_monthly_stats(year: int, month: int, events: List[Dict[str, Any]]) 
     }
 
 
+MISSING_API_KEY_MSG = "請至「設定 ➔ 連接 AI」填入 Gemini API Key 啟用 AI 深度分析歷史資訊。"
+
+
 def _run_ai_analysis(year: int, month: int, events: List[Dict[str, Any]], api_key: str) -> Dict[str, Any]:
     stats = _compute_monthly_stats(year, month, events)
-    ac_text = (
-        "、".join(f"{k}（{v}）" for k, v in stats["aircraftFormatted"].items())
-        if stats["aircraftFormatted"]
-        else "尚未於備註標註機型"
-    )
-    dest_text = "、".join(stats["destinations"]) if stats["destinations"] else "無"
-
-    local_summary = (
-        "【本機基礎統計預覽（至「設定 ➔ 連接 AI」填入 Google Gemini API Key 可啟用 AI 深度分析）】\n"
-        f"• 飛行狀況：本月共 {stats['flightDays']} 天飛行日（合計 {stats['flightLegs']} 個去回程航段）、{stats['offDays']} 天休假、{stats['dutyStandbyDays']} 天地面/待命勤務。\n"
-        f"• 外站時數：共 {stats['formattedLayoverHours']}（航點：{dest_text}）。\n"
-        f"• 飛行時數：依去回程實際航段累計 {stats['formattedFlightHours']}。\n"
-        f"• 執飛機型時數：{ac_text}。"
-    )
 
     if not api_key.strip():
-        return {"stats": stats, "usedGemini": False, "summaryText": local_summary}
+        return {
+            "stats": stats,
+            "delaySummary": "",
+            "usedGemini": False,
+            "summaryText": MISSING_API_KEY_MSG,
+        }
 
+    today_str = datetime.now().strftime("%Y-%m-%d")
     roster_lines = "\n".join(
-        f"{e.get('dateKey')}: {e.get('code')} | {e.get('title')} | 時長:{e.get('duration', '')} | {e.get('notes', '')}"
+        f"{e.get('dateKey')}: {e.get('code')} | {e.get('title')} | {e.get('start_time', '')}-{e.get('end_time', '')} | 表定時長:{e.get('duration', '')} | {e.get('notes', '')}"
         for e in events
     )
     prompt = (
-        f"你是一位專業航空組員班表分析師。請根據以下 {year} 年 {month} 月完整去回程班表，用繁體中文條列分析四個面向：\n"
-        "1. 飛行狀況（飛航密度、去回程節奏、長短程比例、休假分布與體力負荷）\n"
-        "2. 外站天數（跨日過夜天數與主要外站）\n"
-        "3. 飛行時數（去回程總飛時與節奏建議）\n"
-        "4. 飛行機型種類（依各機型累積執飛時數分析）\n\n"
-        f"初步統計：飛行 {stats['flightDays']} 天（{stats['flightLegs']} 航段）、休假 {stats['offDays']} 天、待命/行政 {stats['dutyStandbyDays']} 天、"
-        f"外站 {stats['layoverDays']} 天、累計飛時 {stats['formattedFlightHours']}、機型時數 {ac_text}。\n\n"
+        f"你是一位專業航空組員班表與歷史飛航分析師。今天日期為 {today_str}。\n"
+        f"請分析以下 {year} 年 {month} 月班表：\n"
+        f"- 日期在 {today_str} 之前（含當日已完成）的航班：分析該航班歷史實際飛行時數、實際執飛機型種類與 DELAY（準點／延誤）狀況。\n"
+        f"- 日期在 {today_str} 之後（尚未起飛）的未來航班：以航空公司當下公布的表定時間與機型計算。\n\n"
+        "請嚴格只回傳一個合法 JSON 物件（不可有其他多餘文字）：\n"
+        "{\n"
+        '  "totalFlightMinutes": <本月累計總飛行分鐘數整數>,\n'
+        '  "delaySummary": "<簡潔摘要已完成航班的準點與 DELAY 狀況；若皆為未來航班請註明皆尚未執飛（以表定計算）>",\n'
+        '  "aircraftMinutes": { "<機型名稱>": <累積飛行分鐘數整數> },\n'
+        '  "summaryText": "<繁體中文條列說明：1.飛行狀況 2.實際/表定飛時 3.執飛機型分布 4.DELAY狀況與體力建議>"\n'
+        "}\n\n"
+        f"離線表定基準：總飛行分鐘數={stats['totalFlightMinutes']}、外站時數={stats['formattedLayoverHours']}、"
+        f"機型分鐘數={json.dumps(stats['aircraftMinutes'], ensure_ascii=False)}\n\n"
         f"班表明細：\n{roster_lines or '（本月尚無匯入行程）'}"
     )
 
@@ -247,25 +248,55 @@ def _run_ai_analysis(year: int, month: int, events: List[Dict[str, Any]], api_ke
         "https://generativelanguage.googleapis.com/v1beta/models/gemini-2.0-flash:generateContent?key="
         + urllib.parse.quote(api_key.strip())
     )
-    body = json.dumps({"contents": [{"parts": [{"text": prompt}]}]}).encode("utf-8")
+    body = json.dumps({
+        "contents": [{"parts": [{"text": prompt}]}],
+        "generationConfig": {"responseMimeType": "application/json"},
+    }).encode("utf-8")
     req = urllib.request.Request(
         url, data=body, headers={"Content-Type": "application/json"}, method="POST"
     )
     try:
         with urllib.request.urlopen(req, timeout=25) as resp:
             data = json.loads(resp.read().decode("utf-8"))
-        text = (
+        raw_text = (
             data.get("candidates", [{}])[0]
             .get("content", {})
             .get("parts", [{}])[0]
             .get("text", "")
             .strip()
         )
-        return {
-            "stats": stats,
-            "usedGemini": True,
-            "summaryText": text or local_summary,
-        }
+        cleaned = re.sub(r"^```json\s*|^```\s*|```$", "", raw_text, flags=re.MULTILINE).strip()
+        try:
+            parsed = json.loads(cleaned)
+            ai_total_mins = parsed.get("totalFlightMinutes")
+            if isinstance(ai_total_mins, (int, float)) and ai_total_mins >= 0:
+                ai_total_mins = int(ai_total_mins)
+                stats["totalFlightMinutes"] = ai_total_mins
+                stats["formattedFlightHours"] = f"{ai_total_mins // 60} 小時 {ai_total_mins % 60} 分鐘"
+
+            ai_ac = parsed.get("aircraftMinutes")
+            if isinstance(ai_ac, dict) and ai_ac:
+                clean_ac = {str(k): int(v) for k, v in ai_ac.items() if isinstance(v, (int, float)) and v > 0}
+                if clean_ac:
+                    stats["aircraftMinutes"] = clean_ac
+                    stats["aircraftFormatted"] = {
+                        k: _format_aircraft_duration(v)
+                        for k, v in sorted(clean_ac.items(), key=lambda kv: -kv[1])
+                    }
+
+            return {
+                "stats": stats,
+                "delaySummary": str(parsed.get("delaySummary", "無異常延誤紀錄")).strip(),
+                "usedGemini": True,
+                "summaryText": str(parsed.get("summaryText", raw_text)).strip(),
+            }
+        except Exception:
+            return {
+                "stats": stats,
+                "delaySummary": "請參閱下方 AI 分析內容",
+                "usedGemini": True,
+                "summaryText": raw_text,
+            }
     except urllib.error.HTTPError as exc:
         err_body = exc.read().decode("utf-8", errors="ignore")
         raise RuntimeError(f"Gemini API 錯誤 (HTTP {exc.code}): {err_body[:180]}")

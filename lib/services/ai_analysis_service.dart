@@ -38,6 +38,24 @@ class MonthlyRosterStats {
 
   String get formattedLayoverHours => '$layoverHours小時';
 
+  MonthlyRosterStats copyWith({
+    int? totalFlightMinutes,
+    Map<String, int>? aircraftMinutes,
+  }) {
+    return MonthlyRosterStats(
+      year: year,
+      month: month,
+      flightDays: flightDays,
+      flightLegs: flightLegs,
+      offDays: offDays,
+      dutyStandbyDays: dutyStandbyDays,
+      layoverDays: layoverDays,
+      totalFlightMinutes: totalFlightMinutes ?? this.totalFlightMinutes,
+      aircraftMinutes: aircraftMinutes ?? this.aircraftMinutes,
+      destinations: destinations,
+    );
+  }
+
   /// Formats aircraft flying time:
   /// - Under 24 hours: "X小時Y分" (or "X小時")
   /// - 24 hours or more: "X天Y小時Z分" (or "X天Y小時")
@@ -58,25 +76,29 @@ class MonthlyRosterStats {
 
 class AiAnalysisResult {
   final MonthlyRosterStats stats;
+  final String delaySummary;
   final String summaryText;
   final bool usedGemini;
 
   const AiAnalysisResult({
     required this.stats,
+    required this.delaySummary,
     required this.summaryText,
     required this.usedGemini,
   });
 }
 
 class AiAnalysisService {
+  static const missingApiKeyMessage =
+      '請至「設定 ➔ 連接 AI」填入 Gemini API Key 啟用 AI 深度分析歷史資訊。';
+
   static final RegExp _durationRegex = RegExp(r'(\d+)\s*小時\s*(\d+)?\s*分?');
   static final RegExp _aircraftRegex = RegExp(
     r'\b(A350-\d+|A330-\d+neo|A321neo|A320neo|B777-\d+[A-Z]*|B787-\d+|B737-\d+)\b',
     caseSensitive: false,
   );
 
-  /// Computes deterministic local statistics for a month's roster events,
-  /// accounting for outbound + return flight legs, layover days, and aircraft hours.
+  /// Computes deterministic offline statistics for a month's roster events.
   static MonthlyRosterStats computeStats({
     required int year,
     required int month,
@@ -91,7 +113,6 @@ class AiAnalysisService {
     final aircraftMinutes = <String, int>{};
     final destinations = <String>{};
 
-    // Group events by dateKey to detect same-day turnaround vs overnight layover
     final byDate = <String, List<CalendarEvent>>{};
     for (final ev in monthEvents) {
       byDate.putIfAbsent(ev.dateKey, () => []).add(ev);
@@ -120,7 +141,6 @@ class AiAnalysisService {
           continue;
         }
 
-        // Actual flight leg (outbound or return)
         flightDateKeys.add(entry.key);
         flightLegs++;
         final mins = _parseDurationMinutes(ev.duration);
@@ -144,7 +164,6 @@ class AiAnalysisService {
         }
       }
 
-      // If crew departed to an outstation without returning the same day, count 1 overnight layover
       if (hasOutboundAway && !hasReturnHome) {
         layoverDays++;
       }
@@ -172,15 +191,16 @@ class AiAnalysisService {
     return hours * 60 + mins;
   }
 
-  /// Analyzes the monthly roster using Google Gemini API if [apiKey] is provided;
-  /// otherwise returns a clear local statistical summary.
+  /// Analyzes the monthly roster using Google Gemini API (structured JSON output)
+  /// to evaluate completed historical flights (actual duration, aircraft, DELAY)
+  /// and published schedule for upcoming flights.
   static Future<AiAnalysisResult> analyzeMonth({
     required int year,
     required int month,
     required List<CalendarEvent> monthEvents,
     required String apiKey,
   }) async {
-    final stats = computeStats(
+    final offlineStats = computeStats(
       year: year,
       month: month,
       monthEvents: monthEvents,
@@ -188,38 +208,37 @@ class AiAnalysisService {
 
     if (apiKey.trim().isEmpty) {
       return AiAnalysisResult(
-        stats: stats,
+        stats: offlineStats,
+        delaySummary: '',
         usedGemini: false,
-        summaryText: _buildLocalSummary(stats),
+        summaryText: missingApiKeyMessage,
       );
     }
 
-    final aircraftSummary = stats.aircraftMinutes.isEmpty
-        ? '未標註'
-        : stats.aircraftMinutes.entries
-            .map((e) =>
-                '${e.key} (${MonthlyRosterStats.formatAircraftDuration(e.value)})')
-            .join('、');
-
+    final todayKey = CalendarEvent.formatDateKey(DateTime.now());
     final rosterLines = monthEvents
         .map((e) =>
-            '${e.dateKey}: ${e.code} | ${e.title} | ${e.timeRangeLabel} | 時長:${e.duration} | ${e.notes}')
+            '${e.dateKey}: ${e.code} | ${e.title} | ${e.timeRangeLabel} | 表定時長:${e.duration} | ${e.notes}')
         .join('\n');
 
     final prompt = '''
-你是一位專業的航空組員班表分析助理。請根據以下 $year 年 $month 月的完整往返飛行班表資料，用繁體中文簡明條列分析以下四個面向：
-1. 飛行狀況（本月飛航密度、去回程節奏、長短程比例、休假分布與體力負荷評估）
-2. 外站天數（跨日長程過夜天數與主要外站航點）
-3. 飛行時數（依去回程實際航段累計之總飛時與節奏建議）
-4. 飛行機型種類（依各機型累積執飛時數分析）
+你是一位專業航空組員班表與歷史飛航分析助理。今天日期為 $todayKey。
+請針對以下 $year 年 $month 月的班表進行分析：
+- 對於日期在 $todayKey 之前（含當日已完成）的航班：分析該航班的歷史實際飛行時數、實際執飛機型種類與 DELAY（準點／延誤）狀況。
+- 對於日期在 $todayKey 之後（尚未起飛）的未來航班：以航空公司當下公布的表定時間與機型計算。
 
-本機統計參考：
-- 飛行日數：${stats.flightDays} 天（共 ${stats.flightLegs} 個航段，含去回程）
-- 休假日數：${stats.offDays} 天
-- 待命/行政勤務：${stats.dutyStandbyDays} 天
-- 外站天數：${stats.layoverDays} 天
-- 累積總飛時：${stats.formattedFlightHours}
-- 執飛機型時數：$aircraftSummary
+請嚴格只回傳一個合法 JSON 物件，格式如下（不可包含多餘文字）：
+{
+  "totalFlightMinutes": <本月累計總飛行分鐘數整數>,
+  "delaySummary": "<簡潔摘要本月已完成航班的準點與 DELAY 狀況；若皆為未來航班請註明皆尚未執飛>",
+  "aircraftMinutes": { "<機型名稱>": <累積飛行分鐘數整數> },
+  "summaryText": "<繁體中文條列說明：1.飛行狀況 2.實際/表定飛時 3.執飛機型分布 4.DELAY狀況與體力建議>"
+}
+
+離線資料庫初步統計（表定基準）：
+- 總飛行分鐘數：${offlineStats.totalFlightMinutes}
+- 外站時數：${offlineStats.formattedLayoverHours}
+- 機型分鐘數：${jsonEncode(offlineStats.aircraftMinutes)}
 
 班表明細：
 $rosterLines
@@ -239,7 +258,10 @@ $rosterLines
               {'text': prompt}
             ]
           }
-        ]
+        ],
+        'generationConfig': {
+          'responseMimeType': 'application/json',
+        },
       }),
     );
 
@@ -249,33 +271,50 @@ $rosterLines
 
     final decoded = jsonDecode(response.body) as Map<String, dynamic>;
     final candidates = decoded['candidates'] as List<dynamic>?;
-    final text = candidates?.isNotEmpty == true
+    final rawText = candidates?.isNotEmpty == true
         ? ((candidates!.first['content']?['parts'] as List<dynamic>?)
                 ?.first?['text'] as String?) ??
             ''
         : '';
 
-    return AiAnalysisResult(
-      stats: stats,
-      usedGemini: true,
-      summaryText: text.trim().isEmpty ? _buildLocalSummary(stats) : text.trim(),
-    );
-  }
+    final cleanedJson = rawText
+        .replaceAll(RegExp(r'^```json\s*', multiLine: true), '')
+        .replaceAll(RegExp(r'^```\s*', multiLine: true), '')
+        .trim();
 
-  static String _buildLocalSummary(MonthlyRosterStats stats) {
-    final aircraftText = stats.aircraftMinutes.isEmpty
-        ? '尚未於備註標註機型'
-        : stats.aircraftMinutes.entries
-            .map((e) =>
-                '${e.key}（${MonthlyRosterStats.formatAircraftDuration(e.value)}）')
-            .join('、');
-    final destText =
-        stats.destinations.isEmpty ? '無' : stats.destinations.join('、');
+    try {
+      final parsed = jsonDecode(cleanedJson) as Map<String, dynamic>;
+      final aiTotalMins = (parsed['totalFlightMinutes'] as num?)?.toInt();
+      final aiDelay = (parsed['delaySummary'] as String?)?.trim() ?? '無異常延誤紀錄';
+      final aiSummary = (parsed['summaryText'] as String?)?.trim() ?? rawText;
+      final rawAcMap = parsed['aircraftMinutes'] as Map<String, dynamic>?;
+      final aiAcMinutes = <String, int>{};
+      if (rawAcMap != null) {
+        for (final entry in rawAcMap.entries) {
+          final v = (entry.value as num?)?.toInt();
+          if (v != null && v > 0) aiAcMinutes[entry.key] = v;
+        }
+      }
 
-    return '【本機基礎統計預覽（至「設定 ➔ 連接 AI」填入 Gemini API Key 可解鎖 AI 深度建議）】\n'
-        '• 飛行狀況：本月共 ${stats.flightDays} 天飛行日（合計 ${stats.flightLegs} 航段，含去回程）、${stats.offDays} 天休假、${stats.dutyStandbyDays} 天地面/待命勤務。\n'
-        '• 外站天數：共 ${stats.layoverDays} 天外站過夜（航點：$destText）。\n'
-        '• 飛行時數：依去回程實際航段累計 ${stats.formattedFlightHours}。\n'
-        '• 執飛機型時數：$aircraftText。';
+      final updatedStats = offlineStats.copyWith(
+        totalFlightMinutes:
+            (aiTotalMins != null && aiTotalMins >= 0) ? aiTotalMins : null,
+        aircraftMinutes: aiAcMinutes.isNotEmpty ? aiAcMinutes : null,
+      );
+
+      return AiAnalysisResult(
+        stats: updatedStats,
+        delaySummary: aiDelay,
+        summaryText: aiSummary,
+        usedGemini: true,
+      );
+    } catch (_) {
+      return AiAnalysisResult(
+        stats: offlineStats,
+        delaySummary: '請參閱下方 AI 分析內容',
+        summaryText: rawText.trim(),
+        usedGemini: true,
+      );
+    }
   }
 }

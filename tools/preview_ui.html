@@ -18,6 +18,7 @@
       --accent-btn-start: #a88a5b;
       --accent-btn-end: #8b6e42;
       --page-bg: #f8f6f2;
+      --today-bg: #ebe3d5;
       --page-glow: rgba(201, 171, 120, 0.14);
       --card: #ffffff;
       --border: #e6dfd5;
@@ -53,6 +54,7 @@
       --accent-btn-start: #007544;
       --accent-btn-end: #005a32;
       --page-bg: #f3f8f5;
+      --today-bg: #dbece2;
       --page-glow: rgba(0, 139, 77, 0.10);
       --card: #ffffff;
       --border: #d7e6dd;
@@ -88,6 +90,7 @@
       --accent-btn-start: #004b8d;
       --accent-btn-end: #003466;
       --page-bg: #f4f7fb;
+      --today-bg: #dce6f3;
       --page-glow: rgba(0, 59, 113, 0.10);
       --card: #ffffff;
       --border: #d8e2ee;
@@ -248,7 +251,7 @@
       border: 1px solid transparent;
       border-radius: 7px;
       background: transparent;
-      padding: 4px 2px;
+      padding: 3px 2px;
       text-align: center;
       cursor: pointer;
       font-size: 12px;
@@ -256,52 +259,62 @@
       color: var(--text);
     }
     .cal-day-btn:hover { background: var(--page-bg); }
-    .cal-day-btn.selected {
-      background: var(--accent-soft);
-      border-color: var(--accent);
-      color: var(--primary);
-      font-weight: 800;
+    .cal-day-btn.today {
+      background: var(--today-bg);
+      color: var(--text);
+      font-weight: 700;
     }
     .cal-day-btn.in-pairing {
       background: var(--flight-bg);
       color: var(--flight-fg);
       font-weight: 700;
     }
-    .cal-day-btn.today {
-      box-shadow: inset 0 -2px 0 var(--primary);
+    .cal-day-btn.selected {
+      background: var(--accent-soft);
+      border-color: var(--accent);
+      color: var(--primary);
+      font-weight: 800;
     }
     .cal-bars-row {
       display: grid;
       grid-template-columns: repeat(7, 1fr);
       row-gap: 3px;
-      column-gap: 2px;
-      min-height: 22px;
+      column-gap: 3px;
+      min-height: 28px;
     }
     .cal-bar {
-      border: none;
-      padding: 3px 4px;
-      font-size: 10.5px;
+      border: 1px solid transparent;
+      padding: 2px 2px;
+      font-size: 9.5px;
+      line-height: 1.25;
       font-weight: 700;
       text-align: center;
+      cursor: pointer;
+      border-radius: 5px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      min-height: 26px;
+    }
+    .cal-bar span {
+      display: block;
+      width: 100%;
       white-space: nowrap;
       overflow: hidden;
       text-overflow: ellipsis;
-      cursor: pointer;
-      border-radius: 5px;
-      letter-spacing: 0.02em;
     }
     .cal-bar.bar-flight {
-      background: #8b1a1a;
-      color: #ffffff;
+      background: var(--flight-bg);
+      color: var(--flight-fg);
+      border-color: var(--flight-border);
     }
-    [data-theme="eva_green"] .cal-bar.bar-flight { background: #005a32; color: #fff; }
-    [data-theme="china_airlines_blue"] .cal-bar.bar-flight { background: #003b71; color: #fff; }
-    .cal-bar.bar-blue { background: #155a8a; color: #ffffff; }
-    .cal-bar.bar-green { background: #4c805c; color: #ffffff; }
-    .cal-bar.bar-gray { background: #a8a49e; color: #ffffff; }
+    .cal-bar.bar-blue { background: var(--duty-bg); color: var(--duty-fg); }
+    .cal-bar.bar-green { background: var(--standby-bg); color: var(--standby-fg); }
+    .cal-bar.bar-gray { background: var(--off-bg); color: var(--off-fg); }
     .cal-bar.bar-cont-left { border-top-left-radius: 0; border-bottom-left-radius: 0; }
     .cal-bar.bar-cont-right { border-top-right-radius: 0; border-bottom-right-radius: 0; }
-    .cal-bar.bar-active { outline: 2px solid var(--accent); outline-offset: 1px; }
+    .cal-bar.bar-active { border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); }
 
     /* Settings Vertical Icon Menu */
     .settings-item {
@@ -450,14 +463,19 @@
         <div class="card card-hero" style="padding:10px 12px;">
           <div class="row between">
             <button id="btn-stats-prev" class="btn btn-sm" type="button">◀</button>
-            <strong id="stats-month-label" style="font-size:15px;"></strong>
+            <div style="text-align:center;">
+              <strong id="stats-month-label" style="font-size:15px;"></strong>
+              <div id="stats-ai-done-badge" class="hidden" style="font-size:11px; color:var(--standby-fg); font-weight:700; margin-top:2px;">
+                ✓ 已完成 AI 分析（歷史實飛＋表定）
+              </div>
+            </div>
             <button id="btn-stats-next" class="btn btn-sm" type="button">▶</button>
           </div>
         </div>
 
         <div class="grid-2" style="margin-bottom:12px;">
           <div class="stat-card">
-            <div class="stat-lbl">🕒 累積飛行時數（去＋回程）</div>
+            <div id="stat-hours-lbl" class="stat-lbl">🕒 累積飛行時數（去＋回程）</div>
             <div id="stat-hours" class="stat-val">0 小時 0 分鐘</div>
           </div>
           <div class="stat-card">
@@ -474,26 +492,31 @@
           </div>
         </div>
 
+        <div id="stat-delay-card" class="hidden card" style="border-left:3px solid var(--accent); padding:12px 14px;">
+          <div style="font-weight:700; font-size:13px; margin-bottom:4px;">⏱️ DELAY / 準點狀況</div>
+          <div id="stat-delay-text" class="muted" style="color:var(--text);"></div>
+        </div>
+
         <div class="card">
-          <div style="font-weight:700; margin-bottom:6px;">🛩️ 執飛機型時數統計</div>
+          <div id="stats-aircraft-title" style="font-weight:700; margin-bottom:6px;">🛩️ 執飛機型時數統計</div>
           <div class="muted" style="margin-bottom:8px;">依去回程實際航段累計（超過 24 小時自動換算為 X天X小時）</div>
           <div id="stats-aircraft-list"></div>
         </div>
 
         <div class="card" style="border-left:3px solid var(--accent);">
-          <div class="row between" style="margin-bottom:6px;">
+          <div class="row between" style="margin-bottom:8px;">
             <strong style="font-size:15px;">✨ AI 分析當月班表</strong>
-            <span id="ai-mode-badge" class="badge badge-gray">本機統計模式</span>
-          </div>
-          <div class="muted" style="margin-bottom:10px;">
-            綜合分析當月去回程飛行狀況、外站天數、累積飛行時數與執飛機型種類。
+            <span id="ai-mode-badge" class="badge badge-gray">尚未設定 API Key</span>
           </div>
           <button id="btn-run-ai-stats" class="btn btn-accent" style="width:100%;" type="button">
             ✨ 執行 AI 當月班表分析
           </button>
+          <div id="ai-helper-text" class="muted" style="margin-top:8px;">
+            請至「設定 ➔ 連接 AI」填入 Gemini API Key 啟用 AI 深度分析歷史資訊。
+          </div>
           <div id="stats-ai-loading" class="hidden row" style="margin-top:10px;">
             <span class="spinner"></span>
-            <span class="muted">正在分析當月班表...</span>
+            <span class="muted">正在連線 Gemini AI 分析當月已完成歷史航班與表定資訊...</span>
           </div>
           <div id="stats-ai-output" class="hidden" style="margin-top:12px; white-space:pre-wrap; font-size:12.5px; background:var(--page-bg); border:1px solid var(--border); border-radius:10px; padding:12px;"></div>
         </div>
@@ -885,6 +908,9 @@
       renderCodeList();
     }
 
+    const MISSING_API_KEY_MSG = '請至「設定 ➔ 連接 AI」填入 Gemini API Key 啟用 AI 深度分析歷史資訊。';
+    let appliedAiResult = null; // Holds Gemini AI result for the currently viewed stats month
+
     function updateSettingsDescriptions() {
       document.getElementById('sub-codes-desc').textContent =
         `管理地端去回程航班代碼（共 ${flightCodes.length} 筆，隨 App 更新同步）`;
@@ -897,9 +923,15 @@
       document.getElementById('sub-ai-desc').textContent =
         geminiApiKey ? '已設定 Google Gemini API Key（可於飛行統計執行 AI 分析）' : '尚未設定 Google Gemini API Key';
       const badge = document.getElementById('ai-mode-badge');
+      const helper = document.getElementById('ai-helper-text');
       if (badge) {
-        badge.textContent = geminiApiKey ? 'Gemini AI 已連線' : '本機統計模式';
+        badge.textContent = geminiApiKey ? 'Gemini AI 已連線' : '尚未設定 API Key';
         badge.className = `badge ${geminiApiKey ? 'badge-green' : 'badge-gray'}`;
+      }
+      if (helper) {
+        helper.textContent = geminiApiKey
+          ? '將連線 Gemini AI 分析當月已完成航班的歷史實飛時數、機型與 DELAY 狀況（未起飛航班以表定計算），並自動更新上方資訊欄。'
+          : MISSING_API_KEY_MSG;
       }
     }
 
@@ -919,6 +951,18 @@
       if (code === 'AIC') return 'bar-blue';
       if (code.startsWith('SH') || code === 'SBY') return 'bar-green';
       return 'bar-flight';
+    }
+
+    function resolvePairingCodes(evList, primaryEv) {
+      if (primaryEv.pairingOutboundCode && primaryEv.pairingReturnCode) {
+        return [primaryEv.pairingOutboundCode, primaryEv.pairingReturnCode];
+      }
+      if (primaryEv.pairingId) {
+        const pairEvs = evList.filter(e => e.pairingId === primaryEv.pairingId && e.code !== 'LAYOVER');
+        const codes = [...new Set(pairEvs.map(e => e.code))];
+        if (codes.length >= 2) return [codes[0], codes[1]];
+      }
+      return null;
     }
 
     function detailEventsForDateKey(evList, targetKey) {
@@ -974,7 +1018,6 @@
       const byDate = {};
       for (const ev of evList) (byDate[ev.dateKey] ||= []).push(ev);
 
-      // Selected pairing IDs so all days in the active pairing highlight together
       const selectedPairingIds = new Set(
         (byDate[selectedDateKey] || []).map(e => e.pairingId).filter(Boolean)
       );
@@ -998,24 +1041,20 @@
           }
         }
 
-        // Row 1: Day numbers
         const daysRow = weekSlots.map(slot => {
           if (!slot) return '<div></div>';
           const isSel = slot.key === selectedDateKey;
           const inPair = !isSel && slot.evs.some(e => e.pairingId && selectedPairingIds.has(e.pairingId));
           const isToday = slot.key === todayKey;
-          return `<button type="button" class="cal-day-btn ${isSel ? 'selected' : ''} ${inPair ? 'in-pairing' : ''} ${isToday ? 'today' : ''}" onclick="selectDate('${slot.key}')">${slot.day}</button>`;
+          return `<button type="button" class="cal-day-btn ${isToday ? 'today' : ''} ${inPair ? 'in-pairing' : ''} ${isSel ? 'selected' : ''}" onclick="selectDate('${slot.key}')">${slot.day}</button>`;
         }).join('');
 
-        // Row 2: Connected horizontal bars (merges consecutive columns sharing the same pairingId)
+        // Row 2: Merged multi-day & single-day 2-line outbound/return flight blocks
         const barItems = [];
         let col = 0;
         while (col < 7) {
           const slot = weekSlots[col];
-          if (!slot || !slot.evs.length) {
-            col++;
-            continue;
-          }
+          if (!slot || !slot.evs.length) { col++; continue; }
           const primaryEv = slot.evs[0];
           const pid = primaryEv.pairingId || '';
           let endCol = col;
@@ -1033,13 +1072,13 @@
           const spanLen = endCol - col + 1;
           const contLeft = pid && primaryEv.pairingStartDate && primaryEv.pairingStartDate < slot.key;
           const contRight = pid && primaryEv.pairingEndDate && primaryEv.pairingEndDate > weekSlots[endCol].key;
-          const isActiveBar = pid
-            ? selectedPairingIds.has(pid)
-            : (slot.key === selectedDateKey);
+          const isActiveBar = pid ? selectedPairingIds.has(pid) : (slot.key === selectedDateKey);
 
-          const label = primaryEv.pairingLabel
-            ? primaryEv.pairingLabel
-            : (primaryEv.code === 'LAYOVER' ? '外站' : primaryEv.code);
+          const pairCodes = resolvePairingCodes(evList, primaryEv);
+          const innerHtml = pairCodes
+            ? `<span>${escapeHtml(pairCodes[0])}</span><span>${escapeHtml(pairCodes[1])}</span>`
+            : `<span>${escapeHtml(primaryEv.code === 'LAYOVER' ? '外站' : primaryEv.code)}</span>`;
+          const tooltip = pairCodes ? `${pairCodes[0]} / ${pairCodes[1]}` : primaryEv.code;
 
           barItems.push(`
             <button
@@ -1047,8 +1086,8 @@
               class="cal-bar ${barStyleClass(primaryEv)} ${contLeft ? 'bar-cont-left' : ''} ${contRight ? 'bar-cont-right' : ''} ${isActiveBar ? 'bar-active' : ''}"
               style="grid-column: ${col + 1} / span ${spanLen};"
               onclick="selectDate('${slot.key}')"
-              title="${escapeHtml(label)}"
-            >${escapeHtml(label)}</button>
+              title="${escapeHtml(tooltip)}"
+            >${innerHtml}</button>
           `);
           col = endCol + 1;
         }
@@ -1112,6 +1151,7 @@
     window.selectDate = (k) => { selectedDateKey = k; renderCalendarScreen(); };
     window.selectOwner = async (code) => {
       activeSubCode = code;
+      appliedAiResult = null;
       if (code) await refreshSubscriptions(true);
       renderCalendarScreen();
       renderStatsScreen();
@@ -1137,32 +1177,46 @@
     }
     document.getElementById('btn-sync-subs').addEventListener('click', () => refreshSubscriptions(false));
 
-    // ==================== TAB 2: 飛行統計 + AI 分析（離線防呆版） ====================
-    function buildBrowserLocalSummary(year, month1, s) {
-      const acText = Object.entries(s.aircraftMinutes).length
-        ? Object.entries(s.aircraftMinutes)
-            .sort((a, b) => b[1] - a[1])
-            .map(([k, v]) => `${k}（${formatAircraftDuration(v)}）`)
-            .join('、')
-        : '尚未於備註標註機型';
-      return [
-        `【${year} 年 ${pad2(month1)} 月 本機統計分析（至「設定 ➔ 連接 AI」填入 Gemini API Key 可啟用 AI 深度建議）】`,
-        `• 飛行狀況：本月共 ${s.flightDays} 天飛行日（合計 ${s.flightLegs} 個去回程航段）、${s.offDays} 天休假、${s.dutyDays} 天地面/待命勤務。`,
-        `• 外站時數：共 ${s.layoverDays * 24}小時。`,
-        `• 飛行時數：依去回程實際航段累計 ${s.formattedFlightHours}。`,
-        `• 執飛機型時數：${acText}。`
-      ].join('\n');
-    }
-
+    // ==================== TAB 2: 飛行統計（預設離線）+ Gemini AI 歷史分析回寫 ====================
     function renderStatsScreen() {
       document.getElementById('stats-month-label').textContent = `${statsYear} 年 ${pad2(statsMonth + 1)} 月`;
-      const s = computeLocalMonthlyStats(statsYear, statsMonth, activeEventsList());
-      document.getElementById('stat-hours').textContent = s.formattedFlightHours;
-      document.getElementById('stat-legs').textContent = `${s.flightLegs} 段 / ${s.flightDays} 天`;
-      document.getElementById('stat-layover').textContent = `${s.layoverDays * 24}小時`;
-      document.getElementById('stat-off').textContent = `${s.offDays} 休 / ${s.dutyDays} 勤`;
+      const offline = computeLocalMonthlyStats(statsYear, statsMonth, activeEventsList());
+      const hasAi = Boolean(
+        appliedAiResult &&
+        appliedAiResult.usedGemini &&
+        appliedAiResult.year === statsYear &&
+        appliedAiResult.month === statsMonth
+      );
 
-      const acEntries = Object.entries(s.aircraftMinutes).sort((a, b) => b[1] - a[1]);
+      document.getElementById('stats-ai-done-badge').classList.toggle('hidden', !hasAi);
+      document.getElementById('stat-hours-lbl').textContent = hasAi
+        ? '🕒 累積飛行時數（AI 實飛＋表定）'
+        : '🕒 累積飛行時數（去＋回程）';
+      document.getElementById('stats-aircraft-title').textContent = hasAi
+        ? '🛩️ 執飛機型時數統計（AI 已更新）'
+        : '🛩️ 執飛機型時數統計';
+
+      const displayHours = hasAi && appliedAiResult.stats?.formattedFlightHours
+        ? appliedAiResult.stats.formattedFlightHours
+        : offline.formattedFlightHours;
+      const displayAircraftMinutes = hasAi && appliedAiResult.stats?.aircraftMinutes
+        ? appliedAiResult.stats.aircraftMinutes
+        : offline.aircraftMinutes;
+
+      document.getElementById('stat-hours').textContent = displayHours;
+      document.getElementById('stat-legs').textContent = `${offline.flightLegs} 段 / ${offline.flightDays} 天`;
+      document.getElementById('stat-layover').textContent = `${offline.layoverDays * 24}小時`;
+      document.getElementById('stat-off').textContent = `${offline.offDays} 休 / ${offline.dutyDays} 勤`;
+
+      const delayCard = document.getElementById('stat-delay-card');
+      if (hasAi && appliedAiResult.delaySummary) {
+        delayCard.classList.remove('hidden');
+        document.getElementById('stat-delay-text').textContent = appliedAiResult.delaySummary;
+      } else {
+        delayCard.classList.add('hidden');
+      }
+
+      const acEntries = Object.entries(displayAircraftMinutes).sort((a, b) => b[1] - a[1]);
       const acEl = document.getElementById('stats-aircraft-list');
       if (!acEntries.length) {
         acEl.innerHTML = `<div class="muted">本月尚無執飛機型紀錄（請先匯入班表）</div>`;
@@ -1179,30 +1233,30 @@
 
     document.getElementById('btn-stats-prev').addEventListener('click', () => {
       statsMonth--; if (statsMonth < 0) { statsMonth = 11; statsYear--; }
+      appliedAiResult = null;
       document.getElementById('stats-ai-output').classList.add('hidden');
       renderStatsScreen();
     });
     document.getElementById('btn-stats-next').addEventListener('click', () => {
       statsMonth++; if (statsMonth > 11) { statsMonth = 0; statsYear++; }
+      appliedAiResult = null;
       document.getElementById('stats-ai-output').classList.add('hidden');
       renderStatsScreen();
     });
 
     document.getElementById('btn-run-ai-stats').addEventListener('click', async () => {
-      const prefix = `${statsYear}-${pad2(statsMonth + 1)}-`;
-      const monthEvents = activeEventsList().filter(e => e.dateKey.startsWith(prefix));
-      const localStats = computeLocalMonthlyStats(statsYear, statsMonth, activeEventsList());
       const outEl = document.getElementById('stats-ai-output');
-
-      // If no Gemini API Key is set, compute locally in the browser (never depends on localhost server!)
       if (!geminiApiKey.trim()) {
-        outEl.textContent = buildBrowserLocalSummary(statsYear, statsMonth + 1, localStats);
-        outEl.classList.remove('hidden');
+        outEl.classList.add('hidden');
+        showToast(MISSING_API_KEY_MSG);
         return;
       }
 
+      const prefix = `${statsYear}-${pad2(statsMonth + 1)}-`;
+      const monthEvents = activeEventsList().filter(e => e.dateKey.startsWith(prefix));
       document.getElementById('stats-ai-loading').classList.remove('hidden');
       outEl.classList.add('hidden');
+
       try {
         const res = await postJsonSafe('/api/ai-analyze', {
           year: statsYear,
@@ -1210,13 +1264,13 @@
           events: monthEvents,
           apiKey: geminiApiKey
         });
+        appliedAiResult = { ...res, year: statsYear, month: statsMonth };
+        renderStatsScreen();
         outEl.textContent = res.summaryText;
         outEl.classList.remove('hidden');
+        showToast('✓ 已完成 AI 分析並更新上方統計資訊欄');
       } catch (err) {
-        // Fallback cleanly to local summary if backend is sleeping or unreachable
-        outEl.textContent =
-          `⚠️ 無法連線雲端 AI（${err.message}），已自動切換為本機離線統計：\n\n` +
-          buildBrowserLocalSummary(statsYear, statsMonth + 1, localStats);
+        outEl.textContent = `分析失敗：${err.message}`;
         outEl.classList.remove('hidden');
       } finally {
         document.getElementById('stats-ai-loading').classList.add('hidden');
@@ -1684,6 +1738,8 @@
           pairingStartDate: e.pairingStartDate || '',
           pairingEndDate: e.pairingEndDate || '',
           pairingLabel: e.pairingLabel || '',
+          pairingOutboundCode: e.pairingOutboundCode || '',
+          pairingReturnCode: e.pairingReturnCode || '',
           code: c.code,
           airline: c.airline || '',
           title: c.title,

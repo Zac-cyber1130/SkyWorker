@@ -393,16 +393,16 @@ class _CalendarScreenState extends State<CalendarScreen> {
               decoration: BoxDecoration(
                 color: isSelected
                     ? theme.colorScheme.primaryContainer.withValues(alpha: 0.85)
-                    : theme.colorScheme.surface,
+                    : isToday
+                        ? theme.colorScheme.secondary.withValues(alpha: 0.16)
+                        : theme.colorScheme.surface,
                 borderRadius: BorderRadius.circular(10),
                 border: Border.all(
                   color: isSelected
                       ? theme.colorScheme.primary
-                      : isToday
-                          ? theme.colorScheme.secondary
-                          : theme.colorScheme.outlineVariant
-                              .withValues(alpha: 0.4),
-                  width: isSelected || isToday ? 1.5 : 1,
+                      : theme.colorScheme.outlineVariant
+                          .withValues(alpha: 0.4),
+                  width: isSelected ? 1.5 : 1,
                 ),
               ),
               child: Column(
