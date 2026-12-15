@@ -2,6 +2,8 @@
 
 離線優先的飛行班表 OCR 辨識、內建行事曆、飛行統計與親友雲端共享 App（Flutter / Android & iOS）。
 
+> 📋 專案開發進度請見 [docs/PROGRESS.md](docs/PROGRESS.md)
+
 ## 核心功能
 
 1. **飛行行事曆（預設首頁）**
