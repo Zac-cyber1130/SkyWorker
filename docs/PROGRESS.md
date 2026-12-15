@@ -52,7 +52,7 @@ flowchart LR
 | P2 | 🔴 | `pairingId` 配對與月曆一格兩行顯示 | App 有 `pairingId` 欄位與明細查詢，但匯入從未寫入；月曆格 `maxLines: 1` | 匯入時產生 `pairingId`；月曆格改兩行顯示去/回程代碼 | 1–2 天 |
 | P3 | 🔴 | 跨週相鄰航班合併、跨月完整匯入 | 僅原型實作 | 移植合併規則並補測試 | 1–2 天 |
 | P4 | 🟠 | 星宇月曆格線＋色條 OCR | 僅 `tools/roster_ocr.py`（伺服器 Tesseract） | 決策：移植到裝置端（ML Kit + 影像分析）或 App 呼叫後端 OCR API | 3–5 天 |
-| P5 | 🟠 | 雲端親友共享 | 介面、邀請碼、訂閱流程完成；`CloudSyncService` 未設定 `syncBaseUrl`，只存在記憶體 | 接入正式後端（見 N1） | 依 N1 |
+| P5 | 🟠 | 雲端親友共享 | 本機端完成（SQLite、自動同步開關、邀請碼／訂閱 UI）；雲端端 `CloudSyncService` 為記憶體暫存，尚未接 Firebase | 將 `CloudSyncService` 改寫為 Firestore 實作（見 N1–N3） | 依 N1 |
 
 ---
 
@@ -60,9 +60,9 @@ flowchart LR
 
 | # | 優先 | 項目 | 說明 | 預估 |
 |---|---|---|---|---|
-| N1 | 🔴 | 正式雲端後端 | **建議採用 Firebase（Firestore + 匿名登入）**，免架伺服器、免費額度足夠；邀請碼作為文件 ID，親友端用即時監聽自動同步 | 2–3 天 |
-| N2 | 🟠 | 帳號與權限 | 上傳者身分驗證、邀請碼撤銷／重設，避免他人覆寫 | 2–3 天 |
-| N3 | 🟠 | 即時同步推送 | 親友端自動更新（Realtime／推播通知），目前需手動刷新 | 2 天 |
+| N1 | 🔴 | 正式雲端後端（Firebase） | **已決定採用 Firebase**（取代原方案 A 的 Supabase，詳見下方「雲端架構決策」）：建立 Firebase 專案、啟用 Firestore（`asia-east1`）與匿名登入、App 整合 `firebase_core` / `cloud_firestore` / `firebase_auth` | 2–3 天 |
+| N2 | 🟠 | 身分與權限 | 匿名登入取得 `owner_uid`；Firestore 安全規則限制僅本人可寫入、親友唯讀；邀請碼撤銷／重設 | 1–2 天 |
+| N3 | 🟠 | 即時同步與離線補拉 | 親友端使用 Firestore `snapshots()` 即時監聽並寫入本機 SQLite 快取；離線時由 Firestore 內建快取於連網後自動補拉 | 1–2 天 |
 | N4 | 🟠 | 上架設定 | App 名稱、Bundle ID / applicationId、圖示、簽章、隱私權政策 | 1–2 天 |
 | N5 | 🟢 | 資料備份／匯出 | 匯出 CSV／ICS、或同步至系統行事曆 | 2 天 |
 | N6 | 🟢 | 多語系 | 目前文字寫死中文 | 1–2 天 |
@@ -103,11 +103,67 @@ flowchart LR
 
 ---
 
+## ☁️ 雲端架構決策：改用 Firebase（取代方案 A Supabase）
+
+> **決策日期**：2026-12-15｜**狀態**：✅ 已決定｜**實作**：⬜ 未開始（排入 v1.6.0）
+
+**決策原因**
+- 方案 A 的 Supabase 雲端端尚未有任何程式碼，切換零成本。
+- Firebase 為 Google 官方 Flutter 整合，設定與後台操作較直覺，適合非專業開發者維護。
+- Firestore 內建即時監聽與離線快取，「親友離線後自動補拉」不需額外撰寫。
+
+**運作方式（流程與原方案 A 相同）**
+- **上傳者端**：查詢、OCR 匯入、編輯一律先寫入本機 SQLite（飛航模式可用）。首次啟用共享時以 Firebase 匿名登入取得 `owner_uid`，並產生全球唯一固定邀請碼 `SKY-XXXXXX`。開啟「更新班表時自動雲端同步」後，每次匯入或修改即上傳至 Firestore。
+- **親友訂閱端**：輸入一次邀請碼 → 拉取班表存入本機 SQLite 快取 → 建立 Firestore 即時監聽，上傳者更新時自動刷新；離線時於下次連網自動補拉最新版本。
+
+**方案 A → Firebase 對照**
+
+| 功能 | 原方案 A（Supabase） | 改用（Firebase） |
+|---|---|---|
+| 身分 `owner_uid` | Supabase Auth | Firebase Anonymous Auth |
+| 班表儲存 | `shared_rosters` 資料表 | Firestore collection `shared_rosters/{inviteCode}` |
+| 邀請碼唯一性 | 唯一欄位約束 | 邀請碼即文件 ID（建立時以 transaction 確認不存在） |
+| 僅本人可改 | RLS 政策 | Firestore Security Rules |
+| 即時推播 | Realtime（WebSocket） | Firestore `snapshots()` 即時監聽 |
+| 離線補拉 | 自行實作 | Firestore 內建離線快取＋本機 SQLite |
+
+**資料結構**
+
+```text
+shared_rosters/{inviteCode}        # 例：SKY-A1B2C3
+  ownerUid:    string              # 上傳者匿名登入 UID
+  ownerName:   string              # 分享顯示名稱
+  updatedAt:   timestamp
+  events:      array<CalendarEvent map>
+```
+
+**安全規則（草案）**
+
+```text
+match /shared_rosters/{code} {
+  allow read:   if true;                                              // 知道邀請碼即可讀
+  allow create: if request.auth != null
+                && request.resource.data.ownerUid == request.auth.uid;
+  allow update, delete: if request.auth != null
+                && resource.data.ownerUid == request.auth.uid;        // 僅本人可改
+}
+```
+
+**實作分工**
+- [ ] 使用者：於 Firebase Console 建立專案、啟用 Firestore（`asia-east1`）與匿名登入
+- [ ] 使用者：執行 `flutterfire configure` 或提供 `google-services.json` / `GoogleService-Info.plist`
+- [ ] 開發：加入 Firebase 套件、改寫 `CloudSyncService`（移除 Supabase 字樣）
+- [ ] 開發：部署安全規則、親友端即時監聽＋SQLite 快取
+- [ ] 開發：補測試、更新 README 與本進度表
+
+---
+
 ## 📝 更新紀錄
 
 | 日期 | 更新內容 |
 |---|---|
 | 2026-12-15 | 建立初版進度表（依程式碼盤點） |
 | 2026-12-15 | 雲端後端建議方案定為 Firebase（Firestore + 匿名登入），N1 預估調整為 2–3 天 |
+| 2026-12-15 | **正式決定改用 Firebase 取代方案 A（Supabase）**，新增「雲端架構決策」章節，更新 P5、N1–N3 |
 
 > 維護方式：每次功能提交時，同步更新對應項目狀態（⬜ → 🟡 → ✅）並在此新增一筆紀錄。
