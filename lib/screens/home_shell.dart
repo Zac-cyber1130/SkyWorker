@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import '../state/roster_controller.dart';
 import 'calendar_screen.dart';
 import 'flight_stats_screen.dart';
+import 'onboarding_screen.dart';
 import 'settings_screen.dart';
 
 class HomeShell extends StatefulWidget {
@@ -45,11 +46,18 @@ class _HomeShellState extends State<HomeShell> {
           );
         }
 
+        if (widget.controller.needsOnboarding) {
+          return OnboardingScreen(controller: widget.controller);
+        }
+
         return Scaffold(
           body: IndexedStack(
             index: _currentIndex,
             children: [
-              CalendarScreen(controller: widget.controller),
+              CalendarScreen(
+                controller: widget.controller,
+                onOpenSettings: () => _switchTab(2),
+              ),
               FlightStatsScreen(controller: widget.controller),
               SettingsScreen(
                 controller: widget.controller,

@@ -1,33 +1,415 @@
+import 'dart:async';
 import 'dart:convert';
+import 'dart:math';
+
+import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:firebase_auth/firebase_auth.dart';
 import 'package:http/http.dart' as http;
 
 import '../models/calendar_event.dart';
 import '../models/shared_subscription.dart';
 
-/// Cloud real-time subscription sync service.
-/// Supports plugging in a Firebase / Supabase / custom REST sync endpoint,
-/// with a built-in local loopback fallback for offline MVP testing.
+/// Exception thrown when cloud auth operations are attempted before Firebase is configured.
+class CloudSyncNotConfiguredException implements Exception {
+  final String message;
+  const CloudSyncNotConfiguredException(this.message);
+
+  @override
+  String toString() => message;
+}
+
+/// Result of publishing and verifying a roster against the cloud backend.
+class CloudPublishResult {
+  final bool success;
+  final bool verified;
+  final String message;
+  final SharedSubscription? subscription;
+
+  const CloudPublishResult({
+    required this.success,
+    required this.verified,
+    required this.message,
+    this.subscription,
+  });
+}
+
+/// Cloud-registered crew owner identity and roster snapshot.
+class CloudOwnerProfile {
+  final String inviteCode;
+  final String ownerName;
+  final String ownerEmail;
+  final String updatedAt;
+  final List<CalendarEvent> events;
+  final bool restoredFromCloud;
+
+  const CloudOwnerProfile({
+    required this.inviteCode,
+    required this.ownerName,
+    required this.ownerEmail,
+    required this.updatedAt,
+    required this.events,
+    required this.restoredFromCloud,
+  });
+}
+
+/// Cloud real-time subscription sync service backed by Firebase
+/// (Cloud Firestore + Firebase Auth), with optional REST / local loopback
+/// fallback for offline MVP testing.
 class CloudSyncService {
+  static const String _inviteChars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+  static final RegExp _inviteCodeRegex = RegExp(r'^SKY-[A-Z2-9]{6}$');
+  static const String collectionSharedRosters = 'shared_rosters';
+
+  final FirebaseFirestore? firestore;
+  final FirebaseAuth? auth;
   final String? syncBaseUrl;
 
-  /// Local loopback store when no remote Firebase/Supabase endpoint is configured.
+  /// Local loopback store when no remote Firebase / REST endpoint is configured.
   final Map<String, SharedSubscription> _loopbackStore = {};
 
-  CloudSyncService({this.syncBaseUrl});
+  /// Active Firestore realtime listeners keyed by normalized invite code.
+  final Map<String, StreamSubscription<DocumentSnapshot<Map<String, dynamic>>>>
+      _realtimeListeners = {};
 
+  CloudSyncService({
+    this.firestore,
+    this.auth,
+    this.syncBaseUrl,
+  });
+
+  /// Generates a cryptographically secure 6-char invite code in format `SKY-XXXXXX`.
+  static String generateSecureInviteCode() {
+    final rand = Random.secure();
+    final suffix = List.generate(
+      6,
+      (_) => _inviteChars[rand.nextInt(_inviteChars.length)],
+    ).join();
+    return 'SKY-$suffix';
+  }
+
+  static bool isValidInviteCode(String code) {
+    return _inviteCodeRegex.hasMatch(code.trim().toUpperCase());
+  }
+
+  bool get isFirebaseReady => firestore != null && auth != null;
+  bool get hasRemoteBackend =>
+      isFirebaseReady ||
+      (syncBaseUrl != null && syncBaseUrl!.trim().isNotEmpty);
+
+  String? get currentUserId => auth?.currentUser?.uid;
+  String? get currentUserEmail => auth?.currentUser?.email;
+  bool get isAnonymousUser => auth?.currentUser?.isAnonymous ?? false;
+  bool get isEmailVerifiedUser =>
+      currentUserEmail != null && currentUserEmail!.trim().isNotEmpty;
+
+  /// Ensures an active Firebase Auth session (signs in anonymously if needed).
+  Future<User?> ensureAnonymousSession() async {
+    final auth = this.auth;
+    if (auth == null) return null;
+    if (auth.currentUser != null) return auth.currentUser;
+    final cred = await auth.signInAnonymously();
+    return cred.user;
+  }
+
+  /// Binds an anonymous Firebase user to Email/Password (preserving `ownerUid`
+  /// and `inviteCode`), or signs into an existing Email account to restore the
+  /// user's original `SKY-XXXXXX` invite code and cloud roster on a new device.
+  Future<void> bindOrSignInWithEmail({
+    required String email,
+    required String password,
+    bool isRegistering = false,
+  }) async {
+    final normalizedEmail = email.trim().toLowerCase();
+    if (normalizedEmail.isEmpty || !normalizedEmail.contains('@')) {
+      throw const FormatException('請輸入有效的 Email 信箱');
+    }
+    if (password.length < 6) {
+      throw const FormatException('密碼長度至少需 6 個字元');
+    }
+
+    final auth = this.auth;
+    if (auth == null) {
+      throw const CloudSyncNotConfiguredException(
+        '尚未設定 Firebase 平台設定檔（google-services.json / GoogleService-Info.plist），請先完成設定或先以離線匿名模式使用。',
+      );
+    }
+
+    final current = auth.currentUser;
+    final credential = EmailAuthProvider.credential(
+      email: normalizedEmail,
+      password: password,
+    );
+
+    if (current != null && current.isAnonymous) {
+      try {
+        await current.linkWithCredential(credential);
+        return;
+      } on FirebaseAuthException catch (e) {
+        if (e.code == 'email-already-in-use' ||
+            e.code == 'credential-already-in-use') {
+          // Returning user on a new device: sign in to restore their original roster.
+          await auth.signInWithEmailAndPassword(
+            email: normalizedEmail,
+            password: password,
+          );
+          return;
+        }
+        rethrow;
+      }
+    }
+
+    if (isRegistering) {
+      try {
+        await auth.createUserWithEmailAndPassword(
+          email: normalizedEmail,
+          password: password,
+        );
+        return;
+      } on FirebaseAuthException catch (e) {
+        if (e.code == 'email-already-in-use') {
+          await auth.signInWithEmailAndPassword(
+            email: normalizedEmail,
+            password: password,
+          );
+          return;
+        }
+        rethrow;
+      }
+    }
+
+    try {
+      await auth.signInWithEmailAndPassword(
+        email: normalizedEmail,
+        password: password,
+      );
+    } on FirebaseAuthException catch (e) {
+      if (e.code == 'user-not-found') {
+        await auth.createUserWithEmailAndPassword(
+          email: normalizedEmail,
+          password: password,
+        );
+        return;
+      }
+      rethrow;
+    }
+  }
+
+  /// Signs out of the current Firebase Auth session (if any).
+  Future<void> signOut() async {
+    final auth = this.auth;
+    if (auth == null) return;
+    await auth.signOut();
+  }
+
+  /// Ensures the authenticated crew user has a globally unique `SKY-XXXXXX`
+  /// invite code document in Firestore `shared_rosters/{inviteCode}` bound to
+  /// `ownerUid`. Uses a Firestore transaction to prevent invite code collisions.
+  ///
+  /// If this `ownerUid` already owns a cloud document (e.g., reinstalled App /
+  /// switched device and signed in with the same Email), restores their
+  /// original invite code and cloud roster events.
+  Future<CloudOwnerProfile> ensureCloudOwnerInviteCode({
+    required String preferredCode,
+    required String ownerName,
+    required List<CalendarEvent> localEvents,
+  }) async {
+    final firestore = this.firestore;
+    final auth = this.auth;
+    if (firestore == null || auth == null) {
+      final code = isValidInviteCode(preferredCode)
+          ? preferredCode.trim().toUpperCase()
+          : generateSecureInviteCode();
+      return CloudOwnerProfile(
+        inviteCode: code,
+        ownerName: ownerName.trim().isEmpty ? '我的飛行班表' : ownerName.trim(),
+        ownerEmail: '',
+        updatedAt: DateTime.now().toIso8601String(),
+        events: localEvents,
+        restoredFromCloud: false,
+      );
+    }
+
+    final user = await ensureAnonymousSession();
+    final uid = user!.uid;
+    final email = user.email ?? '';
+
+    // 1. Check if this ownerUid already has a registered invite code in Firestore.
+    final query = await firestore
+        .collection(collectionSharedRosters)
+        .where('ownerUid', isEqualTo: uid)
+        .limit(1)
+        .get();
+
+    if (query.docs.isNotEmpty) {
+      final doc = query.docs.first;
+      final data = doc.data();
+      final sub = _parseFirestoreDoc(doc.id, data);
+      return CloudOwnerProfile(
+        inviteCode: sub.inviteCode,
+        ownerName: sub.ownerName,
+        ownerEmail: (data['ownerEmail'] as String?) ?? email,
+        updatedAt: sub.updatedAt,
+        events: sub.events,
+        restoredFromCloud: true,
+      );
+    }
+
+    // 2. Register a new globally unique SKY-XXXXXX invite code via Transaction.
+    var candidate = isValidInviteCode(preferredCode)
+        ? preferredCode.trim().toUpperCase()
+        : generateSecureInviteCode();
+    final safeOwnerName =
+        ownerName.trim().isEmpty ? '我的飛行班表' : ownerName.trim();
+    final nowIso = DateTime.now().toUtc().toIso8601String();
+
+    for (var attempt = 0; attempt < 6; attempt++) {
+      final docRef =
+          firestore.collection(collectionSharedRosters).doc(candidate);
+      final created = await firestore.runTransaction<bool>((tx) async {
+        final snap = await tx.get(docRef);
+        if (snap.exists) {
+          final existingOwner = snap.data()?['ownerUid'] as String?;
+          if (existingOwner == uid) {
+            return true;
+          }
+          return false;
+        }
+        tx.set(docRef, {
+          'inviteCode': candidate,
+          'ownerUid': uid,
+          'ownerEmail': email,
+          'ownerName': safeOwnerName,
+          'events': localEvents.map((e) => e.toMap()).toList(),
+          'updatedAt': nowIso,
+          'updatedAtServer': FieldValue.serverTimestamp(),
+        });
+        return true;
+      });
+
+      if (created) {
+        return CloudOwnerProfile(
+          inviteCode: candidate,
+          ownerName: safeOwnerName,
+          ownerEmail: email,
+          updatedAt: nowIso,
+          events: localEvents,
+          restoredFromCloud: false,
+        );
+      }
+      candidate = generateSecureInviteCode();
+    }
+
+    throw Exception('無法產生唯一雲端邀請碼，請稍後再試');
+  }
+
+  /// Revokes the old invite code document and issues a new unique `SKY-XXXXXX`
+  /// invite code bound to the same `ownerUid`.
+  Future<String> resetInviteCode({
+    required String currentInviteCode,
+    required String ownerName,
+    required List<CalendarEvent> events,
+  }) async {
+    final oldCode = currentInviteCode.trim().toUpperCase();
+    final newCode = generateSecureInviteCode();
+    final safeOwnerName =
+        ownerName.trim().isEmpty ? '我的飛行班表' : ownerName.trim();
+    final nowIso = DateTime.now().toUtc().toIso8601String();
+
+    final firestore = this.firestore;
+    final auth = this.auth;
+    if (firestore == null || auth == null) {
+      _loopbackStore.remove(oldCode);
+      _loopbackStore[newCode] = SharedSubscription(
+        inviteCode: newCode,
+        ownerName: safeOwnerName,
+        updatedAt: nowIso,
+        events: events,
+      );
+      return newCode;
+    }
+
+    final user = await ensureAnonymousSession();
+    final uid = user!.uid;
+    final email = user.email ?? '';
+
+    var candidate = newCode;
+    for (var attempt = 0; attempt < 6; attempt++) {
+      final newRef =
+          firestore.collection(collectionSharedRosters).doc(candidate);
+      final oldRef = oldCode.isNotEmpty
+          ? firestore.collection(collectionSharedRosters).doc(oldCode)
+          : null;
+
+      final ok = await firestore.runTransaction<bool>((tx) async {
+        final newSnap = await tx.get(newRef);
+        if (newSnap.exists) return false;
+
+        if (oldRef != null && oldCode != candidate) {
+          final oldSnap = await tx.get(oldRef);
+          if (oldSnap.exists && oldSnap.data()?['ownerUid'] == uid) {
+            tx.delete(oldRef);
+          }
+        }
+
+        tx.set(newRef, {
+          'inviteCode': candidate,
+          'ownerUid': uid,
+          'ownerEmail': email,
+          'ownerName': safeOwnerName,
+          'events': events.map((e) => e.toMap()).toList(),
+          'updatedAt': nowIso,
+          'updatedAtServer': FieldValue.serverTimestamp(),
+        });
+        return true;
+      });
+
+      if (ok) {
+        _loopbackStore.remove(oldCode);
+        return candidate;
+      }
+      candidate = generateSecureInviteCode();
+    }
+
+    throw Exception('重設邀請碼失敗，請稍後再試');
+  }
+
+  /// Publishes the crew member's roster snapshot to Cloud Firestore (or fallback).
   Future<SharedSubscription> publishRoster({
     required String inviteCode,
     required String ownerName,
     required List<CalendarEvent> events,
   }) async {
     final normalizedCode = inviteCode.trim().toUpperCase();
-    final nowIso = DateTime.now().toIso8601String();
+    final safeOwnerName =
+        ownerName.trim().isEmpty ? '主要上傳者' : ownerName.trim();
+    final nowIso = DateTime.now().toUtc().toIso8601String();
     final snapshot = SharedSubscription(
       inviteCode: normalizedCode,
-      ownerName: ownerName.trim().isEmpty ? '主要上傳者' : ownerName.trim(),
+      ownerName: safeOwnerName,
       updatedAt: nowIso,
       events: events,
     );
+
+    final firestore = this.firestore;
+    final auth = this.auth;
+    if (firestore != null && auth != null) {
+      final user = await ensureAnonymousSession();
+      final docRef =
+          firestore.collection(collectionSharedRosters).doc(normalizedCode);
+
+      await docRef.set({
+        'inviteCode': snapshot.inviteCode,
+        'ownerUid': user!.uid,
+        'ownerEmail': user.email ?? '',
+        'ownerName': snapshot.ownerName,
+        'events': events.map((e) => e.toMap()).toList(),
+        'updatedAt': nowIso,
+        'updatedAtServer': FieldValue.serverTimestamp(),
+      });
+
+      _loopbackStore[normalizedCode] = snapshot;
+      return snapshot;
+    }
 
     if (syncBaseUrl != null && syncBaseUrl!.trim().isNotEmpty) {
       final uri = Uri.parse('${syncBaseUrl!.trim()}/api/share/publish');
@@ -43,14 +425,129 @@ class CloudSyncService {
       if (resp.statusCode != 200) {
         throw Exception('雲端同步發佈失敗 (HTTP ${resp.statusCode})');
       }
+      _loopbackStore[normalizedCode] = snapshot;
+      return snapshot;
     }
 
     _loopbackStore[normalizedCode] = snapshot;
     return snapshot;
   }
 
-  Future<SharedSubscription?> fetchSubscribedRoster(String inviteCode) async {
+  /// Publishes the roster to Firebase Firestore and immediately queries the
+  /// cloud server back to verify that the uploaded record and events match.
+  Future<CloudPublishResult> publishAndVerifyRoster({
+    required String inviteCode,
+    required String ownerName,
+    required List<CalendarEvent> events,
+  }) async {
+    if (!hasRemoteBackend) {
+      return const CloudPublishResult(
+        success: false,
+        verified: false,
+        message:
+            '尚未設定 Firebase 雲端連線，本機資料已完整保留。請確認網路與設定後，再到「設定 → 共享行事曆」手動補發佈。',
+      );
+    }
+
+    try {
+      final published = await publishRoster(
+        inviteCode: inviteCode,
+        ownerName: ownerName,
+        events: events,
+      );
+
+      final verifiedRemote = await fetchSubscribedRoster(
+        published.inviteCode,
+        forceServer: true,
+      );
+      if (verifiedRemote == null) {
+        return const CloudPublishResult(
+          success: false,
+          verified: false,
+          message:
+              '雲端回查找不到剛上傳的班表資料，本機資料已保留。請確認網路通暢後再到「設定 → 共享行事曆」手動補發佈。',
+        );
+      }
+
+      final matches = _verifySnapshotMatch(
+        expectedCode: published.inviteCode,
+        expectedEvents: events,
+        remote: verifiedRemote,
+      );
+
+      if (!matches) {
+        return const CloudPublishResult(
+          success: false,
+          verified: false,
+          message:
+              '雲端回查比對資料不一致，本機資料已保留。請確認網路通暢後再到「設定 → 共享行事曆」手動補發佈。',
+        );
+      }
+
+      return CloudPublishResult(
+        success: true,
+        verified: true,
+        message:
+            '上傳成功！已與 Firebase 雲端比對確認（共 ${verifiedRemote.events.length} 筆行程），親友端將自動即時同步。',
+        subscription: verifiedRemote,
+      );
+    } catch (e) {
+      return CloudPublishResult(
+        success: false,
+        verified: false,
+        message:
+            '上傳失敗（$e），本機資料已保留。請確認網路通暢後再到「設定 → 共享行事曆」手動補發佈。',
+      );
+    }
+  }
+
+  bool _verifySnapshotMatch({
+    required String expectedCode,
+    required List<CalendarEvent> expectedEvents,
+    required SharedSubscription remote,
+  }) {
+    if (remote.inviteCode.trim().toUpperCase() !=
+        expectedCode.trim().toUpperCase()) {
+      return false;
+    }
+    if (remote.events.length != expectedEvents.length) {
+      return false;
+    }
+    return _eventsFingerprint(expectedEvents) ==
+        _eventsFingerprint(remote.events);
+  }
+
+  String _eventsFingerprint(List<CalendarEvent> events) {
+    final normalized = events
+        .map(
+          (e) =>
+              '${e.dateKey}|${e.code}|${e.title}|${e.startTime}|${e.endTime}|${e.pairingId}',
+        )
+        .toList()
+      ..sort();
+    return normalized.join(';;');
+  }
+
+  /// Fetches the latest subscribed roster snapshot by exact invite code.
+  /// Works without login for Family Mode.
+  Future<SharedSubscription?> fetchSubscribedRoster(
+    String inviteCode, {
+    bool forceServer = false,
+  }) async {
     final normalizedCode = inviteCode.trim().toUpperCase();
+    if (normalizedCode.isEmpty) return null;
+
+    final firestore = this.firestore;
+    if (firestore != null) {
+      final docRef =
+          firestore.collection(collectionSharedRosters).doc(normalizedCode);
+      final snap = forceServer
+          ? await docRef.get(const GetOptions(source: Source.server))
+          : await docRef.get();
+      if (!snap.exists || snap.data() == null) return null;
+      return _parseFirestoreDoc(snap.id, snap.data()!);
+    }
+
     if (syncBaseUrl != null && syncBaseUrl!.trim().isNotEmpty) {
       final uri = Uri.parse(
         '${syncBaseUrl!.trim()}/api/share/subscribe/${Uri.encodeComponent(normalizedCode)}',
@@ -65,7 +562,8 @@ class CloudSyncService {
         return SharedSubscription(
           inviteCode: normalizedCode,
           ownerName: data['ownerName'] as String? ?? '親友班表',
-          updatedAt: data['updatedAt'] as String? ?? DateTime.now().toIso8601String(),
+          updatedAt:
+              data['updatedAt'] as String? ?? DateTime.now().toIso8601String(),
           events: rawEvents,
         );
       }
@@ -74,5 +572,98 @@ class CloudSyncService {
     }
 
     return _loopbackStore[normalizedCode];
+  }
+
+  /// Subscribes to live Firestore `snapshots()` updates for [inviteCode].
+  /// Firestore's built-in offline persistence automatically syncs updates
+  /// when the device reconnects.
+  void subscribeRealtimeRoster(
+    String inviteCode,
+    void Function(SharedSubscription updated) onUpdate,
+  ) {
+    final firestore = this.firestore;
+    if (firestore == null) return;
+
+    final normalizedCode = inviteCode.trim().toUpperCase();
+    if (normalizedCode.isEmpty ||
+        _realtimeListeners.containsKey(normalizedCode)) {
+      return;
+    }
+
+    final sub = firestore
+        .collection(collectionSharedRosters)
+        .doc(normalizedCode)
+        .snapshots()
+        .listen(
+      (snap) {
+        final data = snap.data();
+        if (!snap.exists || data == null) return;
+        try {
+          onUpdate(_parseFirestoreDoc(snap.id, data));
+        } catch (_) {
+          // Ignore malformed snapshot payloads.
+        }
+      },
+      onError: (_) {
+        // Offline-safe: manual sync button and Firestore reconnect handle recovery.
+      },
+    );
+
+    _realtimeListeners[normalizedCode] = sub;
+  }
+
+  Future<void> unsubscribeRealtimeRoster(String inviteCode) async {
+    final normalizedCode = inviteCode.trim().toUpperCase();
+    final sub = _realtimeListeners.remove(normalizedCode);
+    await sub?.cancel();
+  }
+
+  Future<void> disposeRealtimeListeners() async {
+    final subs = List<StreamSubscription<DocumentSnapshot<Map<String, dynamic>>>>
+        .from(_realtimeListeners.values);
+    _realtimeListeners.clear();
+    for (final sub in subs) {
+      await sub.cancel();
+    }
+  }
+
+  SharedSubscription _parseFirestoreDoc(
+    String docId,
+    Map<String, dynamic> data,
+  ) {
+    final rawEventsField = data['events'];
+    List<dynamic> decodedList;
+    if (rawEventsField is List) {
+      decodedList = rawEventsField;
+    } else if (rawEventsField is String && rawEventsField.isNotEmpty) {
+      decodedList = jsonDecode(rawEventsField) as List<dynamic>;
+    } else {
+      decodedList = const [];
+    }
+
+    final events = decodedList
+        .whereType<Map>()
+        .map((e) => CalendarEvent.fromMap(Map<String, dynamic>.from(e)))
+        .toList();
+
+    final rawUpdatedAt = data['updatedAt'];
+    String updatedAtIso;
+    if (rawUpdatedAt is Timestamp) {
+      updatedAtIso = rawUpdatedAt.toDate().toUtc().toIso8601String();
+    } else if (rawUpdatedAt is String && rawUpdatedAt.isNotEmpty) {
+      updatedAtIso = rawUpdatedAt;
+    } else {
+      updatedAtIso = DateTime.now().toUtc().toIso8601String();
+    }
+
+    return SharedSubscription(
+      inviteCode:
+          (data['inviteCode'] as String? ?? docId).trim().toUpperCase(),
+      ownerName: (data['ownerName'] as String?)?.trim().isNotEmpty == true
+          ? (data['ownerName'] as String).trim()
+          : '親友班表',
+      updatedAt: updatedAtIso,
+      events: events,
+    );
   }
 }

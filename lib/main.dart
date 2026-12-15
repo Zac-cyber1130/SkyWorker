@@ -1,20 +1,45 @@
+import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:firebase_auth/firebase_auth.dart';
+import 'package:firebase_core/firebase_core.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'screens/home_shell.dart';
+import 'services/cloud_sync_service.dart';
 import 'state/roster_controller.dart';
 import 'theme/app_theme.dart';
 
-void main() {
+Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
-  runApp(const FlightRosterSyncApp());
+
+  FirebaseFirestore? firestore;
+  FirebaseAuth? auth;
+  try {
+    await Firebase.initializeApp();
+    firestore = FirebaseFirestore.instance;
+    firestore.settings = const Settings(persistenceEnabled: true);
+    auth = FirebaseAuth.instance;
+  } catch (_) {
+    // Offline-safe fallback when Firebase platform config files are not yet added.
+  }
+
+  runApp(
+    FlightRosterSyncApp(
+      cloudSyncService: CloudSyncService(
+        firestore: firestore,
+        auth: auth,
+      ),
+    ),
+  );
 }
 
 class FlightRosterSyncApp extends StatefulWidget {
   final RosterController? controller;
+  final CloudSyncService? cloudSyncService;
 
   const FlightRosterSyncApp({
     super.key,
     this.controller,
+    this.cloudSyncService,
   });
 
   @override
@@ -29,7 +54,8 @@ class _FlightRosterSyncAppState extends State<FlightRosterSyncApp> {
   void initState() {
     super.initState();
     _ownsController = widget.controller == null;
-    _controller = widget.controller ?? RosterController();
+    _controller = widget.controller ??
+        RosterController(cloudSync: widget.cloudSyncService);
     if (_controller.isLoading) {
       _controller.initialize();
     }

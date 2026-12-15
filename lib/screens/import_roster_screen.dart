@@ -285,20 +285,115 @@ class _ImportRosterScreenState extends State<ImportRosterScreen> {
       final savedCount = await widget.controller.importEvents(
         events,
         conflictMode: mode,
+        autoSync: false,
       );
 
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text('已存入 $savedCount 筆行程'),
-          action: widget.onImportCompleted != null
-              ? SnackBarAction(
-                  label: '查看月曆',
-                  onPressed: widget.onImportCompleted!,
-                )
-              : null,
+      setState(() => _isSaving = false);
+
+      final shouldUpload = await showDialog<bool>(
+        context: context,
+        barrierDismissible: false,
+        builder: (context) => AlertDialog(
+          title: const Text('已儲存至本機資料庫'),
+          content: Text(
+            '已成功將 $savedCount 筆班表行程存入本機行事曆。\n\n是否要將最新班表（文字資料）上傳至雲端共享給親友？',
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(context).pop(false),
+              child: const Text('取消'),
+            ),
+            FilledButton.icon(
+              onPressed: () => Navigator.of(context).pop(true),
+              icon: const Icon(Icons.cloud_upload_outlined, size: 18),
+              label: const Text('上傳'),
+            ),
+          ],
         ),
       );
+
+      if (!mounted) return;
+
+      if (shouldUpload != true) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text('已存入 $savedCount 筆行程至本機資料庫（未上傳雲端）'),
+            action: widget.onImportCompleted != null
+                ? SnackBarAction(
+                    label: '查看月曆',
+                    onPressed: widget.onImportCompleted!,
+                  )
+                : null,
+          ),
+        );
+        return;
+      }
+
+      showDialog<void>(
+        context: context,
+        barrierDismissible: false,
+        builder: (_) => const AlertDialog(
+          content: Row(
+            children: [
+              CircularProgressIndicator(),
+              SizedBox(width: 16),
+              Expanded(child: Text('正在上傳班表並與雲端比對驗證...')),
+            ],
+          ),
+        ),
+      );
+
+      final publishResult =
+          await widget.controller.publishAndVerifyMyRoster();
+
+      if (!mounted) return;
+      Navigator.of(context).pop();
+
+      if (publishResult.success && publishResult.verified) {
+        await showDialog<void>(
+          context: context,
+          builder: (context) => AlertDialog(
+            icon: const Icon(Icons.cloud_done_outlined, size: 36),
+            title: const Text('雲端上傳成功'),
+            content: Text(publishResult.message),
+            actions: [
+              FilledButton(
+                onPressed: () {
+                  Navigator.of(context).pop();
+                  widget.onImportCompleted?.call();
+                },
+                child: const Text('查看月曆'),
+              ),
+            ],
+          ),
+        );
+      } else {
+        await showDialog<void>(
+          context: context,
+          builder: (context) => AlertDialog(
+            icon: const Icon(Icons.cloud_off_outlined, size: 36),
+            title: const Text('雲端上傳未完成'),
+            content: Text(
+              '${publishResult.message}\n\n本機已保留剛存入的 $savedCount 筆行程，確認網路通暢後可隨時至「設定 → 共享行事曆」手動補發佈。',
+            ),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.of(context).pop(),
+                child: const Text('知道了'),
+              ),
+              if (widget.onImportCompleted != null)
+                FilledButton(
+                  onPressed: () {
+                    Navigator.of(context).pop();
+                    widget.onImportCompleted!.call();
+                  },
+                  child: const Text('查看本機月曆'),
+                ),
+            ],
+          ),
+        );
+      }
     } finally {
       if (mounted) {
         setState(() => _isSaving = false);

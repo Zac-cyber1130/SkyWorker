@@ -7,6 +7,7 @@ import 'package:flight_roster_sync/main.dart';
 import 'package:flight_roster_sync/models/calendar_event.dart';
 import 'package:flight_roster_sync/models/flight_code.dart';
 import 'package:flight_roster_sync/services/ai_analysis_service.dart';
+import 'package:flight_roster_sync/services/cloud_sync_service.dart';
 import 'package:flight_roster_sync/services/roster_parser.dart';
 import 'package:flight_roster_sync/state/roster_controller.dart';
 import 'package:flight_roster_sync/theme/app_theme.dart';
@@ -55,6 +56,33 @@ void main() {
       expect(entries[0].isMatched, isTrue);
       expect(entries[0].selected, isTrue);
       expect(entries[2].isMatched, isFalse);
+    });
+  });
+
+  group('CloudSyncService Invite Code & Verification', () {
+    test('generates valid 6-char SKY-XXXXXX secure invite codes', () {
+      final codes = List.generate(
+        20,
+        (_) => CloudSyncService.generateSecureInviteCode(),
+      );
+      for (final code in codes) {
+        expect(CloudSyncService.isValidInviteCode(code), isTrue);
+        expect(code.length, 10); // SKY- + 6 chars
+      }
+      expect(CloudSyncService.isValidInviteCode('SKY-ABCD'), isFalse);
+      expect(CloudSyncService.isValidInviteCode('SKY-123456'), isFalse); // '1' excluded
+    });
+
+    test('publishAndVerifyRoster reports failure cleanly when remote backend is unconfigured', () async {
+      final service = CloudSyncService();
+      final result = await service.publishAndVerifyRoster(
+        inviteCode: 'SKY-ABCDEF',
+        ownerName: '測試組員',
+        events: const [],
+      );
+      expect(result.success, isFalse);
+      expect(result.verified, isFalse);
+      expect(result.message, contains('手動補發佈'));
     });
   });
 
@@ -118,15 +146,65 @@ void main() {
   });
 
   group('FlightRosterSyncApp widget flow', () {
+    Future<void> waitForCondition(
+      WidgetTester tester,
+      bool Function() condition,
+    ) async {
+      await tester.pump();
+      for (var i = 0; i < 40 && !condition(); i++) {
+        await tester.runAsync(
+          () => Future<void>.delayed(const Duration(milliseconds: 50)),
+        );
+        await tester.pump();
+      }
+      await tester.pumpAndSettle();
+    }
+
     testWidgets(
-        'starts on 飛行行事曆, views 飛行統計, and accesses 匯入當月班表 & 代碼資料庫 under 設定',
+        'onboarding chooses 組員模式, views 飛行統計, imports OCR roster with cloud upload prompt',
         (WidgetTester tester) async {
       final db = LocalDatabase(customDbPath: inMemoryDatabasePath);
       final controller = RosterController(database: db);
+      addTearDown(() async {
+        await tester.runAsync(() => db.close());
+        controller.dispose();
+      });
+
       await tester.runAsync(() => controller.initialize());
+
+      expect(controller.needsOnboarding, isTrue);
+      expect(
+        CloudSyncService.isValidInviteCode(controller.ownerShareCode),
+        isTrue,
+      );
 
       await tester.pumpWidget(FlightRosterSyncApp(controller: controller));
       await tester.pumpAndSettle();
+
+      // First launch shows onboarding with 組員模式 & 親友模式
+      expect(find.text('歡迎使用飛行班表小幫手'), findsOneWidget);
+      expect(find.text('組員模式'), findsOneWidget);
+      expect(find.text('親友模式'), findsOneWidget);
+
+      // Choose 組員模式 -> Firebase Anonymous + optional Email binding step
+      await tester.tap(find.text('組員模式'));
+      await tester.pumpAndSettle();
+      expect(find.text('組員模式 · Firebase 身分設定'), findsOneWidget);
+      expect(find.text('直接開始（Firebase 匿名登入）'), findsOneWidget);
+      expect(find.text('綁定 Email ／ 登入還原原邀請碼'), findsOneWidget);
+
+      // Start via Firebase Anonymous Auth (offline-safe)
+      await tester.tap(find.text('直接開始（Firebase 匿名登入）'));
+      await waitForCondition(tester, () => controller.isCrewMode);
+
+      expect(controller.isCrewMode, isTrue);
+
+      // Test invite code reset/revocation
+      final oldCode = controller.ownerShareCode;
+      final newCode = await tester.runAsync(() => controller.resetOwnerInviteCode());
+      expect(newCode, isNotNull);
+      expect(CloudSyncService.isValidInviteCode(newCode!), isTrue);
+      expect(newCode, isNot(equals(oldCode)));
 
       // Default landing screen is 飛行行事曆
       expect(find.text('飛行行事曆'), findsWidgets);
@@ -146,14 +224,19 @@ void main() {
       expect(find.text('執飛機型時數統計'), findsOneWidget);
       expect(find.text('AI 分析當月班表'), findsOneWidget);
 
-      // Right tab: 設定 (contains 6 items including 匯入當月班表)
+      // Right tab: 設定
       await tester.tap(find.text('設定'));
       await tester.pumpAndSettle();
       expect(find.text('匯入當月班表'), findsOneWidget);
       expect(find.text('代碼資料庫'), findsOneWidget);
       expect(find.text('介面風格'), findsOneWidget);
+      expect(find.text('使用模式'), findsOneWidget);
       expect(find.text('共享行事曆'), findsOneWidget);
+      await tester.drag(find.byType(ListView).last, const Offset(0, -200));
+      await tester.pumpAndSettle();
       expect(find.text('連接 AI (API KEY)'), findsOneWidget);
+      await tester.drag(find.byType(ListView).last, const Offset(0, 200));
+      await tester.pumpAndSettle();
 
       // Switch theme style via controller
       await tester.runAsync(
@@ -171,22 +254,79 @@ void main() {
       await tester.pumpAndSettle();
 
       await tester.tap(find.text('存入內建行事曆'));
-      await tester.pump();
-      for (var i = 0;
-          i < 40 &&
-              (controller.events.isEmpty ||
-                  find.byType(CircularProgressIndicator).evaluate().isNotEmpty);
-          i++) {
-        await tester.runAsync(
-          () => Future<void>.delayed(const Duration(milliseconds: 50)),
-        );
-        await tester.pump();
-      }
-      await tester.pumpAndSettle();
-      expect(controller.events.isNotEmpty, isTrue);
+      await waitForCondition(
+        tester,
+        () =>
+            controller.events.isNotEmpty &&
+            find.text('已儲存至本機資料庫').evaluate().isNotEmpty,
+      );
 
-      await tester.runAsync(() => db.close());
-      controller.dispose();
+      // Local save succeeded and prompts whether to upload to cloud
+      expect(controller.events.isNotEmpty, isTrue);
+      expect(find.text('已儲存至本機資料庫'), findsOneWidget);
+      expect(find.text('上傳'), findsOneWidget);
+      expect(find.text('取消'), findsOneWidget);
+
+      // Tap 取消 -> stays on local DB without cloud upload
+      await tester.tap(find.text('取消'));
+      await tester.pumpAndSettle();
+    });
+
+    testWidgets(
+        'onboarding chooses 親友模式 directly without login and shows manual sync controls',
+        (WidgetTester tester) async {
+      final db = LocalDatabase(customDbPath: inMemoryDatabasePath);
+      final cloudSync = CloudSyncService();
+      await cloudSync.publishRoster(
+        inviteCode: 'SKY-ABCDEF',
+        ownerName: '星宇機長',
+        events: const [
+          CalendarEvent(
+            dateKey: '2026-12-05',
+            code: 'JX800',
+            title: '星宇航空 JX 800 (TPE → NRT)',
+          ),
+        ],
+      );
+
+      final controller = RosterController(
+        database: db,
+        cloudSync: cloudSync,
+      );
+      addTearDown(() async {
+        await tester.runAsync(() => db.close());
+        controller.dispose();
+      });
+
+      await tester.runAsync(() => controller.initialize());
+
+      await tester.pumpWidget(FlightRosterSyncApp(controller: controller));
+      await tester.pumpAndSettle();
+
+      // Choose 親友模式 -> directly enters main calendar without login
+      await tester.tap(find.text('親友模式'));
+      await waitForCondition(tester, () => controller.isFamilyMode);
+      expect(controller.isFamilyMode, isTrue);
+      expect(find.text('親友模式 · 尚未訂閱雲端班表'), findsOneWidget);
+
+      // Subscribe to crew invite code
+      await tester.runAsync(
+        () => controller.subscribeByInviteCode('SKY-ABCDEF'),
+      );
+      await tester.pumpAndSettle();
+
+      // Shows subscribed roster and manual sync button
+      expect(find.text('星宇機長（親友共享）'), findsOneWidget);
+      expect(find.text('手動同步'), findsOneWidget);
+
+      // Tap 手動同步 button
+      await tester.tap(find.text('手動同步'));
+      await waitForCondition(
+        tester,
+        () => !controller.isSyncingSubscriptions &&
+            find.textContaining('已手動同步雲端班表').evaluate().isNotEmpty,
+      );
+      expect(find.textContaining('已手動同步雲端班表'), findsOneWidget);
     });
   });
 }

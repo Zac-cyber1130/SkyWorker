@@ -69,11 +69,27 @@ class SettingsScreen extends StatelessWidget {
                 onTap: () => _openThemePicker(context),
               ),
               _SettingsMenuCard(
+                icon: controller.isFamilyMode
+                    ? Icons.favorite_outline
+                    : Icons.flight_takeoff,
+                title: '使用模式',
+                subtitle: controller.isFamilyMode
+                    ? '目前：親友模式（免登入訂閱，支援自動＋手動同步）'
+                    : controller.isEmailVerified
+                        ? '目前：組員模式 · 已綁定 ${controller.ownerEmail}'
+                        : '目前：組員模式（匿名／離線使用，建議綁定 Email）',
+                onTap: () => _openModeSwitchSheet(context),
+              ),
+              _SettingsMenuCard(
                 icon: Icons.people_outline,
                 title: '共享行事曆',
-                subtitle: controller.subscriptions.isEmpty
-                    ? '我的邀請碼：${controller.ownerShareCode}（雲端即時訂閱）'
-                    : '已訂閱 ${controller.subscriptions.length} 位親友 · 邀請碼 ${controller.ownerShareCode}',
+                subtitle: controller.isFamilyMode
+                    ? controller.subscriptions.isEmpty
+                        ? '尚未訂閱組員班表（點擊輸入 SKY-XXXXXX 邀請碼）'
+                        : '已訂閱 ${controller.subscriptions.length} 位組員 · 支援自動與手動同步'
+                    : controller.subscriptions.isEmpty
+                        ? '我的邀請碼：${controller.ownerShareCode}（Firebase 雲端即時訂閱）'
+                        : '已訂閱 ${controller.subscriptions.length} 位親友 · 邀請碼 ${controller.ownerShareCode}',
                 onTap: () => _openShareSheet(context),
               ),
               _SettingsMenuCard(
@@ -87,7 +103,7 @@ class SettingsScreen extends StatelessWidget {
               _SettingsMenuCard(
                 icon: Icons.info_outline,
                 title: '關於',
-                subtitle: '飛行班表小幫手 v1.3.0 · 內建代碼版本 ${LocalDatabase.bundledCodesVersion}',
+                subtitle: '飛行班表小幫手 v1.4.0 · 內建代碼版本 ${LocalDatabase.bundledCodesVersion}',
                 onTap: () => _openAboutDialog(context, theme),
               ),
             ],
@@ -169,10 +185,224 @@ class SettingsScreen extends StatelessWidget {
     );
   }
 
+  Future<void> _openModeSwitchSheet(BuildContext context) async {
+    await showModalBottomSheet<void>(
+      context: context,
+      useSafeArea: true,
+      builder: (context) {
+        return ListenableBuilder(
+          listenable: controller,
+          builder: (context, _) {
+            return Padding(
+              padding: const EdgeInsets.fromLTRB(20, 16, 20, 24),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    '切換使用模式',
+                    style: Theme.of(context)
+                        .textTheme
+                        .titleLarge
+                        ?.copyWith(fontWeight: FontWeight.bold),
+                  ),
+                  const SizedBox(height: 12),
+                  Card(
+                    elevation: 0,
+                    child: ListTile(
+                      leading: const CircleAvatar(
+                        child: Icon(Icons.flight_takeoff),
+                      ),
+                      title: const Text(
+                        '組員模式',
+                        style: TextStyle(fontWeight: FontWeight.bold),
+                      ),
+                      subtitle: Text(
+                        controller.isEmailVerified
+                            ? '管理與上傳個人班表 · 已綁定 ${controller.ownerEmail}'
+                            : '管理與上傳個人班表 · 建議綁定 Email 以便換機還原',
+                      ),
+                      trailing: controller.isCrewMode
+                          ? const Icon(Icons.check_circle)
+                          : null,
+                      onTap: () async {
+                        await controller.switchAppMode(AppUserMode.crew);
+                        if (context.mounted) Navigator.of(context).pop();
+                      },
+                    ),
+                  ),
+                  Card(
+                    elevation: 0,
+                    child: ListTile(
+                      leading: const CircleAvatar(
+                        child: Icon(Icons.favorite_outline),
+                      ),
+                      title: const Text(
+                        '親友模式',
+                        style: TextStyle(fontWeight: FontWeight.bold),
+                      ),
+                      subtitle: const Text(
+                        '免登入訂閱組員班表，支援 Firebase Firestore 即時自動同步與手動同步',
+                      ),
+                      trailing: controller.isFamilyMode
+                          ? const Icon(Icons.check_circle)
+                          : null,
+                      onTap: () async {
+                        await controller.switchAppMode(AppUserMode.family);
+                        if (context.mounted) Navigator.of(context).pop();
+                      },
+                    ),
+                  ),
+                  if (controller.isCrewMode && !controller.isEmailVerified) ...[
+                    const SizedBox(height: 10),
+                    FilledButton.icon(
+                      onPressed: () {
+                        Navigator.of(context).pop();
+                        _openEmailBindingSheet(context);
+                      },
+                      icon: const Icon(Icons.mark_email_read_outlined),
+                      label: const Text('立即綁定 Email（換機保留原邀請碼）'),
+                      style: FilledButton.styleFrom(
+                        minimumSize: const Size.fromHeight(44),
+                      ),
+                    ),
+                  ],
+                ],
+              ),
+            );
+          },
+        );
+      },
+    );
+  }
+
+  Future<void> _openEmailBindingSheet(BuildContext context) async {
+    final emailCtrl = TextEditingController(text: controller.ownerEmail);
+    final passwordCtrl = TextEditingController();
+    var obscure = true;
+    var isBusy = false;
+
+    await showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      useSafeArea: true,
+      builder: (context) {
+        return StatefulBuilder(
+          builder: (context, setModalState) {
+            return Padding(
+              padding: EdgeInsets.only(
+                left: 20,
+                right: 20,
+                top: 16,
+                bottom: MediaQuery.of(context).viewInsets.bottom + 24,
+              ),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    'Firebase 綁定 Email ／ 換機還原',
+                    style: Theme.of(context)
+                        .textTheme
+                        .titleLarge
+                        ?.copyWith(fontWeight: FontWeight.bold),
+                  ),
+                  const SizedBox(height: 6),
+                  Text(
+                    '將目前的匿名帳號綁定 Email 後，日後換手機或重裝 App 只需登入同一個 Email，即可自動還原原本的專屬邀請碼（SKY-XXXXXX）與雲端班表。',
+                    style: Theme.of(context).textTheme.bodySmall,
+                  ),
+                  const SizedBox(height: 14),
+                  TextField(
+                    controller: emailCtrl,
+                    keyboardType: TextInputType.emailAddress,
+                    enabled: !isBusy,
+                    decoration: const InputDecoration(
+                      labelText: 'Email 信箱',
+                      hintText: 'pilot@example.com',
+                      border: OutlineInputBorder(),
+                      isDense: true,
+                    ),
+                  ),
+                  const SizedBox(height: 10),
+                  TextField(
+                    controller: passwordCtrl,
+                    obscureText: obscure,
+                    enabled: !isBusy,
+                    decoration: InputDecoration(
+                      labelText: '密碼（至少 6 碼）',
+                      border: const OutlineInputBorder(),
+                      isDense: true,
+                      suffixIcon: IconButton(
+                        icon: Icon(
+                          obscure ? Icons.visibility : Icons.visibility_off,
+                        ),
+                        onPressed: () =>
+                            setModalState(() => obscure = !obscure),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 14),
+                  FilledButton.icon(
+                    onPressed: isBusy
+                        ? null
+                        : () async {
+                            setModalState(() => isBusy = true);
+                            try {
+                              final profile =
+                                  await controller.bindOrSignInCrewEmail(
+                                email: emailCtrl.text,
+                                password: passwordCtrl.text,
+                              );
+                              if (!context.mounted) return;
+                              Navigator.of(context).pop();
+                              ScaffoldMessenger.of(context).showSnackBar(
+                                SnackBar(
+                                  content: Text(
+                                    profile.restoredFromCloud
+                                        ? '已還原專屬邀請碼 ${profile.inviteCode} 與 ${profile.events.length} 筆雲端班表'
+                                        : 'Email 綁定成功！專屬邀請碼：${profile.inviteCode}',
+                                  ),
+                                ),
+                              );
+                            } catch (e) {
+                              if (!context.mounted) return;
+                              ScaffoldMessenger.of(context).showSnackBar(
+                                SnackBar(content: Text('綁定／登入失敗：$e')),
+                              );
+                            } finally {
+                              if (context.mounted) {
+                                setModalState(() => isBusy = false);
+                              }
+                            }
+                          },
+                    icon: isBusy
+                        ? const SizedBox(
+                            width: 16,
+                            height: 16,
+                            child: CircularProgressIndicator(strokeWidth: 2),
+                          )
+                        : const Icon(Icons.verified_user_outlined),
+                    label: Text(isBusy ? '處理中...' : '綁定 Email ／ 登入還原'),
+                    style: FilledButton.styleFrom(
+                      minimumSize: const Size.fromHeight(44),
+                    ),
+                  ),
+                ],
+              ),
+            );
+          },
+        );
+      },
+    );
+  }
+
   Future<void> _openShareSheet(BuildContext context) async {
     final nameCtrl = TextEditingController(text: controller.ownerDisplayName);
     final subscribeCtrl = TextEditingController();
     var autoSync = controller.autoCloudSync;
+    var isPublishing = false;
+    var isSyncingSubs = false;
 
     await showModalBottomSheet<void>(
       context: context,
@@ -194,7 +424,7 @@ class SettingsScreen extends StatelessWidget {
                   mainAxisSize: MainAxisSize.min,
                   children: [
                     Text(
-                      '共享行事曆（雲端即時訂閱）',
+                      '共享行事曆（Firebase 雲端即時訂閱）',
                       style: Theme.of(context)
                           .textTheme
                           .titleLarge
@@ -202,97 +432,195 @@ class SettingsScreen extends StatelessWidget {
                     ),
                     const SizedBox(height: 6),
                     Text(
-                      '主要上傳者產生固定邀請碼後，親友只需輸入一次即可長期訂閱，往後您更新班表時親友端會自動同步。',
+                      '組員產生專屬 6 碼固定邀請碼（SKY-XXXXXX）後，親友免登入輸入一次即可透過 Firebase Firestore 即時自動同步，亦可隨時手動同步雲端。',
                       style: Theme.of(context).textTheme.bodySmall,
                     ),
                     const SizedBox(height: 14),
-                    Card(
-                      elevation: 0,
-                      child: Padding(
-                        padding: const EdgeInsets.all(14),
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            const Text(
-                              '我的固定共享邀請碼',
-                              style: TextStyle(fontWeight: FontWeight.bold),
-                            ),
-                            const SizedBox(height: 8),
-                            Row(
-                              children: [
-                                Expanded(
-                                  child: SelectableText(
-                                    controller.ownerShareCode,
-                                    style: Theme.of(context)
-                                        .textTheme
-                                        .titleLarge
-                                        ?.copyWith(
-                                          fontWeight: FontWeight.bold,
-                                          letterSpacing: 2,
-                                        ),
-                                  ),
-                                ),
-                                OutlinedButton.icon(
-                                  onPressed: () {
-                                    Clipboard.setData(
-                                      ClipboardData(
-                                        text: controller.ownerShareCode,
+                    if (!controller.isFamilyMode) ...[
+                      Card(
+                        elevation: 0,
+                        child: Padding(
+                          padding: const EdgeInsets.all(14),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Row(
+                                children: [
+                                  const Expanded(
+                                    child: Text(
+                                      '我的專屬固定邀請碼',
+                                      style: TextStyle(
+                                        fontWeight: FontWeight.bold,
                                       ),
-                                    );
-                                    ScaffoldMessenger.of(context).showSnackBar(
-                                      const SnackBar(content: Text('已複製固定邀請碼')),
-                                    );
-                                  },
-                                  icon: const Icon(Icons.copy, size: 16),
-                                  label: const Text('複製'),
-                                ),
-                              ],
-                            ),
-                            const SizedBox(height: 10),
-                            TextField(
-                              controller: nameCtrl,
-                              decoration: const InputDecoration(
-                                labelText: '分享顯示名稱',
-                                hintText: '例如：機師小明',
-                                border: OutlineInputBorder(),
-                                isDense: true,
-                              ),
-                            ),
-                            SwitchListTile(
-                              contentPadding: EdgeInsets.zero,
-                              title: const Text('更新班表時自動雲端同步'),
-                              value: autoSync,
-                              onChanged: (v) =>
-                                  setModalState(() => autoSync = v),
-                            ),
-                            FilledButton.icon(
-                              onPressed: () async {
-                                await controller.updateShareProfile(
-                                  displayName: nameCtrl.text,
-                                  autoSync: autoSync,
-                                );
-                                await controller.publishMyRoster();
-                                if (context.mounted) {
-                                  ScaffoldMessenger.of(context).showSnackBar(
-                                    const SnackBar(
-                                      content: Text('已將最新班表同步至雲端共享頻道'),
                                     ),
-                                  );
-                                }
-                              },
-                              icon: const Icon(Icons.cloud_upload_outlined),
-                              label: const Text('立即發佈 / 同步我的班表'),
-                              style: FilledButton.styleFrom(
-                                minimumSize: const Size.fromHeight(44),
+                                  ),
+                                  if (controller.isEmailVerified)
+                                    Chip(
+                                      label: const Text('已綁定 Email'),
+                                      visualDensity: VisualDensity.compact,
+                                      avatar: const Icon(
+                                        Icons.verified_outlined,
+                                        size: 16,
+                                      ),
+                                    )
+                                  else
+                                    TextButton.icon(
+                                      onPressed: () {
+                                        Navigator.of(context).pop();
+                                        _openEmailBindingSheet(context);
+                                      },
+                                      icon: const Icon(
+                                        Icons.mark_email_unread_outlined,
+                                        size: 16,
+                                      ),
+                                      label: const Text('綁定 Email'),
+                                    ),
+                                ],
                               ),
-                            ),
-                          ],
+                              const SizedBox(height: 6),
+                              Row(
+                                children: [
+                                  Expanded(
+                                    child: SelectableText(
+                                      controller.ownerShareCode,
+                                      style: Theme.of(context)
+                                          .textTheme
+                                          .titleLarge
+                                          ?.copyWith(
+                                            fontWeight: FontWeight.bold,
+                                            letterSpacing: 2,
+                                          ),
+                                    ),
+                                  ),
+                                  OutlinedButton.icon(
+                                    onPressed: () {
+                                      Clipboard.setData(
+                                        ClipboardData(
+                                          text: controller.ownerShareCode,
+                                        ),
+                                      );
+                                      ScaffoldMessenger.of(context)
+                                          .showSnackBar(
+                                        const SnackBar(
+                                          content: Text('已複製固定邀請碼'),
+                                        ),
+                                      );
+                                    },
+                                    icon: const Icon(Icons.copy, size: 16),
+                                    label: const Text('複製'),
+                                  ),
+                                  const SizedBox(width: 6),
+                                  IconButton(
+                                    tooltip: '撤銷並重設新邀請碼',
+                                    icon: const Icon(Icons.refresh),
+                                    onPressed: () async {
+                                      final confirmed =
+                                          await showDialog<bool>(
+                                        context: context,
+                                        builder: (ctx) => AlertDialog(
+                                          title: const Text('重設固定邀請碼'),
+                                          content: const Text(
+                                            '重設後舊邀請碼將會立即失效，原訂閱親友需改用新邀請碼重新訂閱。確定要重設嗎？',
+                                          ),
+                                          actions: [
+                                            TextButton(
+                                              onPressed: () =>
+                                                  Navigator.of(ctx).pop(false),
+                                              child: const Text('取消'),
+                                            ),
+                                            FilledButton(
+                                              onPressed: () =>
+                                                  Navigator.of(ctx).pop(true),
+                                              child: const Text('確定重設'),
+                                            ),
+                                          ],
+                                        ),
+                                      );
+                                      if (confirmed != true) return;
+                                      final nextCode = await controller
+                                          .resetOwnerInviteCode();
+                                      if (!context.mounted) return;
+                                      setModalState(() {});
+                                      ScaffoldMessenger.of(context)
+                                          .showSnackBar(
+                                        SnackBar(
+                                          content: Text('已重設新邀請碼：$nextCode'),
+                                        ),
+                                      );
+                                    },
+                                  ),
+                                ],
+                              ),
+                              const SizedBox(height: 10),
+                              TextField(
+                                controller: nameCtrl,
+                                decoration: const InputDecoration(
+                                  labelText: '分享顯示名稱',
+                                  hintText: '例如：機師小明',
+                                  border: OutlineInputBorder(),
+                                  isDense: true,
+                                ),
+                              ),
+                              SwitchListTile(
+                                contentPadding: EdgeInsets.zero,
+                                title: const Text('單筆編輯班表時自動雲端同步'),
+                                value: autoSync,
+                                onChanged: (v) =>
+                                    setModalState(() => autoSync = v),
+                              ),
+                              FilledButton.icon(
+                                onPressed: isPublishing
+                                    ? null
+                                    : () async {
+                                        setModalState(
+                                            () => isPublishing = true);
+                                        try {
+                                          await controller.updateShareProfile(
+                                            displayName: nameCtrl.text,
+                                            autoSync: autoSync,
+                                          );
+                                          final result = await controller
+                                              .publishAndVerifyMyRoster();
+                                          if (!context.mounted) return;
+                                          ScaffoldMessenger.of(context)
+                                              .showSnackBar(
+                                            SnackBar(
+                                              content: Text(result.message),
+                                            ),
+                                          );
+                                        } finally {
+                                          if (context.mounted) {
+                                            setModalState(
+                                                () => isPublishing = false);
+                                          }
+                                        }
+                                      },
+                                icon: isPublishing
+                                    ? const SizedBox(
+                                        width: 16,
+                                        height: 16,
+                                        child: CircularProgressIndicator(
+                                          strokeWidth: 2,
+                                        ),
+                                      )
+                                    : const Icon(Icons.cloud_upload_outlined),
+                                label: Text(
+                                  isPublishing
+                                      ? '上傳並與雲端比對中...'
+                                      : '立即發佈並與雲端比對驗證',
+                                ),
+                                style: FilledButton.styleFrom(
+                                  minimumSize: const Size.fromHeight(44),
+                                ),
+                              ),
+                            ],
+                          ),
                         ),
                       ),
-                    ),
-                    const SizedBox(height: 14),
+                      const SizedBox(height: 14),
+                    ],
                     const Text(
-                      '訂閱親友班表',
+                      '訂閱親友／組員班表',
                       style: TextStyle(fontWeight: FontWeight.bold),
                     ),
                     const SizedBox(height: 8),
@@ -303,7 +631,7 @@ class SettingsScreen extends StatelessWidget {
                             controller: subscribeCtrl,
                             textCapitalization: TextCapitalization.characters,
                             decoration: const InputDecoration(
-                              hintText: '輸入親友邀請碼（如 SKY-XXXX）',
+                              hintText: '輸入邀請碼（如 SKY-XXXXXX）',
                               border: OutlineInputBorder(),
                               isDense: true,
                             ),
@@ -312,23 +640,34 @@ class SettingsScreen extends StatelessWidget {
                         const SizedBox(width: 8),
                         FilledButton(
                           onPressed: () async {
-                            final sub = await controller.subscribeByInviteCode(
-                              subscribeCtrl.text,
-                            );
-                            if (!context.mounted) return;
-                            if (sub == null) {
-                              ScaffoldMessenger.of(context).showSnackBar(
-                                const SnackBar(
-                                  content: Text('找不到此邀請碼的共享班表，請確認上傳者已先發佈'),
-                                ),
+                            try {
+                              final sub =
+                                  await controller.subscribeByInviteCode(
+                                subscribeCtrl.text,
                               );
-                            } else {
-                              subscribeCtrl.clear();
-                              setModalState(() {});
+                              if (!context.mounted) return;
+                              if (sub == null) {
+                                ScaffoldMessenger.of(context).showSnackBar(
+                                  const SnackBar(
+                                    content:
+                                        Text('找不到此邀請碼的共享班表，請確認上傳者已先發佈'),
+                                  ),
+                                );
+                              } else {
+                                subscribeCtrl.clear();
+                                setModalState(() {});
+                                ScaffoldMessenger.of(context).showSnackBar(
+                                  SnackBar(
+                                    content: Text(
+                                      '已成功訂閱「${sub.ownerName}」的班表（已啟用即時同步）',
+                                    ),
+                                  ),
+                                );
+                              }
+                            } catch (e) {
+                              if (!context.mounted) return;
                               ScaffoldMessenger.of(context).showSnackBar(
-                                SnackBar(
-                                  content: Text('已成功訂閱「${sub.ownerName}」的班表'),
-                                ),
+                                SnackBar(content: Text('訂閱失敗：$e')),
                               );
                             }
                           },
@@ -338,6 +677,48 @@ class SettingsScreen extends StatelessWidget {
                     ),
                     if (controller.subscriptions.isNotEmpty) ...[
                       const SizedBox(height: 12),
+                      OutlinedButton.icon(
+                        onPressed: isSyncingSubs
+                            ? null
+                            : () async {
+                                setModalState(() => isSyncingSubs = true);
+                                try {
+                                  final summary = await controller
+                                      .refreshSubscriptions();
+                                  if (!context.mounted) return;
+                                  setModalState(() {});
+                                  ScaffoldMessenger.of(context).showSnackBar(
+                                    SnackBar(
+                                      content: Text(
+                                        summary.allSucceeded
+                                            ? '已手動同步最新雲端班表（${summary.syncedCount} 位）'
+                                            : '同步部分失敗（成功 ${summary.syncedCount}/${summary.totalCount}），請確認網路後再試',
+                                      ),
+                                    ),
+                                  );
+                                } finally {
+                                  if (context.mounted) {
+                                    setModalState(() => isSyncingSubs = false);
+                                  }
+                                }
+                              },
+                        icon: isSyncingSubs
+                            ? const SizedBox(
+                                width: 16,
+                                height: 16,
+                                child: CircularProgressIndicator(
+                                  strokeWidth: 2,
+                                ),
+                              )
+                            : const Icon(Icons.cloud_sync_outlined, size: 18),
+                        label: Text(
+                          isSyncingSubs ? '同步雲端資料中...' : '手動同步所有雲端班表',
+                        ),
+                        style: OutlinedButton.styleFrom(
+                          minimumSize: const Size.fromHeight(42),
+                        ),
+                      ),
+                      const SizedBox(height: 8),
                       for (final sub in controller.subscriptions)
                         ListTile(
                           contentPadding: EdgeInsets.zero,
@@ -499,15 +880,26 @@ class SettingsScreen extends StatelessWidget {
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text('FlightRoster Sync · v1.1.0'),
+            Text('FlightRoster Sync · v1.4.0'),
             SizedBox(height: 8),
             Text('• 離線本機代碼資料庫版本：${LocalDatabase.bundledCodesVersion}'),
             Text('• 支援星宇月曆截圖 OCR 與內建行事曆管理'),
             Text('• 支援 Google Gemini AI 當月班表飛行分析'),
-            Text('• 支援雲端邀請碼與親友即時訂閱同步'),
+            Text('• 支援 Firebase Firestore 專屬邀請碼（SKY-XXXXXX）與即時／手動訂閱同步'),
           ],
         ),
         actions: [
+          TextButton(
+            onPressed: () {
+              showLicensePage(
+                context: context,
+                applicationName: '飛行班表小幫手',
+                applicationVersion: 'v1.4.0',
+                applicationLegalese: 'Tesseract OCR: Apache License 2.0 (see licenses/THIRD_PARTY_LICENSES.txt)',
+              );
+            },
+            child: const Text('開放原始碼授權'),
+          ),
           FilledButton(
             onPressed: () => Navigator.of(context).pop(),
             child: const Text('確定'),

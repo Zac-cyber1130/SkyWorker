@@ -1,0 +1,23 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    match /shared_rosters/{inviteCode} {
+      // Family mode: anyone with the exact 6-char invite code (SKY-XXXXXX) can get & listen in real time
+      allow get: if true;
+
+      // Prevent scraping all invite codes; only allow listing one's own roster document (for device restore)
+      allow list: if request.auth != null
+                  && resource.data.ownerUid == request.auth.uid;
+
+      // Only authenticated crew owner can create their own inviteCode document
+      allow create: if request.auth != null
+                    && inviteCode.matches('^SKY-[A-Z2-9]{6}$')
+                    && request.resource.data.ownerUid == request.auth.uid;
+
+      // Only the bound ownerUid can update or delete (revoke/reset) their roster
+      allow update, delete: if request.auth != null
+                            && resource.data.ownerUid == request.auth.uid;
+    }
+  }
+}

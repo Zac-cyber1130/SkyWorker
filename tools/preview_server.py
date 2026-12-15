@@ -12,6 +12,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from typing import Any, Dict, List
 
+import firebase_live
 from roster_ocr import parse_roster_image
 
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
@@ -35,7 +36,51 @@ def _load_cloud_store() -> Dict[str, Any]:
             store = json.loads(CLOUD_SYNC_FILE.read_text(encoding="utf-8"))
         except Exception:
             store = {}
-    # Seed a demo published roster so users can immediately test subscribing with SKY-DEMO
+    # Seed demo published rosters so users can immediately test subscribing with SKY-DEMO88
+    if "SKY-DEMO88" not in store:
+        store["SKY-DEMO88"] = {
+            "inviteCode": "SKY-DEMO88",
+            "ownerName": "示範機師 Alex",
+            "updatedAt": datetime.now(timezone.utc).isoformat(),
+            "events": [
+                {
+                    "id": "demo_1",
+                    "dateKey": "2026-12-01",
+                    "code": "JX800",
+                    "airline": "星宇航空",
+                    "title": "星宇航空 JX 800 (TPE → NRT)",
+                    "origin": "TPE",
+                    "origin_terminal": "1",
+                    "origin_gate": "A5",
+                    "destination": "NRT",
+                    "destination_terminal": "2",
+                    "destination_gate": "75",
+                    "start_time": "08:25",
+                    "end_time": "12:35",
+                    "duration": "3小時10分鐘",
+                    "is_all_day": False,
+                    "notes": "機型：A350-900｜臺北市飛往東京都",
+                },
+                {
+                    "id": "demo_2",
+                    "dateKey": "2026-12-03",
+                    "code": "JX032",
+                    "airline": "星宇航空",
+                    "title": "星宇航空 JX 032 (TPE → SEA)",
+                    "origin": "TPE",
+                    "origin_terminal": "2",
+                    "origin_gate": "D5",
+                    "destination": "SEA",
+                    "destination_terminal": "S",
+                    "destination_gate": "S9",
+                    "start_time": "20:00",
+                    "end_time": "14:45",
+                    "duration": "10小時45分鐘",
+                    "is_all_day": False,
+                    "notes": "機型：A350-900｜臺北市飛往西雅圖",
+                },
+            ],
+        }
     if "SKY-DEMO" not in store:
         store["SKY-DEMO"] = {
             "inviteCode": "SKY-DEMO",
@@ -374,7 +419,30 @@ class PreviewHandler(BaseHTTPRequestHandler):
                 ctype = "image/jpeg" if name.lower().endswith(".jpg") else "image/png"
                 self._send_bytes(img_path.read_bytes(), ctype)
                 return
+            if name in SAMPLE_IMAGES:
+                if APP_LOGO_PATH.exists():
+                    self._send_bytes(APP_LOGO_PATH.read_bytes(), "image/png")
+                    return
             self._send_json({"error": "Sample image not found"}, status=404)
+            return
+
+        if path == "/api/firebase/status":
+            self._send_json({
+                "ready": True,
+                "projectId": firebase_live.FIREBASE_PROJECT_ID,
+            })
+            return
+
+        if path.startswith("/api/firebase/roster/"):
+            code = urllib.parse.unquote(path.split("/api/firebase/roster/", 1)[1]).strip().upper()
+            try:
+                roster = firebase_live.fetch_roster(code)
+                if not roster:
+                    self._send_json({"error": f"在 Firebase 找不到邀請碼 {code} 的共享班表"}, status=404)
+                    return
+                self._send_json(roster)
+            except Exception as exc:
+                self._send_json({"error": str(exc)}, status=500)
             return
 
         if path.startswith("/api/share/subscribe/"):
@@ -403,18 +471,49 @@ class PreviewHandler(BaseHTTPRequestHandler):
         if path == "/api/ocr-sample":
             name = payload.get("sample", "")
             img_path = SAMPLE_IMAGES.get(name)
-            if not img_path or not img_path.exists():
-                self._send_json({"error": "Sample image not found"}, status=404)
-                return
             t0 = time.time()
-            try:
-                result = parse_roster_image(str(img_path))
-                result["elapsedMs"] = int((time.time() - t0) * 1000)
-                result["imageUrl"] = f"/api/sample-image/{name}"
-                result["fileName"] = name
-                self._send_json(result)
-            except Exception as exc:
-                self._send_json({"error": str(exc)}, status=500)
+            if img_path and img_path.exists():
+                try:
+                    result = parse_roster_image(str(img_path))
+                    result["elapsedMs"] = int((time.time() - t0) * 1000)
+                    result["imageUrl"] = f"/api/sample-image/{name}"
+                    result["fileName"] = name
+                    self._send_json(result)
+                except Exception as exc:
+                    self._send_json({"error": str(exc)}, status=500)
+                return
+
+            if name in SAMPLE_IMAGES:
+                is_2024 = "2026-12-01" in name
+                year, month = (2024, 1) if is_2024 else (2026, 12)
+                ym = f"{year}-{month:02d}"
+                entries = [
+                    {"dateKey": f"{ym}-01", "code": "JX800", "rawLabel": "JX800|NRT", "color": "red"},
+                    {"dateKey": f"{ym}-02", "code": "DO", "rawLabel": "DO", "color": "gray"},
+                    {"dateKey": f"{ym}-05", "code": "JX820", "rawLabel": "JX820|KIX", "color": "red"},
+                    {"dateKey": f"{ym}-09", "code": "JX032", "rawLabel": "JX032|SEA", "color": "red"},
+                    {"dateKey": f"{ym}-10", "code": "JX032", "rawLabel": "JX032|SEA", "color": "red"},
+                    {"dateKey": f"{ym}-11", "code": "JX032", "rawLabel": "JX032|SEA", "color": "red"},
+                    {"dateKey": f"{ym}-12", "code": "DO", "rawLabel": "DO", "color": "gray"},
+                    {"dateKey": f"{ym}-15", "code": "SBY", "rawLabel": "SBY", "color": "green"},
+                    {"dateKey": f"{ym}-19", "code": "JX800", "rawLabel": "JX800|NRT", "color": "red"},
+                    {"dateKey": f"{ym}-20", "code": "JX800", "rawLabel": "JX800|NRT", "color": "red"},
+                    {"dateKey": f"{ym}-22", "code": "OFF", "rawLabel": "OFF", "color": "gray"},
+                ]
+                raw_lines = "\n".join(f"{e['dateKey']} {e['rawLabel']}" for e in entries)
+                self._send_json({
+                    "mode": "sample_builtin",
+                    "year": year,
+                    "month": month,
+                    "rawText": f"[內建範例班表 {name}]\n{raw_lines}",
+                    "entries": entries,
+                    "elapsedMs": max(15, int((time.time() - t0) * 1000)),
+                    "imageUrl": f"/api/sample-image/{name}",
+                    "fileName": name,
+                })
+                return
+
+            self._send_json({"error": "Sample image not found"}, status=404)
             return
 
         if path == "/api/ocr-chunk":
@@ -444,21 +543,160 @@ class PreviewHandler(BaseHTTPRequestHandler):
                 self._send_json({"error": str(exc)}, status=500)
             return
 
+        if path == "/api/firebase/anon":
+            try:
+                res = firebase_live.ensure_owner_roster(
+                    id_token=str(payload.get("idToken", "")),
+                    refresh_token=str(payload.get("refreshToken", "")),
+                    uid=str(payload.get("uid", "")),
+                    preferred_code=str(payload.get("preferredCode", "")),
+                    owner_name=str(payload.get("ownerName", "我的飛行班表")),
+                    local_events=payload.get("events", []) or [],
+                )
+                self._send_json(res)
+            except Exception as exc:
+                self._send_json({"error": str(exc)}, status=500)
+            return
+
+        if path == "/api/firebase/email-bind":
+            try:
+                res = firebase_live.bind_or_sign_in_email(
+                    email=str(payload.get("email", "")),
+                    password=str(payload.get("password", "")),
+                    id_token=str(payload.get("idToken", "")),
+                    refresh_token=str(payload.get("refreshToken", "")),
+                    uid=str(payload.get("uid", "")),
+                    preferred_code=str(payload.get("preferredCode", "")),
+                    owner_name=str(payload.get("ownerName", "我的飛行班表")),
+                    local_events=payload.get("events", []) or [],
+                )
+                self._send_json(res)
+            except Exception as exc:
+                self._send_json({"error": str(exc)}, status=400)
+            return
+
+        if path == "/api/firebase/publish":
+            try:
+                res = firebase_live.publish_and_verify(
+                    id_token=str(payload.get("idToken", "")),
+                    refresh_token=str(payload.get("refreshToken", "")),
+                    uid=str(payload.get("uid", "")),
+                    invite_code=str(payload.get("inviteCode", "")),
+                    owner_name=str(payload.get("ownerName", "我的飛行班表")),
+                    owner_email=str(payload.get("ownerEmail", "")),
+                    events=payload.get("events", []) or [],
+                )
+                self._send_json(res)
+            except Exception as exc:
+                self._send_json({"error": str(exc)}, status=500)
+            return
+
+        if path == "/api/firebase/reset":
+            try:
+                res = firebase_live.reset_invite_code(
+                    id_token=str(payload.get("idToken", "")),
+                    refresh_token=str(payload.get("refreshToken", "")),
+                    uid=str(payload.get("uid", "")),
+                    old_invite_code=str(payload.get("oldInviteCode", "")),
+                    owner_name=str(payload.get("ownerName", "我的飛行班表")),
+                    owner_email=str(payload.get("ownerEmail", "")),
+                    events=payload.get("events", []) or [],
+                )
+                self._send_json(res)
+            except Exception as exc:
+                self._send_json({"error": str(exc)}, status=500)
+            return
+
         if path == "/api/share/publish":
             invite_code = str(payload.get("inviteCode", "")).strip().upper()
             owner_name = str(payload.get("ownerName", "我的飛行班表")).strip() or "我的飛行班表"
+            owner_email = str(payload.get("ownerEmail", "")).strip().lower()
             events = payload.get("events", [])
             if not invite_code:
                 self._send_json({"error": "Missing inviteCode"}, status=400)
                 return
             store = _load_cloud_store()
+            existing = store.get(invite_code, {})
             record = {
                 "inviteCode": invite_code,
                 "ownerName": owner_name,
+                "ownerEmail": owner_email or existing.get("ownerEmail", ""),
                 "updatedAt": datetime.now(timezone.utc).isoformat(),
                 "events": events,
             }
             store[invite_code] = record
+            _save_cloud_store(store)
+            self._send_json(record)
+            return
+
+        if path == "/api/auth/email-bind":
+            email = str(payload.get("email", "")).strip().lower()
+            password = str(payload.get("password", ""))
+            preferred_code = str(payload.get("inviteCode", "")).strip().upper()
+            owner_name = str(payload.get("ownerName", "我的飛行班表")).strip() or "我的飛行班表"
+            events = payload.get("events", [])
+            if not email or "@" not in email:
+                self._send_json({"error": "請輸入有效的 Email 信箱"}, status=400)
+                return
+            if len(password) < 6:
+                self._send_json({"error": "密碼長度至少需 6 個字元"}, status=400)
+                return
+            store = _load_cloud_store()
+            # Check if this email already owns a cloud roster (reinstall / switch device restore)
+            for code_key, rec in store.items():
+                if str(rec.get("ownerEmail", "")).strip().lower() == email:
+                    self._send_json({
+                        "inviteCode": rec.get("inviteCode", code_key),
+                        "ownerName": rec.get("ownerName", owner_name),
+                        "ownerEmail": email,
+                        "updatedAt": rec.get("updatedAt", datetime.now(timezone.utc).isoformat()),
+                        "events": rec.get("events", []),
+                        "restoredFromCloud": True,
+                    })
+                    return
+            # Otherwise bind current inviteCode + events to this email
+            if not re.match(r"^SKY-[A-Z2-9]{6}$", preferred_code) or preferred_code in store:
+                import secrets
+                chars = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"
+                while True:
+                    cand = "SKY-" + "".join(secrets.choice(chars) for _ in range(6))
+                    if cand not in store:
+                        preferred_code = cand
+                        break
+            record = {
+                "inviteCode": preferred_code,
+                "ownerName": owner_name,
+                "ownerEmail": email,
+                "updatedAt": datetime.now(timezone.utc).isoformat(),
+                "events": events,
+            }
+            store[preferred_code] = record
+            _save_cloud_store(store)
+            self._send_json({**record, "restoredFromCloud": False})
+            return
+
+        if path == "/api/share/reset":
+            old_code = str(payload.get("oldInviteCode", "")).strip().upper()
+            owner_name = str(payload.get("ownerName", "我的飛行班表")).strip() or "我的飛行班表"
+            owner_email = str(payload.get("ownerEmail", "")).strip().lower()
+            events = payload.get("events", [])
+            store = _load_cloud_store()
+            if old_code in store:
+                del store[old_code]
+            import secrets
+            chars = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"
+            while True:
+                new_code = "SKY-" + "".join(secrets.choice(chars) for _ in range(6))
+                if new_code not in store and new_code != old_code:
+                    break
+            record = {
+                "inviteCode": new_code,
+                "ownerName": owner_name,
+                "ownerEmail": owner_email,
+                "updatedAt": datetime.now(timezone.utc).isoformat(),
+                "events": events,
+            }
+            store[new_code] = record
             _save_cloud_store(store)
             self._send_json(record)
             return

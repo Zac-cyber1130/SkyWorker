@@ -6,10 +6,12 @@ import '../widgets/event_editor_sheet.dart';
 
 class CalendarScreen extends StatefulWidget {
   final RosterController controller;
+  final VoidCallback? onOpenSettings;
 
   const CalendarScreen({
     super.key,
     required this.controller,
+    this.onOpenSettings,
   });
 
   @override
@@ -158,6 +160,32 @@ class _CalendarScreenState extends State<CalendarScreen> {
     return a.year == b.year && a.month == b.month && a.day == b.day;
   }
 
+  Future<void> _manualSyncSubscriptions() async {
+    final summary = await widget.controller.refreshSubscriptions();
+    if (!mounted) return;
+    if (summary.totalCount == 0) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('目前尚未訂閱任何親友班表')),
+      );
+      return;
+    }
+    if (summary.allSucceeded) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text('已手動同步雲端班表（成功更新 ${summary.syncedCount} 位親友）'),
+        ),
+      );
+    } else {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            '同步部分失敗（成功 ${summary.syncedCount}/${summary.totalCount}），請確認網路通暢後再試',
+          ),
+        ),
+      );
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
@@ -173,12 +201,33 @@ class _CalendarScreenState extends State<CalendarScreen> {
           _focusedMonth.month,
         );
         final isShared = widget.controller.isViewingSharedRoster;
+        final isFamily = widget.controller.isFamilyMode;
         final activeSub = widget.controller.activeSubscription;
 
         return Scaffold(
           appBar: AppBar(
-            title: Text(isShared ? '${activeSub!.ownerName}（親友共享）' : '飛行行事曆'),
+            title: Text(
+              isShared
+                  ? '${activeSub!.ownerName}（親友共享）'
+                  : isFamily
+                      ? '飛行行事曆（親友模式）'
+                      : '飛行行事曆',
+            ),
             actions: [
+              if (widget.controller.subscriptions.isNotEmpty)
+                IconButton(
+                  tooltip: '手動同步雲端資料',
+                  onPressed: widget.controller.isSyncingSubscriptions
+                      ? null
+                      : _manualSyncSubscriptions,
+                  icon: widget.controller.isSyncingSubscriptions
+                      ? const SizedBox(
+                          width: 18,
+                          height: 18,
+                          child: CircularProgressIndicator(strokeWidth: 2),
+                        )
+                      : const Icon(Icons.cloud_sync_outlined),
+                ),
               IconButton(
                 tooltip: 'AI 當月班表分析',
                 onPressed: _openAiAnalysis,
@@ -194,7 +243,7 @@ class _CalendarScreenState extends State<CalendarScreen> {
               ),
             ],
           ),
-          floatingActionButton: isShared
+          floatingActionButton: (isShared || isFamily)
               ? null
               : FloatingActionButton.extended(
                   onPressed: () => _openEventEditor(),
@@ -204,7 +253,9 @@ class _CalendarScreenState extends State<CalendarScreen> {
           body: CustomScrollView(
             slivers: [
               if (widget.controller.subscriptions.isNotEmpty)
-                SliverToBoxAdapter(child: _buildOwnerSwitcher(theme)),
+                SliverToBoxAdapter(child: _buildOwnerSwitcher(theme))
+              else if (isFamily)
+                SliverToBoxAdapter(child: _buildFamilyEmptyBanner(theme)),
               SliverToBoxAdapter(child: _buildMonthHeader(theme, monthTotal)),
               SliverToBoxAdapter(child: _buildWeekdayRow(theme)),
               SliverToBoxAdapter(child: _buildCalendarGrid(theme, today)),
@@ -229,7 +280,7 @@ class _CalendarScreenState extends State<CalendarScreen> {
                       return _buildEventCard(
                         theme,
                         dayEvents[index],
-                        readOnly: isShared,
+                        readOnly: isShared || isFamily,
                       );
                     },
                   ),
@@ -241,8 +292,57 @@ class _CalendarScreenState extends State<CalendarScreen> {
     );
   }
 
+  Widget _buildFamilyEmptyBanner(ThemeData theme) {
+    return Container(
+      margin: const EdgeInsets.fromLTRB(12, 10, 12, 2),
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: theme.colorScheme.secondaryContainer.withValues(alpha: 0.45),
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(
+          color: theme.colorScheme.outlineVariant.withValues(alpha: 0.7),
+        ),
+      ),
+      child: Row(
+        children: [
+          Icon(Icons.cloud_download_outlined, color: theme.colorScheme.primary),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  '親友模式 · 尚未訂閱雲端班表',
+                  style: theme.textTheme.titleSmall?.copyWith(
+                    fontWeight: FontWeight.bold,
+                  ),
+                ),
+                const SizedBox(height: 2),
+                Text(
+                  '請至「設定 → 共享行事曆」輸入組員邀請碼（SKY-XXXXXX）即可即時自動同步。',
+                  style: theme.textTheme.bodySmall,
+                ),
+              ],
+            ),
+          ),
+          if (widget.onOpenSettings != null) ...[
+            const SizedBox(width: 8),
+            FilledButton(
+              onPressed: widget.onOpenSettings,
+              style: FilledButton.styleFrom(
+                visualDensity: VisualDensity.compact,
+              ),
+              child: const Text('前往設定'),
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+
   Widget _buildOwnerSwitcher(ThemeData theme) {
     final activeCode = widget.controller.activeSubscriptionCode;
+    final isSyncing = widget.controller.isSyncingSubscriptions;
     return Padding(
       padding: const EdgeInsets.fromLTRB(12, 10, 12, 2),
       child: Row(
@@ -252,13 +352,15 @@ class _CalendarScreenState extends State<CalendarScreen> {
               scrollDirection: Axis.horizontal,
               child: Row(
                 children: [
-                  ChoiceChip(
-                    label: const Text('我的班表'),
-                    selected: activeCode == null,
-                    onSelected: (_) =>
-                        widget.controller.selectCalendarOwner(null),
-                  ),
-                  const SizedBox(width: 8),
+                  if (!widget.controller.isFamilyMode) ...[
+                    ChoiceChip(
+                      label: const Text('我的班表'),
+                      selected: activeCode == null,
+                      onSelected: (_) =>
+                          widget.controller.selectCalendarOwner(null),
+                    ),
+                    const SizedBox(width: 8),
+                  ],
                   for (final sub in widget.controller.subscriptions) ...[
                     ChoiceChip(
                       label: Text(sub.ownerName),
@@ -272,17 +374,21 @@ class _CalendarScreenState extends State<CalendarScreen> {
               ),
             ),
           ),
-          IconButton(
-            tooltip: '重新同步親友雲端班表',
-            icon: const Icon(Icons.sync),
-            onPressed: () async {
-              await widget.controller.refreshSubscriptions();
-              if (mounted) {
-                ScaffoldMessenger.of(context).showSnackBar(
-                  const SnackBar(content: Text('已完成親友班表雲端同步')),
-                );
-              }
-            },
+          const SizedBox(width: 6),
+          OutlinedButton.icon(
+            onPressed: isSyncing ? null : _manualSyncSubscriptions,
+            icon: isSyncing
+                ? const SizedBox(
+                    width: 14,
+                    height: 14,
+                    child: CircularProgressIndicator(strokeWidth: 2),
+                  )
+                : const Icon(Icons.sync, size: 16),
+            label: const Text('手動同步'),
+            style: OutlinedButton.styleFrom(
+              visualDensity: VisualDensity.compact,
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+            ),
           ),
         ],
       ),

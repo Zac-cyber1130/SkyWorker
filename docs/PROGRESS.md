@@ -150,11 +150,11 @@ match /shared_rosters/{code} {
 ```
 
 **實作分工**
-- [ ] 使用者：於 Firebase Console 建立專案、啟用 Firestore（`asia-east1`）與匿名登入
-- [ ] 使用者：執行 `flutterfire configure` 或提供 `google-services.json` / `GoogleService-Info.plist`
-- [ ] 開發：加入 Firebase 套件、改寫 `CloudSyncService`（移除 Supabase 字樣）
-- [ ] 開發：部署安全規則、親友端即時監聽＋SQLite 快取
-- [ ] 開發：補測試、更新 README 與本進度表
+- [ ] 使用者：於 Firebase Console 建立專案、啟用 Firestore（`asia-east1`）、匿名登入與 Email/Password 登入
+- [ ] 使用者：執行 `flutterfire configure` 或提供 `google-services.json` / `GoogleService-Info.plist`，並部署 `firestore.rules`
+- [x] 開發：加入 Firebase 套件（`firebase_core` / `cloud_firestore` / `firebase_auth`）、改寫 `CloudSyncService`（移除 Supabase 字樣）
+- [x] 開發：撰寫 `firestore.rules`（`allow get` / 禁 `list` / `ownerUid` 權限保護）、實作組員匿名＋選配 Email 綁定、邀請碼重設、OCR 上傳回查比對、親友端即時監聽＋手動同步按鈕
+- [x] 開發：補測試（6/6 通過、`flutter analyze` 0 issues）、更新 README、預覽 HTML 與本進度表
 
 ---
 
@@ -165,5 +165,6 @@ match /shared_rosters/{code} {
 | 2026-12-15 | 建立初版進度表（依程式碼盤點） |
 | 2026-12-15 | 雲端後端建議方案定為 Firebase（Firestore + 匿名登入），N1 預估調整為 2–3 天 |
 | 2026-12-15 | **正式決定改用 Firebase 取代方案 A（Supabase）**，新增「雲端架構決策」章節，更新 P5、N1–N3 |
+| 2026-12-15 | 完成 App 端 Firebase 整合（匿名登入＋選配 Email 綁定、`SKY-XXXXXX` Transaction 唯一邀請碼與重設、OCR 上傳回查比對、Firestore `snapshots()` 即時訂閱＋手動同步按鈕）與全功能互動測試 HTML |
 
 > 維護方式：每次功能提交時，同步更新對應項目狀態（⬜ → 🟡 → ✅）並在此新增一筆紀錄。

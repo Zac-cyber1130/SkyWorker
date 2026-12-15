@@ -1,5 +1,3 @@
-import 'dart:math';
-
 import 'package:flutter/foundation.dart';
 
 import '../data/local_database.dart';
@@ -9,6 +7,50 @@ import '../models/shared_subscription.dart';
 import '../services/ai_analysis_service.dart';
 import '../services/cloud_sync_service.dart';
 import '../theme/app_theme.dart';
+
+enum AppUserMode {
+  unset,
+  crew,
+  family,
+}
+
+extension AppUserModeX on AppUserMode {
+  String get key => switch (this) {
+        AppUserMode.unset => '',
+        AppUserMode.crew => 'crew',
+        AppUserMode.family => 'family',
+      };
+
+  String get displayName => switch (this) {
+        AppUserMode.unset => '尚未選擇',
+        AppUserMode.crew => '組員模式',
+        AppUserMode.family => '親友模式',
+      };
+
+  static AppUserMode fromKey(String? raw) {
+    return switch (raw) {
+      'crew' => AppUserMode.crew,
+      'family' => AppUserMode.family,
+      _ => AppUserMode.unset,
+    };
+  }
+}
+
+class SubscriptionSyncSummary {
+  final int totalCount;
+  final int syncedCount;
+  final int failedCount;
+  final String? errorMessage;
+
+  const SubscriptionSyncSummary({
+    required this.totalCount,
+    required this.syncedCount,
+    required this.failedCount,
+    this.errorMessage,
+  });
+
+  bool get allSucceeded => failedCount == 0 && errorMessage == null;
+}
 
 class RosterController extends ChangeNotifier {
   final LocalDatabase _db;
@@ -23,6 +65,12 @@ class RosterController extends ChangeNotifier {
   bool _isLoading = true;
   bool get isLoading => _isLoading;
 
+  AppUserMode _appMode = AppUserMode.unset;
+  AppUserMode get appMode => _appMode;
+  bool get needsOnboarding => _appMode == AppUserMode.unset;
+  bool get isCrewMode => _appMode == AppUserMode.crew;
+  bool get isFamilyMode => _appMode == AppUserMode.family;
+
   AppThemeStyle _themeStyle = AppThemeStyle.starluxGold;
   AppThemeStyle get themeStyle => _themeStyle;
 
@@ -35,11 +83,22 @@ class RosterController extends ChangeNotifier {
   String _ownerDisplayName = '我的飛行班表';
   String get ownerDisplayName => _ownerDisplayName;
 
+  String _ownerEmail = '';
+  String get ownerEmail => _ownerEmail;
+
   bool _autoCloudSync = true;
   bool get autoCloudSync => _autoCloudSync;
 
   String _lastPublishedAt = '';
   String get lastPublishedAt => _lastPublishedAt;
+
+  bool _isSyncingSubscriptions = false;
+  bool get isSyncingSubscriptions => _isSyncingSubscriptions;
+
+  bool get isFirebaseReady => _cloudSync.isFirebaseReady;
+  bool get hasRemoteBackend => _cloudSync.hasRemoteBackend;
+  bool get isEmailVerified =>
+      _ownerEmail.trim().isNotEmpty || _cloudSync.isEmailVerifiedUser;
 
   List<FlightCode> _flightCodes = [];
   List<FlightCode> get flightCodes => List.unmodifiable(_flightCodes);
@@ -88,15 +147,17 @@ class RosterController extends ChangeNotifier {
 
   Future<void> _reloadAll() async {
     final settings = await _db.getAllSettings();
+    _appMode = AppUserModeX.fromKey(settings['app_mode']);
     _themeStyle = AppThemeStyleX.fromKey(settings['theme_style']);
     _geminiApiKey = settings['gemini_api_key'] ?? '';
     _ownerDisplayName = settings['owner_display_name'] ?? '我的飛行班表';
+    _ownerEmail = settings['owner_email'] ?? _cloudSync.currentUserEmail ?? '';
     _autoCloudSync = (settings['auto_cloud_sync'] ?? '1') == '1';
     _lastPublishedAt = settings['last_published_at'] ?? '';
 
     var code = settings['owner_share_code'] ?? '';
-    if (code.isEmpty) {
-      code = _generateFixedInviteCode();
+    if (!CloudSyncService.isValidInviteCode(code)) {
+      code = CloudSyncService.generateSecureInviteCode();
       await _db.setSetting('owner_share_code', code);
     }
     _ownerShareCode = code;
@@ -104,15 +165,135 @@ class RosterController extends ChangeNotifier {
     _flightCodes = await _db.getAllFlightCodes();
     _events = await _db.getAllCalendarEvents();
     _subscriptions = await _db.getAllSubscriptions();
+
+    if (_appMode == AppUserMode.family &&
+        _activeSubscriptionCode == null &&
+        _subscriptions.isNotEmpty) {
+      _activeSubscriptionCode = _subscriptions.first.inviteCode;
+    }
+
     _rebuildEventIndex();
+    _startRealtimeSubscriptions();
   }
 
-  String _generateFixedInviteCode() {
-    const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
-    final rand = Random();
-    final part = List.generate(4, (_) => chars[rand.nextInt(chars.length)]).join();
-    return 'SKY-$part';
+  void _startRealtimeSubscriptions() {
+    for (final sub in _subscriptions) {
+      _cloudSync.subscribeRealtimeRoster(sub.inviteCode, _handleRealtimeUpdate);
+    }
   }
+
+  Future<void> _handleRealtimeUpdate(SharedSubscription updated) async {
+    await _db.saveSubscription(updated);
+    _subscriptions = await _db.getAllSubscriptions();
+    _rebuildEventIndex();
+    notifyListeners();
+  }
+
+  // -------------------- Onboarding & Auth --------------------
+
+  Future<void> enterFamilyMode() async {
+    await _db.setSetting('app_mode', AppUserMode.family.key);
+    _appMode = AppUserMode.family;
+    if (_activeSubscriptionCode == null && _subscriptions.isNotEmpty) {
+      _activeSubscriptionCode = _subscriptions.first.inviteCode;
+    }
+    _rebuildEventIndex();
+    notifyListeners();
+  }
+
+  Future<void> enterCrewModeAnonymously() async {
+    await _db.setSetting('app_mode', AppUserMode.crew.key);
+
+    if (_cloudSync.isFirebaseReady) {
+      try {
+        await _cloudSync.ensureAnonymousSession();
+        final profile = await _cloudSync.ensureCloudOwnerInviteCode(
+          preferredCode: _ownerShareCode,
+          ownerName: _ownerDisplayName,
+          localEvents: _events,
+        );
+        _ownerShareCode = profile.inviteCode;
+        await _db.setSetting('owner_share_code', _ownerShareCode);
+      } catch (_) {
+        // Offline-safe: keep locally generated secure SKY-XXXXXX invite code.
+      }
+    }
+
+    _appMode = AppUserMode.crew;
+    _activeSubscriptionCode = null;
+    _rebuildEventIndex();
+    notifyListeners();
+  }
+
+  Future<void> switchAppMode(AppUserMode mode) async {
+    if (mode == AppUserMode.family) {
+      await enterFamilyMode();
+    } else if (mode == AppUserMode.crew) {
+      await enterCrewModeAnonymously();
+    }
+  }
+
+  /// Binds the current anonymous Firebase user to Email/Password (or signs into
+  /// an existing Email account on a new device to restore the original
+  /// `SKY-XXXXXX` invite code and cloud roster).
+  Future<CloudOwnerProfile> bindOrSignInCrewEmail({
+    required String email,
+    required String password,
+    bool isRegistering = false,
+  }) async {
+    await _cloudSync.bindOrSignInWithEmail(
+      email: email,
+      password: password,
+      isRegistering: isRegistering,
+    );
+    final profile = await _cloudSync.ensureCloudOwnerInviteCode(
+      preferredCode: _ownerShareCode,
+      ownerName: _ownerDisplayName,
+      localEvents: _events,
+    );
+
+    _appMode = AppUserMode.crew;
+    _activeSubscriptionCode = null;
+    _ownerShareCode = profile.inviteCode;
+    _ownerDisplayName = profile.ownerName;
+    _ownerEmail = profile.ownerEmail.isNotEmpty
+        ? profile.ownerEmail
+        : email.trim().toLowerCase();
+    _lastPublishedAt = profile.updatedAt;
+
+    await _db.setSetting('app_mode', _appMode.key);
+    await _db.setSetting('owner_share_code', _ownerShareCode);
+    await _db.setSetting('owner_display_name', _ownerDisplayName);
+    await _db.setSetting('owner_email', _ownerEmail);
+    await _db.setSetting('last_published_at', _lastPublishedAt);
+
+    if (profile.restoredFromCloud && profile.events.isNotEmpty) {
+      await _db.importCalendarEvents(
+        profile.events,
+        conflictMode: ImportConflictMode.overwrite,
+      );
+      _events = await _db.getAllCalendarEvents();
+    }
+
+    _rebuildEventIndex();
+    notifyListeners();
+    return profile;
+  }
+
+  /// Revokes the old invite code and issues a new unique `SKY-XXXXXX` code.
+  Future<String> resetOwnerInviteCode() async {
+    final newCode = await _cloudSync.resetInviteCode(
+      currentInviteCode: _ownerShareCode,
+      ownerName: _ownerDisplayName,
+      events: _events,
+    );
+    _ownerShareCode = newCode;
+    await _db.setSetting('owner_share_code', _ownerShareCode);
+    notifyListeners();
+    return newCode;
+  }
+
+  // -------------------- Event Indexing & Queries --------------------
 
   void _rebuildEventIndex() {
     final map = <String, List<CalendarEvent>>{};
@@ -210,7 +391,8 @@ class RosterController extends ChangeNotifier {
     required String displayName,
     required bool autoSync,
   }) async {
-    _ownerDisplayName = displayName.trim().isEmpty ? '我的飛行班表' : displayName.trim();
+    _ownerDisplayName =
+        displayName.trim().isEmpty ? '我的飛行班表' : displayName.trim();
     _autoCloudSync = autoSync;
     await _db.setSetting('owner_display_name', _ownerDisplayName);
     await _db.setSetting('auto_cloud_sync', autoSync ? '1' : '0');
@@ -218,6 +400,18 @@ class RosterController extends ChangeNotifier {
   }
 
   Future<SharedSubscription> publishMyRoster() async {
+    if (_cloudSync.isFirebaseReady) {
+      final profile = await _cloudSync.ensureCloudOwnerInviteCode(
+        preferredCode: _ownerShareCode,
+        ownerName: _ownerDisplayName,
+        localEvents: _events,
+      );
+      if (profile.inviteCode != _ownerShareCode) {
+        _ownerShareCode = profile.inviteCode;
+        await _db.setSetting('owner_share_code', _ownerShareCode);
+      }
+    }
+
     final published = await _cloudSync.publishRoster(
       inviteCode: _ownerShareCode,
       ownerName: _ownerDisplayName,
@@ -229,6 +423,43 @@ class RosterController extends ChangeNotifier {
     return published;
   }
 
+  /// Publishes the current local roster to cloud and verifies it by reading
+  /// back from the cloud backend.
+  Future<CloudPublishResult> publishAndVerifyMyRoster() async {
+    if (_cloudSync.isFirebaseReady) {
+      try {
+        final profile = await _cloudSync.ensureCloudOwnerInviteCode(
+          preferredCode: _ownerShareCode,
+          ownerName: _ownerDisplayName,
+          localEvents: _events,
+        );
+        if (profile.inviteCode != _ownerShareCode) {
+          _ownerShareCode = profile.inviteCode;
+          await _db.setSetting('owner_share_code', _ownerShareCode);
+        }
+      } catch (e) {
+        return CloudPublishResult(
+          success: false,
+          verified: false,
+          message: '無法註冊或確認雲端邀請碼（$e），本機資料已保留。請確認網路通暢後再到「設定 → 共享行事曆」手動補發佈。',
+        );
+      }
+    }
+
+    final result = await _cloudSync.publishAndVerifyRoster(
+      inviteCode: _ownerShareCode,
+      ownerName: _ownerDisplayName,
+      events: _events,
+    );
+
+    if (result.success && result.subscription != null) {
+      _lastPublishedAt = result.subscription!.updatedAt;
+      await _db.setSetting('last_published_at', _lastPublishedAt);
+      notifyListeners();
+    }
+    return result;
+  }
+
   Future<SharedSubscription?> subscribeByInviteCode(String inviteCode) async {
     final normalized = inviteCode.trim().toUpperCase();
     if (normalized.isEmpty) return null;
@@ -238,35 +469,87 @@ class RosterController extends ChangeNotifier {
 
     await _db.saveSubscription(fetched);
     _subscriptions = await _db.getAllSubscriptions();
+    _cloudSync.subscribeRealtimeRoster(
+      fetched.inviteCode,
+      _handleRealtimeUpdate,
+    );
+
+    if (_appMode == AppUserMode.family && _activeSubscriptionCode == null) {
+      _activeSubscriptionCode = fetched.inviteCode;
+    }
+
     _rebuildEventIndex();
     notifyListeners();
     return fetched;
   }
 
-  Future<void> refreshSubscriptions() async {
-    for (final sub in List<SharedSubscription>.from(_subscriptions)) {
-      final latest = await _cloudSync.fetchSubscribedRoster(sub.inviteCode);
-      if (latest != null) {
-        await _db.saveSubscription(latest);
-      }
+  /// Manually pulls the latest cloud rosters for all subscriptions (fallback
+  /// in case Realtime auto-sync misses an update or the device was offline).
+  Future<SubscriptionSyncSummary> refreshSubscriptions() async {
+    if (_subscriptions.isEmpty) {
+      return const SubscriptionSyncSummary(
+        totalCount: 0,
+        syncedCount: 0,
+        failedCount: 0,
+      );
     }
-    _subscriptions = await _db.getAllSubscriptions();
-    _rebuildEventIndex();
+
+    _isSyncingSubscriptions = true;
     notifyListeners();
+
+    var synced = 0;
+    var failed = 0;
+    String? lastError;
+
+    try {
+      for (final sub in List<SharedSubscription>.from(_subscriptions)) {
+        try {
+          final latest = await _cloudSync.fetchSubscribedRoster(sub.inviteCode);
+          if (latest != null) {
+            await _db.saveSubscription(latest);
+            synced++;
+          } else {
+            failed++;
+            lastError = '找不到邀請碼 ${sub.inviteCode} 的雲端班表';
+          }
+        } catch (e) {
+          failed++;
+          lastError = e.toString();
+        }
+      }
+      _subscriptions = await _db.getAllSubscriptions();
+      _rebuildEventIndex();
+      return SubscriptionSyncSummary(
+        totalCount: _subscriptions.length,
+        syncedCount: synced,
+        failedCount: failed,
+        errorMessage: lastError,
+      );
+    } finally {
+      _isSyncingSubscriptions = false;
+      notifyListeners();
+    }
   }
 
   Future<void> removeSubscription(String inviteCode) async {
-    await _db.deleteSubscription(inviteCode);
-    if (_activeSubscriptionCode == inviteCode.trim().toUpperCase()) {
+    final normalized = inviteCode.trim().toUpperCase();
+    await _cloudSync.unsubscribeRealtimeRoster(normalized);
+    await _db.deleteSubscription(normalized);
+    if (_activeSubscriptionCode == normalized) {
       _activeSubscriptionCode = null;
     }
     _subscriptions = await _db.getAllSubscriptions();
+    if (_appMode == AppUserMode.family &&
+        _activeSubscriptionCode == null &&
+        _subscriptions.isNotEmpty) {
+      _activeSubscriptionCode = _subscriptions.first.inviteCode;
+    }
     _rebuildEventIndex();
     notifyListeners();
   }
 
   Future<void> _autoSyncIfEnabled() async {
-    if (!_autoCloudSync) return;
+    if (!_autoCloudSync || _appMode == AppUserMode.family) return;
     try {
       await publishMyRoster();
     } catch (_) {
@@ -284,6 +567,7 @@ class RosterController extends ChangeNotifier {
   Future<int> importEvents(
     List<CalendarEvent> eventsToImport, {
     required ImportConflictMode conflictMode,
+    bool autoSync = true,
   }) async {
     final count = await _db.importCalendarEvents(
       eventsToImport,
@@ -292,7 +576,9 @@ class RosterController extends ChangeNotifier {
     _events = await _db.getAllCalendarEvents();
     _rebuildEventIndex();
     notifyListeners();
-    await _autoSyncIfEnabled();
+    if (autoSync) {
+      await _autoSyncIfEnabled();
+    }
     return count;
   }
 
@@ -326,6 +612,7 @@ class RosterController extends ChangeNotifier {
 
   @override
   void dispose() {
+    _cloudSync.disposeRealtimeListeners();
     _db.close();
     super.dispose();
   }

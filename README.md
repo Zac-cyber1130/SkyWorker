@@ -39,6 +39,12 @@
 - **月曆跨日合併兩行去回顯示與今日樣式優化**：回復緊湊月曆字體與尺寸，同趟來回以共用 `pairingId` 合併一格兩行顯示出發／回程代碼（如 `JX800` / `JX801`），點選任一天同步顯示去回程明細；今日日期改以比底色深一階的柔和底色填滿。
 - **外站時數與 Gemini 歷史實飛分析回寫**：外站改以 `XX小時` 顯示；點擊「執行 AI 當月班表分析」時透過 Gemini API 結構化分析已完成航班的歷史實飛時數、機型與 DELAY 狀況，並自動更新頁面上方統計欄與顯示「已完成 AI 分析」。
 
+### `v1.4.0`
+- **Firebase 雲端即時訂閱同步（Firestore + Auth）**：導入 `firebase_core`、`cloud_firestore`、`firebase_auth`，新增 [`firestore.rules`](firestore.rules)（精確 `get`／禁止 `list`／`ownerUid` 寫入保護）與 [`docs/FIREBASE_SETUP.md`](docs/FIREBASE_SETUP.md) 建置指南。
+- **首次啟動模式引導（組員模式／親友模式）**：組員模式採 **Firebase 匿名登入 ＋ 選配 Email 綁定**（支援換機／重裝自動還原原邀請碼與雲端班表）；親友模式免登入直接進入主畫面，支援 Firestore `snapshots()` 即時自動同步與 **手動同步雲端按鈕**。
+- **6 碼專屬安全邀請碼（`SKY-XXXXXX`）與重設撤銷**：使用 `Random.secure()` 生成 6 碼邀請碼並以 Firestore Transaction 確保全球唯一，支援於設定頁一鍵撤銷並重設新邀請碼。
+- **OCR 匯入後雲端上傳確認與回查比對**：OCR 辨識完成先存入本機 SQLite，再詢問是否上傳雲端共享；選擇上傳後會立即向雲端回查比對確認，成功顯示上傳成功訊息，失敗則保留本機資料並引導至「設定 → 共享行事曆」手動補發佈。
+
 ---
 
 ## 開發與測試指令
