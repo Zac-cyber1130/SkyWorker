@@ -1,10 +1,34 @@
+from __future__ import annotations
+
 import calendar
 import re
 from datetime import date, timedelta
 from typing import Any, Dict, List, Optional, Tuple
 
-import pytesseract
-from PIL import Image, ImageOps
+try:
+    import pytesseract  # type: ignore
+except ImportError:
+    pytesseract = None  # type: ignore
+
+try:
+    from PIL import Image, ImageOps  # type: ignore
+except ImportError:
+    Image = None  # type: ignore
+    ImageOps = None  # type: ignore
+
+
+def _require_ocr_dependencies() -> None:
+    missing = []
+    if pytesseract is None:
+        missing.append("pytesseract")
+    if Image is None or ImageOps is None:
+        missing.append("Pillow")
+    if missing:
+        raise RuntimeError(
+            "伺服器端 OCR 套件未安裝（缺少 "
+            + ", ".join(missing)
+            + "）。UI 與 Firebase 預覽仍可正常使用；若需伺服器端截圖 OCR，請先安裝相關套件與 tesseract-ocr。"
+        )
 
 MONTH_MAP = {
     "JAN": 1, "FEB": 2, "MAR": 3, "APR": 4, "MAY": 5, "JUN": 6,
@@ -299,6 +323,7 @@ def parse_roster_image(image_path: str) -> Dict[str, Any]:
     Run real Tesseract OCR + STARLUX calendar grid & multi-day bar recognition
     on an image file. Falls back to line-based text OCR if no grid bars found.
     """
+    _require_ocr_dependencies()
     img = Image.open(image_path).convert("RGB")
     year, month, header_text = _detect_year_month(img)
     bands = _find_bar_bands(img)

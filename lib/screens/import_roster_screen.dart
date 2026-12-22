@@ -1,4 +1,4 @@
-import 'dart:io';
+import 'dart:typed_data';
 
 import 'package:material_ui/material_ui.dart';
 import 'package:image_picker/image_picker.dart';
@@ -31,6 +31,7 @@ class _ImportRosterScreenState extends State<ImportRosterScreen> {
   final OcrService _ocrService = OcrService();
 
   String? _selectedImagePath;
+  Uint8List? _selectedImageBytes;
   bool _isSampleMode = false;
   bool _isRecognizing = false;
   bool _isSaving = false;
@@ -62,18 +63,23 @@ class _ImportRosterScreenState extends State<ImportRosterScreen> {
     try {
       final picked = await _imagePicker.pickImage(source: ImageSource.gallery);
       if (picked == null) return;
+      final bytes = await picked.readAsBytes();
 
       setState(() {
         _selectedImagePath = picked.path;
+        _selectedImageBytes = bytes;
         _isSampleMode = false;
         _isRecognizing = true;
       });
 
       final result = await _ocrService.recognizeImage(picked.path);
-      final parsed = RosterParser.parse(
-        rawText: result.rawText,
-        codeLookup: widget.controller.flightCodeMap,
-      );
+      final parsed = result.rawText.trim().isEmpty
+          ? <OcrRosterEntry>[]
+          : RosterParser.parse(
+              rawText: result.rawText,
+              codeLookup: widget.controller.flightCodeMap,
+              expandRoundTrips: true,
+            );
 
       if (!mounted) return;
       setState(() {
@@ -81,16 +87,14 @@ class _ImportRosterScreenState extends State<ImportRosterScreen> {
         _isRecognizing = false;
       });
 
-      if (result.usedFallbackSample) {
+      if (result.errorMessage != null && result.errorMessage!.isNotEmpty) {
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            content: Text('圖片未偵測到班表文字或目前環境不支援 ML Kit，已載入範例辨識結果供預覽'),
-          ),
+          SnackBar(content: Text(result.errorMessage!)),
         );
       } else if (parsed.isEmpty) {
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(
-            content: Text('未能從圖片辨識出日期與航班代碼，請確認截圖清晰度或使用範例班表測試'),
+            content: Text('未能從圖片辨識出日期與航班代碼，請確認截圖清晰度或手動點擊「載入範例測試」'),
           ),
         );
       }
@@ -108,12 +112,80 @@ class _ImportRosterScreenState extends State<ImportRosterScreen> {
     final parsed = RosterParser.parse(
       rawText: sampleText,
       codeLookup: widget.controller.flightCodeMap,
+      expandRoundTrips: true,
     );
     setState(() {
       _selectedImagePath = null;
+      _selectedImageBytes = null;
       _isSampleMode = true;
       _entries = parsed;
     });
+  }
+
+  Future<void> _openPasteRosterTextDialog() async {
+    final now = DateTime.now();
+    final m = now.month.toString().padLeft(2, '0');
+    final textController = TextEditingController(
+      text: '$m/10 JX800\n$m/15 JX032\n$m/16 JX032\n$m/17 JX032\n$m/18 OFF',
+    );
+    final rawText = await showDialog<String>(
+      context: context,
+      builder: (context) {
+        return AlertDialog(
+          title: const Text('貼上班表文字解析'),
+          content: SizedBox(
+            width: double.maxFinite,
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                const Text(
+                  '每行輸入「日期 代碼」（例如 12/15 JX032），系統將自動合併多日班並展開去回程與外站。',
+                ),
+                const SizedBox(height: 10),
+                TextField(
+                  controller: textController,
+                  maxLines: 7,
+                  decoration: const InputDecoration(
+                    border: OutlineInputBorder(),
+                    hintText: '12/10 JX800\n12/15 JX032\n12/16 JX032\n12/17 JX032',
+                  ),
+                ),
+              ],
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(context).pop(),
+              child: const Text('取消'),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.of(context).pop(textController.text),
+              child: const Text('解析並展開'),
+            ),
+          ],
+        );
+      },
+    );
+    textController.dispose();
+
+    if (rawText == null || rawText.trim().isEmpty || !mounted) return;
+    final parsed = RosterParser.parse(
+      rawText: rawText,
+      codeLookup: widget.controller.flightCodeMap,
+      expandRoundTrips: true,
+    );
+    setState(() {
+      _selectedImagePath = null;
+      _selectedImageBytes = null;
+      _isSampleMode = true;
+      _entries = parsed;
+    });
+    if (parsed.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('未能解析出日期與航班代碼，請確認格式如「12/10 JX800」')),
+      );
+    }
   }
 
   Future<void> _editEntryDate(int index) async {
@@ -278,6 +350,9 @@ class _ImportRosterScreenState extends State<ImportRosterScreen> {
             (e) => CalendarEvent.fromFlightCode(
               date: e.date,
               flightCode: e.matchedCode!,
+              pairingId: e.pairingId,
+              pairingStartDate: e.pairingStartDate,
+              pairingEndDate: e.pairingEndDate,
             ),
           )
           .toList();
@@ -478,9 +553,9 @@ class _ImportRosterScreenState extends State<ImportRosterScreen> {
               width: 68,
               height: 68,
               color: theme.colorScheme.primaryContainer.withValues(alpha: 0.45),
-              child: _selectedImagePath != null
-                  ? Image.file(
-                      File(_selectedImagePath!),
+              child: _selectedImageBytes != null
+                  ? Image.memory(
+                      _selectedImageBytes!,
                       fit: BoxFit.cover,
                       errorBuilder: (_, _, _) => const Icon(Icons.broken_image),
                     )
@@ -502,7 +577,7 @@ class _ImportRosterScreenState extends State<ImportRosterScreen> {
                   _selectedImagePath != null
                       ? '已選取班表截圖'
                       : _isSampleMode
-                          ? '範例班表模擬模式'
+                          ? '範例／文字班表解析模式'
                           : '尚未選取班表截圖',
                   style: theme.textTheme.titleSmall?.copyWith(
                     fontWeight: FontWeight.bold,
@@ -525,6 +600,15 @@ class _ImportRosterScreenState extends State<ImportRosterScreen> {
                       onPressed: _isRecognizing ? null : _loadSampleRoster,
                       icon: const Icon(Icons.auto_awesome, size: 16),
                       label: const Text('載入範例測試'),
+                      style: OutlinedButton.styleFrom(
+                        visualDensity: VisualDensity.compact,
+                      ),
+                    ),
+                    OutlinedButton.icon(
+                      onPressed:
+                          _isRecognizing ? null : _openPasteRosterTextDialog,
+                      icon: const Icon(Icons.edit_note, size: 16),
+                      label: const Text('貼上文字測試'),
                       style: OutlinedButton.styleFrom(
                         visualDensity: VisualDensity.compact,
                       ),
@@ -578,7 +662,8 @@ class _ImportRosterScreenState extends State<ImportRosterScreen> {
     OcrRosterEntry entry,
   ) {
     final matched = entry.matchedCode;
-    final isOff = matched?.isAllDay == true;
+    final isLayover = entry.rawCode.toUpperCase() == 'LAYOVER';
+    final isOff = matched?.isAllDay == true && !isLayover;
 
     return Card(
       margin: const EdgeInsets.symmetric(vertical: 5),
@@ -653,9 +738,11 @@ class _ImportRosterScreenState extends State<ImportRosterScreen> {
                         decoration: BoxDecoration(
                           color: !entry.isMatched
                               ? Colors.amber.shade100
-                              : isOff
-                                  ? Colors.green.shade100
-                                  : theme.colorScheme.primaryContainer,
+                              : isLayover
+                                  ? theme.colorScheme.tertiaryContainer
+                                  : isOff
+                                      ? Colors.green.shade100
+                                      : theme.colorScheme.primaryContainer,
                           borderRadius: BorderRadius.circular(8),
                         ),
                         child: Text(
@@ -664,9 +751,11 @@ class _ImportRosterScreenState extends State<ImportRosterScreen> {
                             fontWeight: FontWeight.bold,
                             color: !entry.isMatched
                                 ? Colors.amber.shade900
-                                : isOff
-                                    ? Colors.green.shade900
-                                    : theme.colorScheme.onPrimaryContainer,
+                                : isLayover
+                                    ? theme.colorScheme.onTertiaryContainer
+                                    : isOff
+                                        ? Colors.green.shade900
+                                        : theme.colorScheme.onPrimaryContainer,
                           ),
                         ),
                       ),
@@ -679,6 +768,26 @@ class _ImportRosterScreenState extends State<ImportRosterScreen> {
                       ),
                     ],
                   ),
+                  if (entry.legTag.isNotEmpty) ...[
+                    const SizedBox(height: 6),
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 7,
+                        vertical: 2,
+                      ),
+                      decoration: BoxDecoration(
+                        color: theme.colorScheme.primary.withValues(alpha: 0.1),
+                        borderRadius: BorderRadius.circular(6),
+                      ),
+                      child: Text(
+                        entry.legTag,
+                        style: theme.textTheme.labelSmall?.copyWith(
+                          color: theme.colorScheme.primary,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                    ),
+                  ],
                   const SizedBox(height: 6),
                   if (matched != null) ...[
                     Text(

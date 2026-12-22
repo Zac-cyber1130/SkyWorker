@@ -1,0 +1,4 @@
+enum ImportConflictMode {
+  overwrite,
+  append,
+}

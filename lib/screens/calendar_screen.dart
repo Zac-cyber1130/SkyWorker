@@ -261,7 +261,7 @@ class _CalendarScreenState extends State<CalendarScreen> {
               SliverToBoxAdapter(child: _buildCalendarGrid(theme, today)),
               const SliverToBoxAdapter(child: Divider(height: 1)),
               SliverToBoxAdapter(
-                child: _buildSelectedDayHeader(theme, dayEvents.length),
+                child: _buildSelectedDayHeader(theme, dayEvents),
               ),
               if (dayEvents.isEmpty)
                 SliverFillRemaining(
@@ -466,6 +466,11 @@ class _CalendarScreenState extends State<CalendarScreen> {
     final daysInMonth =
         DateTime(_focusedMonth.year, _focusedMonth.month + 1, 0).day;
     final totalCells = ((leadingBlanks + daysInMonth + 6) ~/ 7) * 7;
+    final selectedPairingIds = widget.controller
+        .eventsForDate(_selectedDate)
+        .map((e) => e.pairingId)
+        .where((id) => id.isNotEmpty)
+        .toSet();
 
     return Padding(
       padding: const EdgeInsets.fromLTRB(10, 0, 10, 8),
@@ -475,7 +480,7 @@ class _CalendarScreenState extends State<CalendarScreen> {
         itemCount: totalCells,
         gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
           crossAxisCount: 7,
-          mainAxisExtent: 56,
+          mainAxisExtent: 64,
           mainAxisSpacing: 4,
           crossAxisSpacing: 4,
         ),
@@ -490,24 +495,33 @@ class _CalendarScreenState extends State<CalendarScreen> {
           final events = widget.controller.eventsForDate(date);
           final isSelected = _isSameDay(date, _selectedDate);
           final isToday = _isSameDay(date, today);
+          final isInSelectedPairing = !isSelected &&
+              selectedPairingIds.isNotEmpty &&
+              events.any((e) => selectedPairingIds.contains(e.pairingId));
 
           return InkWell(
             onTap: () => setState(() => _selectedDate = date),
             borderRadius: BorderRadius.circular(10),
             child: Container(
-              padding: const EdgeInsets.symmetric(horizontal: 2, vertical: 4),
+              padding: const EdgeInsets.symmetric(horizontal: 2, vertical: 3),
               decoration: BoxDecoration(
                 color: isSelected
                     ? theme.colorScheme.primaryContainer.withValues(alpha: 0.85)
-                    : isToday
-                        ? theme.colorScheme.secondary.withValues(alpha: 0.16)
-                        : theme.colorScheme.surface,
+                    : isInSelectedPairing
+                        ? theme.colorScheme.primaryContainer
+                            .withValues(alpha: 0.35)
+                        : isToday
+                            ? theme.colorScheme.secondary
+                                .withValues(alpha: 0.16)
+                            : theme.colorScheme.surface,
                 borderRadius: BorderRadius.circular(10),
                 border: Border.all(
                   color: isSelected
                       ? theme.colorScheme.primary
-                      : theme.colorScheme.outlineVariant
-                          .withValues(alpha: 0.4),
+                      : isInSelectedPairing
+                          ? theme.colorScheme.primary.withValues(alpha: 0.55)
+                          : theme.colorScheme.outlineVariant
+                              .withValues(alpha: 0.4),
                   width: isSelected ? 1.5 : 1,
                 ),
               ),
@@ -525,20 +539,13 @@ class _CalendarScreenState extends State<CalendarScreen> {
                     ),
                   ),
                   const SizedBox(height: 2),
-                  if (events.isNotEmpty) ...[
-                    _buildDayBadge(theme, events.first),
-                    if (events.length > 1)
-                      Padding(
-                        padding: const EdgeInsets.only(top: 1),
-                        child: Text(
-                          '+${events.length - 1}',
-                          style: theme.textTheme.labelSmall?.copyWith(
-                            fontSize: 9,
-                            color: theme.colorScheme.onSurfaceVariant,
-                          ),
-                        ),
+                  if (events.isNotEmpty)
+                    Expanded(
+                      child: Align(
+                        alignment: Alignment.topCenter,
+                        child: _buildDayBadge(theme, events),
                       ),
-                  ],
+                    ),
                 ],
               ),
             ),
@@ -548,32 +555,52 @@ class _CalendarScreenState extends State<CalendarScreen> {
     );
   }
 
-  Widget _buildDayBadge(ThemeData theme, CalendarEvent event) {
-    final bgColor = event.isOffDay
+  Widget _buildDayBadge(ThemeData theme, List<CalendarEvent> events) {
+    final primary = events.first;
+    final isLayover = primary.code.toUpperCase() == 'LAYOVER';
+    final bgColor = primary.isOffDay
         ? Colors.green.shade100
-        : event.code.toUpperCase() == 'SBY'
-            ? Colors.amber.shade100
-            : theme.colorScheme.primary;
-    final fgColor = event.isOffDay
+        : isLayover
+            ? theme.colorScheme.secondaryContainer
+            : primary.code.toUpperCase() == 'SBY'
+                ? Colors.amber.shade100
+                : theme.colorScheme.primary;
+    final fgColor = primary.isOffDay
         ? Colors.green.shade900
-        : event.code.toUpperCase() == 'SBY'
-            ? Colors.amber.shade900
-            : theme.colorScheme.onPrimary;
+        : isLayover
+            ? theme.colorScheme.onSecondaryContainer
+            : primary.code.toUpperCase() == 'SBY'
+                ? Colors.amber.shade900
+                : theme.colorScheme.onPrimary;
+
+    final String label;
+    if (events.length == 1) {
+      label = isLayover
+          ? (primary.destination.isNotEmpty ? '外站 ${primary.destination}' : '外站')
+          : primary.code;
+    } else {
+      final line1 = events[0].code;
+      final line2 = events.length > 2
+          ? '${events[1].code}+'
+          : events[1].code;
+      label = '$line1\n$line2';
+    }
 
     return Container(
       width: double.infinity,
-      padding: const EdgeInsets.symmetric(horizontal: 2, vertical: 1),
+      padding: const EdgeInsets.symmetric(horizontal: 2, vertical: 1.5),
       decoration: BoxDecoration(
         color: bgColor,
         borderRadius: BorderRadius.circular(4),
       ),
       child: Text(
-        event.code,
+        label,
         textAlign: TextAlign.center,
-        maxLines: 1,
+        maxLines: 2,
         overflow: TextOverflow.ellipsis,
         style: TextStyle(
-          fontSize: 9,
+          fontSize: events.length >= 2 ? 8.5 : 9,
+          height: 1.15,
           fontWeight: FontWeight.bold,
           color: fgColor,
         ),
@@ -581,10 +608,29 @@ class _CalendarScreenState extends State<CalendarScreen> {
     );
   }
 
-  Widget _buildSelectedDayHeader(ThemeData theme, int count) {
+  Widget _buildSelectedDayHeader(
+    ThemeData theme,
+    List<CalendarEvent> dayEvents,
+  ) {
     final weekday = _weekLabels[_selectedDate.weekday % 7];
     final dateTitle =
         '${_selectedDate.month.toString().padLeft(2, '0')}/${_selectedDate.day.toString().padLeft(2, '0')}（週$weekday）';
+    final count = dayEvents.length;
+
+    String? pairingSpan;
+    for (final ev in dayEvents) {
+      if (ev.pairingStartDate.isNotEmpty &&
+          ev.pairingEndDate.isNotEmpty &&
+          ev.pairingStartDate != ev.pairingEndDate) {
+        final startShort =
+            ev.pairingStartDate.length >= 10 ? ev.pairingStartDate.substring(5).replaceAll('-', '/') : ev.pairingStartDate;
+        final endShort =
+            ev.pairingEndDate.length >= 10 ? ev.pairingEndDate.substring(5).replaceAll('-', '/') : ev.pairingEndDate;
+        pairingSpan = '$startShort ➔ $endShort';
+        break;
+      }
+    }
+
     return Padding(
       padding: const EdgeInsets.fromLTRB(16, 12, 16, 6),
       child: Row(
@@ -596,10 +642,18 @@ class _CalendarScreenState extends State<CalendarScreen> {
             ),
           ),
           const SizedBox(width: 8),
-          Text(
-            count == 0 ? '無排班' : '$count 筆行程',
-            style: theme.textTheme.bodySmall?.copyWith(
-              color: theme.colorScheme.onSurfaceVariant,
+          Expanded(
+            child: Text(
+              count == 0
+                  ? '無排班'
+                  : pairingSpan != null
+                      ? '整趟 $pairingSpan（共 $count 筆）'
+                      : '$count 筆行程',
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: theme.textTheme.bodySmall?.copyWith(
+                color: theme.colorScheme.onSurfaceVariant,
+              ),
             ),
           ),
         ],
