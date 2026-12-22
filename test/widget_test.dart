@@ -186,12 +186,12 @@ void main() {
       expect(find.text('組員模式'), findsOneWidget);
       expect(find.text('親友模式'), findsOneWidget);
 
-      // Choose 組員模式 -> Firebase Anonymous + optional Email binding step
+      // Choose 組員模式 -> Firebase Anonymous + direct Email register/login step
       await tester.tap(find.text('組員模式'));
       await tester.pumpAndSettle();
       expect(find.text('組員模式 · Firebase 身分設定'), findsOneWidget);
       expect(find.text('直接開始（Firebase 匿名登入）'), findsOneWidget);
-      expect(find.text('綁定 Email ／ 登入還原原邀請碼'), findsOneWidget);
+      expect(find.text('直接註冊並綁定 Email'), findsOneWidget);
 
       // Start via Firebase Anonymous Auth (offline-safe)
       await tester.tap(find.text('直接開始（Firebase 匿名登入）'));
@@ -315,8 +315,9 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      // Shows subscribed roster and manual sync button
-      expect(find.text('星宇機長（親友共享）'), findsOneWidget);
+      // Shows simplified title 飛行行事曆, subscribed owner chip, and manual sync button
+      expect(find.text('飛行行事曆'), findsWidgets);
+      expect(find.text('星宇機長'), findsOneWidget);
       expect(find.text('手動同步'), findsOneWidget);
 
       // Tap 手動同步 button

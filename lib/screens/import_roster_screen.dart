@@ -886,7 +886,6 @@ class _ImportRosterScreenState extends State<ImportRosterScreen> {
 
   Widget _buildBottomActionBar(ThemeData theme, int selectedMatchedCount) {
     return Container(
-      padding: const EdgeInsets.fromLTRB(16, 10, 16, 14),
       decoration: BoxDecoration(
         color: theme.colorScheme.surface,
         border: Border(
@@ -895,31 +894,38 @@ class _ImportRosterScreenState extends State<ImportRosterScreen> {
           ),
         ),
       ),
-      child: Row(
-        children: [
-          Expanded(
-            child: Text(
-              selectedMatchedCount > 0
-                  ? '已勾選 $selectedMatchedCount 筆可存入行程'
-                  : '尚未勾選可存入行程',
-              style: theme.textTheme.bodyMedium?.copyWith(
-                fontWeight: FontWeight.w600,
+      child: SafeArea(
+        top: false,
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(16, 10, 16, 14),
+          child: Row(
+            children: [
+              Expanded(
+                child: Text(
+                  selectedMatchedCount > 0
+                      ? '已勾選 $selectedMatchedCount 筆可存入行程'
+                      : '尚未勾選可存入行程',
+                  style: theme.textTheme.bodyMedium?.copyWith(
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
               ),
-            ),
+              FilledButton.icon(
+                onPressed: (_isSaving || selectedMatchedCount == 0)
+                    ? null
+                    : _saveToCalendar,
+                icon: _isSaving
+                    ? const SizedBox(
+                        width: 16,
+                        height: 16,
+                        child: CircularProgressIndicator(strokeWidth: 2),
+                      )
+                    : const Icon(Icons.event_available),
+                label: const Text('存入內建行事曆'),
+              ),
+            ],
           ),
-          FilledButton.icon(
-            onPressed:
-                (_isSaving || selectedMatchedCount == 0) ? null : _saveToCalendar,
-            icon: _isSaving
-                ? const SizedBox(
-                    width: 16,
-                    height: 16,
-                    child: CircularProgressIndicator(strokeWidth: 2),
-                  )
-                : const Icon(Icons.event_available),
-            label: const Text('存入內建行事曆'),
-          ),
-        ],
+        ),
       ),
     );
   }

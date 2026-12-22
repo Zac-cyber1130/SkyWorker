@@ -67,6 +67,7 @@ class CalendarEvent {
   bool get isOffDay =>
       code.toUpperCase() == 'OFF' ||
       code.toUpperCase() == 'DO' ||
+      code.toUpperCase() == 'HDO' ||
       code.toUpperCase() == 'REST' ||
       (isAllDay &&
           code.toUpperCase() != 'LAYOVER' &&

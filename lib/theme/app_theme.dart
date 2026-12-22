@@ -114,13 +114,23 @@ class AppTheme {
         scrolledUnderElevation: 1,
       ),
       navigationBarTheme: NavigationBarThemeData(
+        height: 58,
         backgroundColor: Colors.white,
         indicatorColor: navIndicator,
+        labelBehavior: NavigationDestinationLabelBehavior.alwaysShow,
+        labelTextStyle: WidgetStateProperty.resolveWith((states) {
+          final selected = states.contains(WidgetState.selected);
+          return TextStyle(
+            fontSize: 11.5,
+            fontWeight: selected ? FontWeight.w600 : FontWeight.w500,
+            color: selected ? primary : const Color(0xFF7A7269),
+          );
+        }),
         iconTheme: WidgetStateProperty.resolveWith((states) {
           if (states.contains(WidgetState.selected)) {
-            return IconThemeData(color: navSelectedIcon);
+            return IconThemeData(color: navSelectedIcon, size: 22);
           }
-          return const IconThemeData(color: Color(0xFF7A7269));
+          return const IconThemeData(color: Color(0xFF7A7269), size: 22);
         }),
       ),
     );

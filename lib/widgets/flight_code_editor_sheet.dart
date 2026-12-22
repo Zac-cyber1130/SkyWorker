@@ -128,14 +128,16 @@ class _FlightCodeEditorSheetState extends State<FlightCodeEditorSheet> {
     final isEdit = widget.initialCode != null;
     final bottomInset = MediaQuery.of(context).viewInsets.bottom;
 
-    return Padding(
-      padding: EdgeInsets.only(bottom: bottomInset),
-      child: DraggableScrollableSheet(
-        expand: false,
-        initialChildSize: 0.88,
-        minChildSize: 0.5,
-        maxChildSize: 0.95,
-        builder: (context, scrollController) {
+    return SafeArea(
+      top: false,
+      child: Padding(
+        padding: EdgeInsets.only(bottom: bottomInset),
+        child: DraggableScrollableSheet(
+          expand: false,
+          initialChildSize: 0.88,
+          minChildSize: 0.5,
+          maxChildSize: 0.95,
+          builder: (context, scrollController) {
           return Column(
             children: [
               Padding(
@@ -373,6 +375,7 @@ class _FlightCodeEditorSheetState extends State<FlightCodeEditorSheet> {
             ],
           );
         },
+        ),
       ),
     );
   }

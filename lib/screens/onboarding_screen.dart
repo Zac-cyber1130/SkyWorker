@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../services/cloud_sync_service.dart';
 import '../state/roster_controller.dart';
 
 class OnboardingScreen extends StatefulWidget {
@@ -16,6 +17,7 @@ class OnboardingScreen extends StatefulWidget {
 
 class _OnboardingScreenState extends State<OnboardingScreen> {
   bool _inCrewSetupStep = false;
+  bool _isRegisterMode = true;
   bool _isBusy = false;
   bool _obscurePassword = true;
 
@@ -68,16 +70,18 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
       final profile = await widget.controller.bindOrSignInCrewEmail(
         email: email,
         password: password,
+        isRegistering: _isRegisterMode,
       );
       if (!mounted) return;
       final msg = profile.restoredFromCloud
           ? '歡迎回來！已還原專屬邀請碼 ${profile.inviteCode} 與 ${profile.events.length} 筆雲端班表'
-          : 'Email 綁定成功！已生成您的專屬固定邀請碼：${profile.inviteCode}';
+          : 'Email 註冊與綁定成功！已生成您的專屬固定邀請碼：${profile.inviteCode}';
       ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(msg)));
     } catch (e) {
       if (!mounted) return;
+      final readable = CloudSyncService.formatAuthError(e);
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Email 登入／綁定失敗：$e')),
+        SnackBar(content: Text('Email 登入／綁定失敗：$readable')),
       );
     } finally {
       if (mounted) setState(() => _isBusy = false);
@@ -148,7 +152,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
           icon: Icons.flight_takeoff,
           title: '組員模式',
           subtitle:
-              '管理與 OCR 匯入個人班表，採 Firebase 匿名登入即可立即生成專屬邀請碼（SKY-XXXXXX），亦支援選配 Email 綁定以便換機還原。',
+              '管理與 OCR 匯入個人班表，可直接以 Firebase 匿名登入開始，或直接註冊／登入 Email 綁定專屬邀請碼（SKY-XXXXXX）。',
           badge: '班表上傳者',
           enabled: !_isBusy,
           onTap: () => setState(() => _inCrewSetupStep = true),
@@ -190,7 +194,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
         ),
         const SizedBox(height: 8),
         Text(
-          '您可以直接透過 Firebase 匿名登入開始使用（免註冊），或立即綁定／登入 Email 以在換機或重裝 App 時還原原本的專屬邀請碼（SKY-XXXXXX）與雲端班表。',
+          '您可以選擇匿名快速開始，或直接以 Email 註冊／登入，換機或重裝 App 時即可還原原本的專屬邀請碼（SKY-XXXXXX）與雲端班表。',
           style: theme.textTheme.bodyMedium?.copyWith(
             color: theme.colorScheme.onSurfaceVariant,
           ),
@@ -211,7 +215,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
             Padding(
               padding: const EdgeInsets.symmetric(horizontal: 10),
               child: Text(
-                '或選配 Email 綁定／換機還原',
+                '或直接使用 Email 註冊／登入',
                 style: theme.textTheme.labelMedium?.copyWith(
                   color: theme.colorScheme.onSurfaceVariant,
                 ),
@@ -220,13 +224,34 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
             const Expanded(child: Divider()),
           ],
         ),
-        const SizedBox(height: 16),
+        const SizedBox(height: 14),
+        SegmentedButton<bool>(
+          segments: const [
+            ButtonSegment<bool>(
+              value: true,
+              icon: Icon(Icons.person_add_alt_1_outlined, size: 18),
+              label: Text('註冊新 Email'),
+            ),
+            ButtonSegment<bool>(
+              value: false,
+              icon: Icon(Icons.login, size: 18),
+              label: Text('登入既有帳號'),
+            ),
+          ],
+          selected: {_isRegisterMode},
+          onSelectionChanged: _isBusy
+              ? null
+              : (selection) {
+                  setState(() => _isRegisterMode = selection.first);
+                },
+        ),
+        const SizedBox(height: 14),
         TextField(
           controller: _emailCtrl,
           keyboardType: TextInputType.emailAddress,
           enabled: !_isBusy,
           decoration: const InputDecoration(
-            labelText: 'Email 信箱（選配）',
+            labelText: 'Email 信箱',
             hintText: 'pilot@example.com',
             prefixIcon: Icon(Icons.email_outlined),
             border: OutlineInputBorder(),
@@ -253,15 +278,29 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
         const SizedBox(height: 12),
         OutlinedButton.icon(
           onPressed: _isBusy ? null : _submitEmailAuth,
-          icon: const Icon(Icons.verified_user_outlined),
-          label: const Text('綁定 Email ／ 登入還原原邀請碼'),
+          icon: _isBusy
+              ? const SizedBox(
+                  width: 16,
+                  height: 16,
+                  child: CircularProgressIndicator(strokeWidth: 2),
+                )
+              : Icon(
+                  _isRegisterMode
+                      ? Icons.verified_user_outlined
+                      : Icons.restore,
+                ),
+          label: Text(
+            _isRegisterMode
+                ? '直接註冊並綁定 Email'
+                : '登入 Email 還原原邀請碼',
+          ),
           style: OutlinedButton.styleFrom(
             minimumSize: const Size.fromHeight(46),
           ),
         ),
         const SizedBox(height: 8),
         Text(
-          '匿名登入後仍可隨時於「設定 → 共享行事曆」補綁定 Email。',
+          '匿名登入後仍可隨時於「設定 → 使用模式」補綁定或登出 Email。',
           textAlign: TextAlign.center,
           style: theme.textTheme.bodySmall?.copyWith(
             color: theme.colorScheme.onSurfaceVariant,

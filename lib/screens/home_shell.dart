@@ -1,3 +1,5 @@
+import 'package:flutter/foundation.dart'
+    show TargetPlatform, defaultTargetPlatform, kIsWeb;
 import 'package:material_ui/material_ui.dart';
 
 import '../state/roster_controller.dart';
@@ -50,6 +52,11 @@ class _HomeShellState extends State<HomeShell> {
           return OnboardingScreen(controller: widget.controller);
         }
 
+        final rawBottomInset = MediaQuery.paddingOf(context).bottom;
+        final isIos = !kIsWeb && defaultTargetPlatform == TargetPlatform.iOS;
+        final bottomInset =
+            isIos && rawBottomInset > 16 ? rawBottomInset - 14 : rawBottomInset;
+
         return Scaffold(
           body: IndexedStack(
             index: _currentIndex,
@@ -65,26 +72,37 @@ class _HomeShellState extends State<HomeShell> {
               ),
             ],
           ),
-          bottomNavigationBar: NavigationBar(
-            selectedIndex: _currentIndex,
-            onDestinationSelected: _switchTab,
-            destinations: const [
-              NavigationDestination(
-                icon: Icon(Icons.calendar_month_outlined),
-                selectedIcon: Icon(Icons.calendar_month),
-                label: '飛行行事曆',
+          bottomNavigationBar: ColoredBox(
+            color: Colors.white,
+            child: Padding(
+              padding: EdgeInsets.only(bottom: bottomInset),
+              child: MediaQuery.removePadding(
+                context: context,
+                removeBottom: true,
+                child: NavigationBar(
+                  height: 58,
+                  selectedIndex: _currentIndex,
+                  onDestinationSelected: _switchTab,
+                  destinations: const [
+                    NavigationDestination(
+                      icon: Icon(Icons.calendar_month_outlined),
+                      selectedIcon: Icon(Icons.calendar_month),
+                      label: '飛行行事曆',
+                    ),
+                    NavigationDestination(
+                      icon: Icon(Icons.bar_chart_outlined),
+                      selectedIcon: Icon(Icons.bar_chart),
+                      label: '飛行統計',
+                    ),
+                    NavigationDestination(
+                      icon: Icon(Icons.settings_outlined),
+                      selectedIcon: Icon(Icons.settings),
+                      label: '設定',
+                    ),
+                  ],
+                ),
               ),
-              NavigationDestination(
-                icon: Icon(Icons.bar_chart_outlined),
-                selectedIcon: Icon(Icons.bar_chart),
-                label: '飛行統計',
-              ),
-              NavigationDestination(
-                icon: Icon(Icons.settings_outlined),
-                selectedIcon: Icon(Icons.settings),
-                label: '設定',
-              ),
-            ],
+            ),
           ),
         );
       },

@@ -233,13 +233,13 @@ class RosterController extends ChangeNotifier {
     }
   }
 
-  /// Binds the current anonymous Firebase user to Email/Password (or signs into
-  /// an existing Email account on a new device to restore the original
-  /// `SKY-XXXXXX` invite code and cloud roster).
+  /// Binds the current anonymous Firebase user to Email/Password, directly
+  /// registers a new Email account, or signs into an existing Email account on
+  /// a new device to restore the original `SKY-XXXXXX` invite code and cloud roster.
   Future<CloudOwnerProfile> bindOrSignInCrewEmail({
     required String email,
     required String password,
-    bool isRegistering = false,
+    bool isRegistering = true,
   }) async {
     await _cloudSync.bindOrSignInWithEmail(
       email: email,
@@ -278,6 +278,32 @@ class RosterController extends ChangeNotifier {
     _rebuildEventIndex();
     notifyListeners();
     return profile;
+  }
+
+  /// Signs out of the currently bound crew Email account, clears stored auth
+  /// metadata, and returns the user to onboarding so they can switch accounts
+  /// or use anonymous/family mode without deleting local calendar events.
+  Future<void> signOutCrewAccount() async {
+    try {
+      await _cloudSync.signOut();
+    } catch (_) {
+      // Proceed with local sign-out even when offline.
+    }
+
+    final freshCode = CloudSyncService.generateSecureInviteCode();
+    await _db.setSetting('owner_email', '');
+    await _db.setSetting('last_published_at', '');
+    await _db.setSetting('owner_share_code', freshCode);
+    await _db.setSetting('app_mode', '');
+
+    _ownerEmail = '';
+    _lastPublishedAt = '';
+    _ownerShareCode = freshCode;
+    _appMode = AppUserMode.unset;
+    _activeSubscriptionCode = null;
+
+    _rebuildEventIndex();
+    notifyListeners();
   }
 
   /// Revokes the old invite code and issues a new unique `SKY-XXXXXX` code.

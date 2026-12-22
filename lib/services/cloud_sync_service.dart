@@ -111,13 +111,34 @@ class CloudSyncService {
     return cred.user;
   }
 
+  /// Translates FirebaseAuthException into a concise, user-friendly Chinese message.
+  static String formatAuthError(Object error) {
+    if (error is FormatException) return error.message;
+    if (error is CloudSyncNotConfiguredException) return error.message;
+    if (error is FirebaseAuthException) {
+      return switch (error.code) {
+        'invalid-credential' || 'wrong-password' || 'user-not-found' =>
+          'Email 或密碼錯誤；若為首次使用尚未註冊，請切換至「註冊新 Email」',
+        'email-already-in-use' || 'credential-already-in-use' =>
+          '此 Email 已註冊過，請切換至「登入既有帳號」並輸入正確密碼',
+        'invalid-email' => 'Email 格式不正確，請重新確認',
+        'weak-password' => '密碼強度不足，請輸入至少 6 碼以上密碼',
+        'network-request-failed' => '網路連線失敗，請確認網路後重試',
+        'too-many-requests' => '嘗試次數過多，請稍後再試',
+        _ => error.message ?? 'Firebase 驗證失敗（${error.code}）',
+      };
+    }
+    return error.toString();
+  }
+
   /// Binds an anonymous Firebase user to Email/Password (preserving `ownerUid`
-  /// and `inviteCode`), or signs into an existing Email account to restore the
-  /// user's original `SKY-XXXXXX` invite code and cloud roster on a new device.
+  /// and `inviteCode`), directly registers a new Email account on first launch,
+  /// or signs into an existing Email account to restore the user's original
+  /// `SKY-XXXXXX` invite code and cloud roster on a new device.
   Future<void> bindOrSignInWithEmail({
     required String email,
     required String password,
-    bool isRegistering = false,
+    bool isRegistering = true,
   }) async {
     final normalizedEmail = email.trim().toLowerCase();
     if (normalizedEmail.isEmpty || !normalizedEmail.contains('@')) {
@@ -140,25 +161,24 @@ class CloudSyncService {
       password: password,
     );
 
-    if (current != null && current.isAnonymous) {
-      try {
-        await current.linkWithCredential(credential);
-        return;
-      } on FirebaseAuthException catch (e) {
-        if (e.code == 'email-already-in-use' ||
-            e.code == 'credential-already-in-use') {
-          // Returning user on a new device: sign in to restore their original roster.
-          await auth.signInWithEmailAndPassword(
-            email: normalizedEmail,
-            password: password,
-          );
-          return;
-        }
-        rethrow;
-      }
-    }
-
     if (isRegistering) {
+      if (current != null && current.isAnonymous) {
+        try {
+          await current.linkWithCredential(credential);
+          return;
+        } on FirebaseAuthException catch (e) {
+          if (e.code == 'email-already-in-use' ||
+              e.code == 'credential-already-in-use') {
+            await auth.signInWithEmailAndPassword(
+              email: normalizedEmail,
+              password: password,
+            );
+            return;
+          }
+          rethrow;
+        }
+      }
+
       try {
         await auth.createUserWithEmailAndPassword(
           email: normalizedEmail,
@@ -177,21 +197,12 @@ class CloudSyncService {
       }
     }
 
-    try {
-      await auth.signInWithEmailAndPassword(
-        email: normalizedEmail,
-        password: password,
-      );
-    } on FirebaseAuthException catch (e) {
-      if (e.code == 'user-not-found') {
-        await auth.createUserWithEmailAndPassword(
-          email: normalizedEmail,
-          password: password,
-        );
-        return;
-      }
-      rethrow;
-    }
+    // Explicit sign-in mode: always sign in directly (Firebase Email Enumeration
+    // Protection returns `invalid-credential` instead of `user-not-found`).
+    await auth.signInWithEmailAndPassword(
+      email: normalizedEmail,
+      password: password,
+    );
   }
 
   /// Signs out of the current Firebase Auth session (if any).

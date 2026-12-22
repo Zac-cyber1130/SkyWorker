@@ -2,6 +2,7 @@ import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../data/local_database.dart';
+import '../services/cloud_sync_service.dart';
 import '../state/roster_controller.dart';
 import '../theme/app_theme.dart';
 import 'code_database_screen.dart';
@@ -122,7 +123,12 @@ class SettingsScreen extends StatelessWidget {
           listenable: controller,
           builder: (context, _) {
             return Padding(
-              padding: const EdgeInsets.fromLTRB(20, 16, 20, 24),
+              padding: EdgeInsets.fromLTRB(
+                20,
+                16,
+                20,
+                MediaQuery.paddingOf(context).bottom + 24,
+              ),
               child: Column(
                 mainAxisSize: MainAxisSize.min,
                 crossAxisAlignment: CrossAxisAlignment.start,
@@ -194,7 +200,12 @@ class SettingsScreen extends StatelessWidget {
           listenable: controller,
           builder: (context, _) {
             return Padding(
-              padding: const EdgeInsets.fromLTRB(20, 16, 20, 24),
+              padding: EdgeInsets.fromLTRB(
+                20,
+                16,
+                20,
+                MediaQuery.paddingOf(context).bottom + 24,
+              ),
               child: Column(
                 mainAxisSize: MainAxisSize.min,
                 crossAxisAlignment: CrossAxisAlignment.start,
@@ -207,78 +218,129 @@ class SettingsScreen extends StatelessWidget {
                         ?.copyWith(fontWeight: FontWeight.bold),
                   ),
                   const SizedBox(height: 12),
-                  Card(
-                    elevation: 0,
-                    child: ListTile(
-                      leading: const CircleAvatar(
-                        child: Icon(Icons.flight_takeoff),
-                      ),
-                      title: const Text(
-                        '組員模式',
-                        style: TextStyle(fontWeight: FontWeight.bold),
-                      ),
-                      subtitle: Text(
-                        controller.isEmailVerified
-                            ? '管理與上傳個人班表 · 已綁定 ${controller.ownerEmail}'
-                            : '管理與上傳個人班表 · 建議綁定 Email 以便換機還原',
-                      ),
-                      trailing: controller.isCrewMode
-                          ? const Icon(Icons.check_circle)
-                          : null,
-                      onTap: () async {
-                        await controller.switchAppMode(AppUserMode.crew);
-                        if (context.mounted) Navigator.of(context).pop();
-                      },
-                    ),
-                  ),
-                  Card(
-                    elevation: 0,
-                    child: ListTile(
-                      leading: const CircleAvatar(
-                        child: Icon(Icons.favorite_outline),
-                      ),
-                      title: const Text(
-                        '親友模式',
-                        style: TextStyle(fontWeight: FontWeight.bold),
-                      ),
-                      subtitle: const Text(
-                        '免登入訂閱組員班表，支援 Firebase Firestore 即時自動同步與手動同步',
-                      ),
-                      trailing: controller.isFamilyMode
-                          ? const Icon(Icons.check_circle)
-                          : null,
-                      onTap: () async {
-                        await controller.switchAppMode(AppUserMode.family);
-                        if (context.mounted) Navigator.of(context).pop();
-                      },
-                    ),
-                  ),
-                  if (controller.isCrewMode && !controller.isEmailVerified) ...[
-                    const SizedBox(height: 10),
-                    FilledButton.icon(
-                      onPressed: () {
-                        Navigator.of(context).pop();
-                        _openEmailBindingSheet(context);
-                      },
-                      icon: const Icon(Icons.mark_email_read_outlined),
-                      label: const Text('立即綁定 Email（換機保留原邀請碼）'),
-                      style: FilledButton.styleFrom(
-                        minimumSize: const Size.fromHeight(44),
+                    Card(
+                      elevation: 0,
+                      child: ListTile(
+                        leading: const CircleAvatar(
+                          child: Icon(Icons.flight_takeoff),
+                        ),
+                        title: const Text(
+                          '組員模式',
+                          style: TextStyle(fontWeight: FontWeight.bold),
+                        ),
+                        subtitle: Text(
+                          controller.isEmailVerified
+                              ? '管理與上傳個人班表 · 已綁定 ${controller.ownerEmail}'
+                              : '管理與上傳個人班表 · 建議綁定 Email 以便換機還原',
+                        ),
+                        trailing: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            if (controller.isEmailVerified)
+                              Padding(
+                                padding: const EdgeInsets.only(right: 6),
+                                child: OutlinedButton.icon(
+                                  onPressed: () async {
+                                    final confirmed =
+                                        await _confirmSignOutCrew(context);
+                                    if (confirmed != true || !context.mounted) {
+                                      return;
+                                    }
+                                    Navigator.of(context).pop();
+                                    await controller.signOutCrewAccount();
+                                  },
+                                  icon: const Icon(Icons.logout, size: 16),
+                                  label: const Text('登出'),
+                                  style: OutlinedButton.styleFrom(
+                                    visualDensity: VisualDensity.compact,
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: 10,
+                                      vertical: 6,
+                                    ),
+                                  ),
+                                ),
+                              ),
+                            if (controller.isCrewMode)
+                              const Icon(Icons.check_circle),
+                          ],
+                        ),
+                        onTap: () async {
+                          await controller.switchAppMode(AppUserMode.crew);
+                          if (context.mounted) Navigator.of(context).pop();
+                        },
                       ),
                     ),
+                    Card(
+                      elevation: 0,
+                      child: ListTile(
+                        leading: const CircleAvatar(
+                          child: Icon(Icons.favorite_outline),
+                        ),
+                        title: const Text(
+                          '親友模式',
+                          style: TextStyle(fontWeight: FontWeight.bold),
+                        ),
+                        subtitle: const Text(
+                          '免登入訂閱組員班表，支援 Firebase Firestore 即時自動同步與手動同步',
+                        ),
+                        trailing: controller.isFamilyMode
+                            ? const Icon(Icons.check_circle)
+                            : null,
+                        onTap: () async {
+                          await controller.switchAppMode(AppUserMode.family);
+                          if (context.mounted) Navigator.of(context).pop();
+                        },
+                      ),
+                    ),
+                    if (controller.isCrewMode && !controller.isEmailVerified) ...[
+                      const SizedBox(height: 10),
+                      FilledButton.icon(
+                        onPressed: () {
+                          Navigator.of(context).pop();
+                          _openEmailBindingSheet(context);
+                        },
+                        icon: const Icon(Icons.mark_email_read_outlined),
+                        label: const Text('立即綁定 Email（換機保留原邀請碼）'),
+                        style: FilledButton.styleFrom(
+                          minimumSize: const Size.fromHeight(44),
+                        ),
+                      ),
+                    ],
                   ],
-                ],
-              ),
-            );
-          },
-        );
-      },
+                ),
+              );
+            },
+          );
+        },
+      );
+    }
+
+  Future<bool?> _confirmSignOutCrew(BuildContext context) {
+    return showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('登出 Email 帳號'),
+        content: Text(
+          '確定要登出「${controller.ownerEmail}」嗎？\n\n本機已匯入的行事曆資料會保留，登出後您可以重新登入其他 Email 或改用匿名／親友模式。',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(context).pop(false),
+            child: const Text('取消'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.of(context).pop(true),
+            child: const Text('確定登出'),
+          ),
+        ],
+      ),
     );
   }
 
   Future<void> _openEmailBindingSheet(BuildContext context) async {
     final emailCtrl = TextEditingController(text: controller.ownerEmail);
     final passwordCtrl = TextEditingController();
+    var isRegisterMode = true;
     var obscure = true;
     var isBusy = false;
 
@@ -294,7 +356,9 @@ class SettingsScreen extends StatelessWidget {
                 left: 20,
                 right: 20,
                 top: 16,
-                bottom: MediaQuery.of(context).viewInsets.bottom + 24,
+                bottom: MediaQuery.viewInsetsOf(context).bottom +
+                    MediaQuery.paddingOf(context).bottom +
+                    24,
               ),
               child: Column(
                 mainAxisSize: MainAxisSize.min,
@@ -312,7 +376,29 @@ class SettingsScreen extends StatelessWidget {
                     '將目前的匿名帳號綁定 Email 後，日後換手機或重裝 App 只需登入同一個 Email，即可自動還原原本的專屬邀請碼（SKY-XXXXXX）與雲端班表。',
                     style: Theme.of(context).textTheme.bodySmall,
                   ),
-                  const SizedBox(height: 14),
+                  const SizedBox(height: 12),
+                  SizedBox(
+                    width: double.infinity,
+                    child: SegmentedButton<bool>(
+                      segments: const [
+                        ButtonSegment<bool>(
+                          value: true,
+                          label: Text('註冊並綁定新 Email'),
+                        ),
+                        ButtonSegment<bool>(
+                          value: false,
+                          label: Text('登入既有帳號還原'),
+                        ),
+                      ],
+                      selected: {isRegisterMode},
+                      onSelectionChanged: isBusy
+                          ? null
+                          : (selection) => setModalState(
+                                () => isRegisterMode = selection.first,
+                              ),
+                    ),
+                  ),
+                  const SizedBox(height: 12),
                   TextField(
                     controller: emailCtrl,
                     keyboardType: TextInputType.emailAddress,
@@ -353,6 +439,7 @@ class SettingsScreen extends StatelessWidget {
                                   await controller.bindOrSignInCrewEmail(
                                 email: emailCtrl.text,
                                 password: passwordCtrl.text,
+                                isRegistering: isRegisterMode,
                               );
                               if (!context.mounted) return;
                               Navigator.of(context).pop();
@@ -368,7 +455,11 @@ class SettingsScreen extends StatelessWidget {
                             } catch (e) {
                               if (!context.mounted) return;
                               ScaffoldMessenger.of(context).showSnackBar(
-                                SnackBar(content: Text('綁定／登入失敗：$e')),
+                                SnackBar(
+                                  content: Text(
+                                    '綁定／登入失敗：${CloudSyncService.formatAuthError(e)}',
+                                  ),
+                                ),
                               );
                             } finally {
                               if (context.mounted) {
@@ -383,7 +474,13 @@ class SettingsScreen extends StatelessWidget {
                             child: CircularProgressIndicator(strokeWidth: 2),
                           )
                         : const Icon(Icons.verified_user_outlined),
-                    label: Text(isBusy ? '處理中...' : '綁定 Email ／ 登入還原'),
+                    label: Text(
+                      isBusy
+                          ? '處理中...'
+                          : isRegisterMode
+                              ? '註冊並綁定 Email'
+                              : '登入還原原邀請碼',
+                    ),
                     style: FilledButton.styleFrom(
                       minimumSize: const Size.fromHeight(44),
                     ),
@@ -416,7 +513,9 @@ class SettingsScreen extends StatelessWidget {
                 left: 20,
                 right: 20,
                 top: 16,
-                bottom: MediaQuery.of(context).viewInsets.bottom + 24,
+                bottom: MediaQuery.viewInsetsOf(context).bottom +
+                    MediaQuery.paddingOf(context).bottom +
+                    24,
               ),
               child: SingleChildScrollView(
                 child: Column(
@@ -779,7 +878,9 @@ class SettingsScreen extends StatelessWidget {
                 left: 20,
                 right: 20,
                 top: 16,
-                bottom: MediaQuery.of(context).viewInsets.bottom + 24,
+                bottom: MediaQuery.viewInsetsOf(context).bottom +
+                    MediaQuery.paddingOf(context).bottom +
+                    24,
               ),
               child: Column(
                 mainAxisSize: MainAxisSize.min,

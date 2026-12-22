@@ -126,14 +126,16 @@ class _EventEditorSheetState extends State<EventEditorSheet> {
     final dateLabel =
         '${widget.date.year}/${widget.date.month.toString().padLeft(2, '0')}/${widget.date.day.toString().padLeft(2, '0')}';
 
-    return Padding(
-      padding: EdgeInsets.only(bottom: bottomInset),
-      child: DraggableScrollableSheet(
-        expand: false,
-        initialChildSize: 0.88,
-        minChildSize: 0.5,
-        maxChildSize: 0.95,
-        builder: (context, scrollController) {
+    return SafeArea(
+      top: false,
+      child: Padding(
+        padding: EdgeInsets.only(bottom: bottomInset),
+        child: DraggableScrollableSheet(
+          expand: false,
+          initialChildSize: 0.88,
+          minChildSize: 0.5,
+          maxChildSize: 0.95,
+          builder: (context, scrollController) {
           return Column(
             children: [
               Padding(
@@ -386,6 +388,7 @@ class _EventEditorSheetState extends State<EventEditorSheet> {
             ],
           );
         },
+        ),
       ),
     );
   }

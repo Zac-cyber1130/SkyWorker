@@ -202,17 +202,10 @@ class _CalendarScreenState extends State<CalendarScreen> {
         );
         final isShared = widget.controller.isViewingSharedRoster;
         final isFamily = widget.controller.isFamilyMode;
-        final activeSub = widget.controller.activeSubscription;
 
         return Scaffold(
           appBar: AppBar(
-            title: Text(
-              isShared
-                  ? '${activeSub!.ownerName}（親友共享）'
-                  : isFamily
-                      ? '飛行行事曆（親友模式）'
-                      : '飛行行事曆',
-            ),
+            title: const Text('飛行行事曆'),
             actions: [
               if (widget.controller.subscriptions.isNotEmpty)
                 IconButton(
