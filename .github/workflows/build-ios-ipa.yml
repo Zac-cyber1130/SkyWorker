@@ -14,7 +14,7 @@ on:
 
 jobs:
   build_ios_ipa:
-    runs-on: macos-latest
+    runs-on: macos-15
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -31,12 +31,17 @@ jobs:
       - name: Build iOS Runner.app (no codesign)
         run: flutter build ios --release --no-codesign
 
-      - name: Bundle ML Kit Latin OCR Resources & Package Unsigned IPA
+      - name: Bundle Firebase & ML Kit Resources and Package Unsigned IPA
         run: |
           set -euo pipefail
           rm -rf build/ipa_stage
           mkdir -p build/ipa_stage/Payload
           cp -R build/ios/iphoneos/Runner.app build/ipa_stage/Payload/Runner.app
+
+          if [ -f ios/Runner/GoogleService-Info.plist ]; then
+            cp ios/Runner/GoogleService-Info.plist build/ipa_stage/Payload/Runner.app/GoogleService-Info.plist
+            echo "Bundled GoogleService-Info.plist into Runner.app"
+          fi
 
           # Download LatinOCRResources.bundle for google_mlkit_text_recognition (SwiftPM)
           curl -fsSL -o build/ipa_stage/LatinOCRResources.bundle.zip \
