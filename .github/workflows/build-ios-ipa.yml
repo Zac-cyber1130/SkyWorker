@@ -1,0 +1,60 @@
+name: Build iOS IPA (Unsigned for Sideloadly / AltStore)
+
+on:
+  workflow_dispatch:
+  push:
+    branches: ["main"]
+    paths:
+      - "lib/**"
+      - "ios/**"
+      - "assets/**"
+      - "pubspec.yaml"
+      - "pubspec.lock"
+      - ".github/workflows/build-ios-ipa.yml"
+
+jobs:
+  build_ios_ipa:
+    runs-on: macos-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+
+      - name: Install dependencies
+        run: flutter pub get
+
+      - name: Build iOS Runner.app (no codesign)
+        run: flutter build ios --release --no-codesign
+
+      - name: Bundle ML Kit Latin OCR Resources & Package Unsigned IPA
+        run: |
+          set -euo pipefail
+          rm -rf build/ipa_stage
+          mkdir -p build/ipa_stage/Payload
+          cp -R build/ios/iphoneos/Runner.app build/ipa_stage/Payload/Runner.app
+
+          # Download LatinOCRResources.bundle for google_mlkit_text_recognition (SwiftPM)
+          curl -fsSL -o build/ipa_stage/LatinOCRResources.bundle.zip \
+            "https://github.com/d-date/google-mlkit-swiftpm/releases/download/9.0.3/LatinOCRResources.bundle.zip"
+          unzip -q build/ipa_stage/LatinOCRResources.bundle.zip -d build/ipa_stage/mlkit_res
+          BUNDLE_PATH=$(find build/ipa_stage/mlkit_res -maxdepth 3 -name "LatinOCRResources.bundle" -type d | head -n 1)
+          if [ -n "$BUNDLE_PATH" ]; then
+            cp -R "$BUNDLE_PATH" build/ipa_stage/Payload/Runner.app/LatinOCRResources.bundle
+            echo "Bundled LatinOCRResources.bundle into Runner.app"
+          fi
+
+          cd build/ipa_stage
+          zip -qry SkyWorker-ios-unsigned.ipa Payload
+          ls -lh SkyWorker-ios-unsigned.ipa
+
+      - name: Upload SkyWorker iOS IPA Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: SkyWorker-ios-unsigned-ipa
+          path: build/ipa_stage/SkyWorker-ios-unsigned.ipa
+          retention-days: 30
