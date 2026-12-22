@@ -1,8 +1,10 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:firebase_core/firebase_core.dart';
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:material_ui/material_ui.dart';
 
+import 'firebase_options.dart';
 import 'screens/home_shell.dart';
 import 'services/cloud_sync_service.dart';
 import 'state/roster_controller.dart';
@@ -14,9 +16,17 @@ Future<void> main() async {
   FirebaseFirestore? firestore;
   FirebaseAuth? auth;
   try {
-    await Firebase.initializeApp();
+    if (kIsWeb) {
+      await Firebase.initializeApp(options: DefaultFirebaseOptions.web);
+    } else {
+      await Firebase.initializeApp();
+    }
     firestore = FirebaseFirestore.instance;
-    firestore.settings = const Settings(persistenceEnabled: true);
+    try {
+      firestore.settings = const Settings(persistenceEnabled: true);
+    } catch (_) {
+      // Ignore persistence errors on restricted browser modes (e.g. Safari Private).
+    }
     auth = FirebaseAuth.instance;
   } catch (_) {
     // Offline-safe fallback when Firebase platform config files are not yet added.
