@@ -1,0 +1,51 @@
+name: Build Android APK
+
+on:
+  workflow_dispatch:
+  push:
+    branches: ["main"]
+    paths:
+      - "lib/**"
+      - "android/**"
+      - "assets/**"
+      - "pubspec.yaml"
+      - "pubspec.lock"
+      - ".github/workflows/build-android-apk.yml"
+
+jobs:
+  build_android_apk:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Java 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: "temurin"
+          java-version: "17"
+
+      - name: Setup Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+
+      - name: Install dependencies
+        run: flutter pub get
+
+      - name: Build Android Release APK
+        run: flutter build apk --release
+
+      - name: Package APK Artifact
+        run: |
+          mkdir -p build/apk_out
+          cp build/app/outputs/flutter-apk/app-release.apk build/apk_out/SkyWorker-android.apk
+          ls -lh build/apk_out/SkyWorker-android.apk
+
+      - name: Upload SkyWorker Android APK Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: SkyWorker-android-apk
+          path: build/apk_out/SkyWorker-android.apk
+          retention-days: 30

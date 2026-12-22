@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "269503645595",
+    "project_id": "skyworker-953f6",
+    "storage_bucket": "skyworker-953f6.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:269503645595:android:324b741bc0527e489e033e",
+        "android_client_info": {
+          "package_name": "com.skyworker.flight_roster_sync"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyB_BkhgrygwQcqtAoI4YjtRGQ7Gp7cNlvc"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

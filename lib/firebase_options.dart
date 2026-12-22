@@ -4,14 +4,16 @@ import 'package:flutter/foundation.dart'
 
 /// Firebase platform configuration for SkyWorker (`skyworker-953f6`).
 ///
-/// Configured for Web (GitHub Pages / Safari) and iOS (native iPhone app).
-/// Android native config (`google-services.json`) can be added later.
+/// Configured for Web (GitHub Pages / Safari), iOS (native iPhone app),
+/// and Android (native Android app).
 class DefaultFirebaseOptions {
   static FirebaseOptions? get currentPlatform {
     if (kIsWeb) {
       return web;
     }
     switch (defaultTargetPlatform) {
+      case TargetPlatform.android:
+        return android;
       case TargetPlatform.iOS:
         return ios;
       default:
@@ -27,6 +29,14 @@ class DefaultFirebaseOptions {
     messagingSenderId: '269503645595',
     appId: '1:269503645595:web:a44db5402376bb079e033e',
     measurementId: 'G-KPXRRRY40H',
+  );
+
+  static const FirebaseOptions android = FirebaseOptions(
+    apiKey: 'AIzaSyB_BkhgrygwQcqtAoI4YjtRGQ7Gp7cNlvc',
+    appId: '1:269503645595:android:324b741bc0527e489e033e',
+    messagingSenderId: '269503645595',
+    projectId: 'skyworker-953f6',
+    storageBucket: 'skyworker-953f6.firebasestorage.app',
   );
 
   static const FirebaseOptions ios = FirebaseOptions(
