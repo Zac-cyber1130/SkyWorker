@@ -497,6 +497,184 @@ void main() {
       expect(rosterText, isNot(contains('DO03')));
       expect(rosterText, isNot(contains('HDO01')));
     });
+
+    test(
+        'recognizes OCR-confused headers like 2026.0CT / 2026OCT and infers month from grid day numbers even when header is missing',
+        () {
+      const w = 700;
+      const h = 900;
+      const colW = 100;
+      final rgba = Uint8List(w * h * 4);
+      for (var i = 0; i < rgba.length; i += 4) {
+        rgba[i] = 255;
+        rgba[i + 1] = 255;
+        rgba[i + 2] = 255;
+        rgba[i + 3] = 255;
+      }
+
+      // 5-week 2026.OCT grid (2026-09-27 .. 2026-10-31)
+      const weekYs = [220, 360, 500, 640, 780];
+      final octWeeks = StarluxGridParser.buildMonthWeekDates(2026, 10);
+      expect(octWeeks.length, 5);
+
+      final gridBoxes = <OcrTextBox>[];
+      for (var wi = 0; wi < 5; wi++) {
+        final y = weekYs[wi];
+        for (var c = 0; c < 7; c++) {
+          final x0 = c * colW + 4;
+          final x1 = (c + 1) * colW - 5;
+          _fillRect(rgba, w, h, x0, y, x1, y + 26, 168, 168, 168);
+          gridBoxes.add(OcrTextBox(
+            text: octWeeks[wi][c].day.toString().padLeft(2, '0'),
+            boundingBox: Rect.fromLTWH(x0 + 40, y - 22, 24, 15),
+          ));
+          gridBoxes.add(OcrTextBox(
+            text: 'DO',
+            boundingBox: Rect.fromLTWH(x0 + 25, y + 5, 40, 16),
+          ));
+        }
+      }
+
+      // Case A: ML Kit misreads "2026.OCT" as "2026.0CT" + iPad Dec 23 status bar
+      final typoBoxes = <OcrTextBox>[
+        const OcrTextBox(
+          text: '22:58 12月23日週三',
+          boundingBox: Rect.fromLTWH(10, 4, 150, 14),
+        ),
+        const OcrTextBox(
+          text: '2026.0CT',
+          boundingBox: Rect.fromLTWH(300, 65, 90, 22),
+        ),
+        ...gridBoxes,
+      ];
+      final parsedTypo = StarluxGridParser.tryParseToRosterText(
+        rgbaBytes: rgba,
+        width: w,
+        height: h,
+        rawText: '22:58 12月23日週三\n2026.0CT',
+        textBoxes: typoBoxes,
+        fallbackDate: DateTime(2026, 12, 23),
+      );
+      expect(parsedTypo, isNotNull);
+      expect(parsedTypo, contains('2026-10-06 DO'));
+      expect(parsedTypo, contains('2026-10-31 DO'));
+      expect(parsedTypo, isNot(contains('2026-12-')));
+
+      // Case B: Header completely missing/cropped -> grid day numbers infer 2026-10!
+      final parsedNoHeader = StarluxGridParser.tryParseToRosterText(
+        rgbaBytes: rgba,
+        width: w,
+        height: h,
+        rawText: 'DO',
+        textBoxes: gridBoxes,
+        fallbackDate: DateTime(2026, 12, 23),
+      );
+      expect(parsedNoHeader, isNotNull);
+      expect(parsedNoHeader, contains('2026-10-01 DO'));
+      expect(parsedNoHeader, contains('2026-10-06 DO'));
+      expect(parsedNoHeader, contains('2026-10-31 DO'));
+      expect(parsedNoHeader, isNot(contains('2026-12-')));
+    });
+
+    testWidgets(
+        'real uploaded 2026.OCT STARLUX screenshot decodes as October (never December) even with 2026.0CT typo',
+        (WidgetTester tester) async {
+      final realFile = File(
+        '/home/antigravity/upload/03ffe105-5e04-4c80-9888-fcada658badd/S__37658642_0.jpg',
+      );
+      if (!realFile.existsSync()) return;
+
+      final decoded = await tester.runAsync(() async {
+        final bytes = await realFile.readAsBytes();
+        final codec = await ui.instantiateImageCodec(bytes);
+        final frame = await codec.getNextFrame();
+        final image = frame.image;
+        final byteData =
+            await image.toByteData(format: ui.ImageByteFormat.rawRgba);
+        final w = image.width;
+        final h = image.height;
+        image.dispose();
+        codec.dispose();
+        return (byteData!.buffer.asUint8List(), w, h);
+      });
+
+      expect(decoded, isNotNull);
+      final (rgbaBytes, w, h) = decoded!;
+      final colW = w / 7.0;
+      final ys = [400.0, 635.0, 870.0, 1106.0, 1340.0];
+      final octWeeks = StarluxGridParser.buildMonthWeekDates(2026, 10);
+
+      final boxes = <OcrTextBox>[
+        // Simulate real iPad status bar + ML Kit zero/O confusion "2026.0CT"
+        const OcrTextBox(
+            text: '22:58 12月23日週三', boundingBox: Rect.fromLTWH(20, 8, 180, 18)),
+        OcrTextBox(
+            text: '2026.0CT',
+            boundingBox: Rect.fromLTWH(w * 0.43, h * 0.10, 110, 26)),
+        // Day numbers above every cell
+        for (var wi = 0; wi < 5; wi++)
+          for (var c = 0; c < 7; c++)
+            OcrTextBox(
+              text: octWeeks[wi][c].day.toString().padLeft(2, '0'),
+              boundingBox:
+                  Rect.fromLTWH(colW * (c + 0.72), ys[wi] - 35, 28, 18),
+            ),
+        // Week 1 bars
+        OcrTextBox(text: 'JX101|PRG', boundingBox: Rect.fromLTWH(colW * 0.2, ys[0] - 8, 90, 16)),
+        OcrTextBox(text: 'DO', boundingBox: Rect.fromLTWH(colW * 1.4, ys[0] - 8, 36, 16)),
+        OcrTextBox(text: 'DO', boundingBox: Rect.fromLTWH(colW * 2.4, ys[0] - 8, 36, 16)),
+        OcrTextBox(text: 'JX850|CTS', boundingBox: Rect.fromLTWH(colW * 3.7, ys[0] - 8, 95, 16)),
+        OcrTextBox(text: 'DO', boundingBox: Rect.fromLTWH(colW * 5.4, ys[0] - 8, 36, 16)),
+        OcrTextBox(text: 'JX840|FUK', boundingBox: Rect.fromLTWH(colW * 6.2, ys[0] - 8, 95, 16)),
+        // Week 2 bars
+        OcrTextBox(text: 'JX725|KUL', boundingBox: Rect.fromLTWH(colW * 0.7, ys[1] - 8, 95, 16)),
+        OcrTextBox(text: 'DO', boundingBox: Rect.fromLTWH(colW * 2.4, ys[1] - 8, 36, 16)),
+        OcrTextBox(text: 'JX032|SEA', boundingBox: Rect.fromLTWH(colW * 4.7, ys[1] - 8, 100, 16)),
+        // Week 3 bars
+        OcrTextBox(text: 'DO', boundingBox: Rect.fromLTWH(colW * 0.4, ys[2] - 8, 36, 16)),
+        OcrTextBox(text: 'DO', boundingBox: Rect.fromLTWH(colW * 1.4, ys[2] - 8, 36, 16)),
+        OcrTextBox(text: 'AIC', boundingBox: Rect.fromLTWH(colW * 2.4, ys[2] - 8, 40, 16)),
+        OcrTextBox(text: 'AIC', boundingBox: Rect.fromLTWH(colW * 3.4, ys[2] - 8, 40, 16)),
+        OcrTextBox(text: 'JX741|BKK', boundingBox: Rect.fromLTWH(colW * 4.7, ys[2] - 8, 95, 16)),
+        OcrTextBox(text: 'HDO', boundingBox: Rect.fromLTWH(colW * 6.4, ys[2] - 8, 42, 16)),
+        // Week 4 bars
+        OcrTextBox(text: 'JX771|SIN', boundingBox: Rect.fromLTWH(colW * 0.7, ys[3] - 8, 95, 16)),
+        OcrTextBox(text: 'JX802|NRT', boundingBox: Rect.fromLTWH(colW * 2.2, ys[3] - 8, 95, 16)),
+        OcrTextBox(text: 'DO', boundingBox: Rect.fromLTWH(colW * 3.4, ys[3] - 8, 36, 16)),
+        OcrTextBox(text: 'AIC', boundingBox: Rect.fromLTWH(colW * 4.4, ys[3] - 8, 40, 16)),
+        OcrTextBox(text: 'SH06', boundingBox: Rect.fromLTWH(colW * 5.4, ys[3] - 8, 45, 16)),
+        OcrTextBox(text: 'JX751|CNX', boundingBox: Rect.fromLTWH(colW * 6.2, ys[3] - 8, 95, 16)),
+        // Week 5 bars
+        OcrTextBox(text: 'DO', boundingBox: Rect.fromLTWH(colW * 0.4, ys[4] - 8, 36, 16)),
+        OcrTextBox(text: 'DO', boundingBox: Rect.fromLTWH(colW * 1.4, ys[4] - 8, 36, 16)),
+        for (var c = 2; c <= 5; c++)
+          OcrTextBox(text: 'AIC', boundingBox: Rect.fromLTWH(colW * (c + 0.4), ys[4] - 8, 40, 16)),
+        OcrTextBox(text: 'HDO', boundingBox: Rect.fromLTWH(colW * 6.4, ys[4] - 8, 42, 16)),
+      ];
+
+      final parsedText = StarluxGridParser.tryParseToRosterText(
+        rgbaBytes: rgbaBytes,
+        width: w,
+        height: h,
+        rawText: '22:58 12月23日週三\n2026.0CT',
+        textBoxes: boxes,
+        fallbackDate: DateTime(2026, 12, 23),
+      );
+
+      expect(parsedText, isNotNull);
+      expect(parsedText!.split('\n').length, 35);
+      expect(parsedText, contains('2026-09-30 JX850'));
+      expect(parsedText, contains('2026-10-01 JX850'));
+      expect(parsedText, contains('2026-10-06 DO'));
+      expect(parsedText, contains('2026-10-07 JX032'));
+      expect(parsedText, contains('2026-10-10 JX032'));
+      expect(parsedText, contains('2026-10-15 JX741'));
+      expect(parsedText, contains('2026-10-16 JX741'));
+      expect(parsedText, contains('2026-10-20 JX802'));
+      expect(parsedText, contains('2026-10-23 SH06'));
+      expect(parsedText, contains('2026-10-31 HDO'));
+      expect(parsedText, isNot(contains('2026-12-')));
+    });
   });
 
   group('iOS feedback round 2: Gemini AI 404 model fallback & duty stats', () {

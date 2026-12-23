@@ -43,21 +43,49 @@ class _BarSegment {
 class StarluxGridParser {
   static const Map<String, int> _monthMap = {
     'JAN': 1,
+    '1AN': 1,
+    'IAN': 1,
     'FEB': 2,
+    'FE8': 2,
+    'F3B': 2,
     'MAR': 3,
     'APR': 4,
+    '4PR': 4,
     'MAY': 5,
     'JUN': 6,
     'JUL': 7,
+    'JU1': 7,
+    'JUI': 7,
+    '1UL': 7,
     'AUG': 8,
+    'AU6': 8,
+    '4UG': 8,
     'SEP': 9,
+    '5EP': 9,
+    'S3P': 9,
     'OCT': 10,
+    '0CT': 10,
+    'O0T': 10,
+    '0C7': 10,
+    'OC7': 10,
+    'QCT': 10,
+    'DCT': 10,
     'NOV': 11,
+    'N0V': 11,
     'DEC': 12,
+    'D3C': 12,
+    '0EC': 12,
   };
 
+  /// Matches `2026.OCT`, `2026.0CT`, `2026OCT`, `2026 - NOV`, etc.
   static final RegExp _yearMonthEn = RegExp(
-    r'\b(20\d{2})\s*[.\-/, \s]\s*(JAN|FEB|MAR|APR|MAY|JUN|JUL|AUG|SEP|OCT|NOV|DEC)\b',
+    r'\b(20\d{2})\s*[.\-/,·•:_\s]*\s*([A-Z01345678]{3})\b',
+    caseSensitive: false,
+  );
+
+  /// Matches `OCT 2026` or `0CT.2026`.
+  static final RegExp _monthYearEn = RegExp(
+    r'\b([A-Z01345678]{3})\s*[.\-/,·•:_\s]+\s*(20\d{2})\b',
     caseSensitive: false,
   );
 
@@ -65,13 +93,15 @@ class StarluxGridParser {
     r'\b(20\d{2})\s*[.\-/年]\s*(\d{1,2})\b',
   );
 
+  static final RegExp _standaloneYear = RegExp(r'\b(20[2-3]\d)\b');
+
   static final RegExp _flightCodeRegex = RegExp(
     r'\b([A-Z]{2}\s?\d{2,4})(?:\s*[|/I1l]\s*[A-Z]{3})?\b',
     caseSensitive: false,
   );
 
   static final RegExp _dutyCodeRegex = RegExp(
-    r'\b(HDO|DO|OFF|AIC|CCD|MTM|SH\d{2}|SBY|STBY|REST|TRN|RDO|AL|SL)\b',
+    r'\b(HDO|DO|OFF|AIC|CCD|MTM|SH\d{2}|SBY|STBY|REST|TRN|RDO|AL|SL|PT\d)\b',
     caseSensitive: false,
   );
 
@@ -97,18 +127,31 @@ class StarluxGridParser {
       return null;
     }
 
-    final detectedYm = _detectYearMonth(
+    final headerYm = _detectYearMonth(
       rawText: rawText,
       textBoxes: textBoxes,
       imageHeight: height,
     );
-    if (detectedYm == null && bands.length < 3) {
+    if (headerYm == null && bands.length < 3) {
       return null;
     }
 
     final now = fallbackDate ?? DateTime.now();
-    final year = detectedYm?.$1 ?? now.year;
-    final month = detectedYm?.$2 ?? now.month;
+    final headerYear = headerYm?.$1 ??
+        _detectHeaderYear(
+          rawText: rawText,
+          textBoxes: textBoxes,
+          imageHeight: height,
+        );
+
+    final (year, month) = _resolveYearMonthWithGrid(
+      headerYm: headerYm,
+      headerYear: headerYear,
+      fallbackDate: now,
+      bands: bands,
+      textBoxes: textBoxes,
+      width: width,
+    );
 
     final weeks = buildMonthWeekDates(year, month);
     final alignedWeeks = _alignBandsToWeeks(
@@ -179,33 +222,233 @@ class StarluxGridParser {
     return weeks;
   }
 
+  static int? _parseMonthToken(String rawToken) {
+    final token = rawToken.toUpperCase().trim();
+    final direct = _monthMap[token];
+    if (direct != null) return direct;
+
+    // Secondary fuzzy normalization for common OCR digit/letter confusions
+    final normalized = token
+        .replaceAll('0', 'O')
+        .replaceAll('5', 'S')
+        .replaceAll('8', 'B')
+        .replaceAll('6', 'G')
+        .replaceAll('3', 'E')
+        .replaceAll('7', 'T');
+    return _monthMap[normalized];
+  }
+
   static (int, int)? _detectYearMonth({
     required String rawText,
     required List<OcrTextBox> textBoxes,
     required int imageHeight,
   }) {
-    // Prefer top-of-image text boxes first to avoid matching stray numbers.
-    final headerText = textBoxes
+    // Prefer header text boxes below the device status bar (y >= 3% of height)
+    // so iPad/iPhone status-bar dates like "12月23日" are not mistaken for the
+    // roster title.
+    final rosterHeaderBoxes = textBoxes.where((b) {
+      final cy = b.boundingBox.center.dy;
+      return cy >= imageHeight * 0.03 && cy <= imageHeight * 0.35;
+    }).toList()
+      ..sort((a, b) {
+        final dy = (a.boundingBox.center.dy - b.boundingBox.center.dy).abs();
+        if (dy > 14) {
+          return a.boundingBox.center.dy.compareTo(b.boundingBox.center.dy);
+        }
+        return a.boundingBox.left.compareTo(b.boundingBox.left);
+      });
+    final headerText = rosterHeaderBoxes.map((b) => b.text).join(' ');
+
+    final topText = textBoxes
         .where((b) => b.boundingBox.center.dy <= imageHeight * 0.35)
         .map((b) => b.text)
         .join(' ');
 
-    for (final candidate in [headerText, rawText]) {
-      final enMatch = _yearMonthEn.firstMatch(candidate);
-      if (enMatch != null) {
+    for (final candidate in [headerText, topText, rawText]) {
+      for (final enMatch in _yearMonthEn.allMatches(candidate)) {
         final y = int.tryParse(enMatch.group(1) ?? '');
-        final m = _monthMap[(enMatch.group(2) ?? '').toUpperCase()];
-        if (y != null && m != null) return (y, m);
+        final m = _parseMonthToken(enMatch.group(2) ?? '');
+        if (y != null && y >= 2020 && y <= 2039 && m != null) {
+          return (y, m);
+        }
+      }
+
+      for (final revMatch in _monthYearEn.allMatches(candidate)) {
+        final m = _parseMonthToken(revMatch.group(1) ?? '');
+        final y = int.tryParse(revMatch.group(2) ?? '');
+        if (y != null && y >= 2020 && y <= 2039 && m != null) {
+          return (y, m);
+        }
       }
 
       final numMatch = _yearMonthNum.firstMatch(candidate);
       if (numMatch != null) {
         final y = int.tryParse(numMatch.group(1) ?? '');
         final m = int.tryParse(numMatch.group(2) ?? '');
-        if (y != null && m != null && m >= 1 && m <= 12) return (y, m);
+        if (y != null && y >= 2020 && y <= 2039 && m != null && m >= 1 && m <= 12) {
+          return (y, m);
+        }
       }
     }
     return null;
+  }
+
+  static int? _detectHeaderYear({
+    required String rawText,
+    required List<OcrTextBox> textBoxes,
+    required int imageHeight,
+  }) {
+    final headerText = textBoxes
+        .where((b) {
+          final cy = b.boundingBox.center.dy;
+          return cy >= imageHeight * 0.03 && cy <= imageHeight * 0.35;
+        })
+        .map((b) => b.text)
+        .join(' ');
+
+    for (final candidate in [headerText, rawText]) {
+      final m = _standaloneYear.firstMatch(candidate);
+      if (m != null) {
+        final y = int.tryParse(m.group(1) ?? '');
+        if (y != null && y >= 2020 && y <= 2039) return y;
+      }
+    }
+    return null;
+  }
+
+  /// Extracts the 7-column day numbers printed directly above each week band.
+  static List<List<int?>> _extractBandDayNumbers({
+    required List<_BarBand> bands,
+    required List<OcrTextBox> textBoxes,
+    required int width,
+  }) {
+    final colW = width / 7.0;
+    final result = <List<int?>>[];
+    for (final band in bands) {
+      final numTop = band.y0 - band.height * 2.6;
+      final numBottom = band.y0 + 4.0;
+      final colDays = List<int?>.filled(7, null);
+      for (final box in textBoxes) {
+        final cy = box.boundingBox.center.dy;
+        if (cy < numTop || cy > numBottom) continue;
+        final cleaned = box.text.trim();
+        final dayVal = int.tryParse(cleaned);
+        if (dayVal == null || dayVal < 1 || dayVal > 31) continue;
+        final col = (box.boundingBox.center.dx / colW).floor().clamp(0, 6);
+        colDays[col] = dayVal;
+      }
+      result.add(colDays);
+    }
+    return result;
+  }
+
+  static int _scoreYearMonthAgainstBandDays(
+    int year,
+    int month,
+    List<List<int?>> bandDays,
+  ) {
+    final weeks = buildMonthWeekDates(year, month);
+    if (weeks.isEmpty || bandDays.isEmpty) return 0;
+
+    // Score best order-preserving alignment (usually offset 0, or +1 if top
+    // week was cropped out).
+    var bestHits = 0;
+    final maxStartOffset = math.max(0, weeks.length - bandDays.length);
+    for (var offset = 0; offset <= maxStartOffset; offset++) {
+      var hits = 0;
+      for (var bIdx = 0; bIdx < bandDays.length; bIdx++) {
+        final wIdx = bIdx + offset;
+        if (wIdx >= weeks.length) break;
+        final colDays = bandDays[bIdx];
+        for (var c = 0; c < 7; c++) {
+          if (colDays[c] != null && colDays[c] == weeks[wIdx][c].day) {
+            hits++;
+          }
+        }
+      }
+      if (hits > bestHits) bestHits = hits;
+    }
+    return bestHits;
+  }
+
+  /// Cross-validates the header `(year, month)` against the actual calendar
+  /// day numbers printed across the 7 weekday columns, and infers the exact
+  /// `(year, month)` when the header month was misread or cropped out.
+  static (int, int) _resolveYearMonthWithGrid({
+    required (int, int)? headerYm,
+    required int? headerYear,
+    required DateTime fallbackDate,
+    required List<_BarBand> bands,
+    required List<OcrTextBox> textBoxes,
+    required int width,
+  }) {
+    final bandDays = _extractBandDayNumbers(
+      bands: bands,
+      textBoxes: textBoxes,
+      width: width,
+    );
+    var totalObservedDays = 0;
+    for (final row in bandDays) {
+      for (final d in row) {
+        if (d != null) totalObservedDays++;
+      }
+    }
+
+    if (totalObservedDays < 4) {
+      return headerYm ?? (headerYear ?? fallbackDate.year, fallbackDate.month);
+    }
+
+    if (headerYm != null) {
+      final headerHits =
+          _scoreYearMonthAgainstBandDays(headerYm.$1, headerYm.$2, bandDays);
+      if (headerHits / totalObservedDays >= 0.60) {
+        return headerYm;
+      }
+    }
+
+    final anchorYear = headerYear ?? fallbackDate.year;
+    final candidateYears = <int>[
+      anchorYear,
+      anchorYear - 1,
+      anchorYear + 1,
+    ];
+
+    var bestYear = headerYm?.$1 ?? anchorYear;
+    var bestMonth = headerYm?.$2 ?? fallbackDate.month;
+    var bestHits = -1;
+    var bestScore = -1.0;
+
+    for (final y in candidateYears) {
+      for (var m = 1; m <= 12; m++) {
+        final hits = _scoreYearMonthAgainstBandDays(y, m, bandDays);
+        final weeks = buildMonthWeekDates(y, m);
+        var score = hits.toDouble();
+        if (weeks.length == bands.length) score += 0.5;
+        if (y == anchorYear) score += 0.25;
+        if (headerYm != null && y == headerYm.$1 && m == headerYm.$2) {
+          score += 0.2;
+        }
+        if (score > bestScore) {
+          bestScore = score;
+          bestHits = hits;
+          bestYear = y;
+          bestMonth = m;
+        }
+      }
+    }
+
+    if (bestHits >= 4 && bestHits / totalObservedDays >= 0.65) {
+      if (headerYm == null) {
+        return (bestYear, bestMonth);
+      }
+      final headerHits =
+          _scoreYearMonthAgainstBandDays(headerYm.$1, headerYm.$2, bandDays);
+      if (bestHits >= headerHits + 3) {
+        return (bestYear, bestMonth);
+      }
+    }
+
+    return headerYm ?? (anchorYear, fallbackDate.month);
   }
 
   static _BarColor? _classifyPixel(int r, int g, int b) {
