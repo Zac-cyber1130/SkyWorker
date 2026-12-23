@@ -21,7 +21,7 @@ class OcrService {
         if (text.isEmpty) {
           return const OcrRecognitionResult(
             rawText: '',
-            errorMessage: '圖片未偵測到班表文字，請確認截圖清晰度或手動點擊「載入範例測試」。',
+            errorMessage: '圖片未偵測到班表文字，請確認班表截圖是否完整清晰後重新選取。',
           );
         }
 
@@ -94,7 +94,7 @@ class OcrService {
     // Do not silently return fake roster data on unsupported platforms.
     return const OcrRecognitionResult(
       rawText: '',
-      errorMessage: '目前平台不支援裝置端 ML Kit 辨識，請改用 Android / iOS 實機或點擊「載入範例測試」。',
+      errorMessage: '目前平台不支援裝置端 ML Kit 辨識，請改用 Android / iOS 實機進行截圖辨識。',
     );
   }
 

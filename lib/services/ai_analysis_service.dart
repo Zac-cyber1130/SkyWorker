@@ -132,11 +132,15 @@ class AiAnalysisService {
           }
           continue;
         }
-        if (ev.isOffDay || code == 'DO' || code == 'OFF') {
+        if (ev.isOffDay || code == 'DO' || code == 'HDO' || code == 'OFF') {
           offDays++;
           continue;
         }
-        if (code == 'AIC' || code.startsWith('SH') || code == 'SBY') {
+        if (code == 'AIC' ||
+            code == 'CCD' ||
+            code == 'MTM' ||
+            code.startsWith('SH') ||
+            code == 'SBY') {
           dutyStandbyDays++;
           continue;
         }
@@ -191,6 +195,16 @@ class AiAnalysisService {
     return hours * 60 + mins;
   }
 
+  /// Active Gemini models tried in order (fastest/lowest-cost general models first).
+  /// If all static candidates return HTTP 404 (e.g., future model retirements),
+  /// [analyzeMonth] automatically queries `/v1beta/models` to discover an active
+  /// `generateContent` model for the user's API key.
+  static const List<String> defaultCandidateModels = [
+    'gemini-3.5-flash-lite',
+    'gemini-helium',
+    'gemini-2.5-flash-lite',
+  ];
+
   /// Analyzes the monthly roster using Google Gemini API (structured JSON output)
   /// to evaluate completed historical flights (actual duration, aircraft, DELAY)
   /// and published schedule for upcoming flights.
@@ -199,6 +213,7 @@ class AiAnalysisService {
     required int month,
     required List<CalendarEvent> monthEvents,
     required String apiKey,
+    http.Client? httpClient,
   }) async {
     final offlineStats = computeStats(
       year: year,
@@ -206,7 +221,8 @@ class AiAnalysisService {
       monthEvents: monthEvents,
     );
 
-    if (apiKey.trim().isEmpty) {
+    final trimmedKey = apiKey.trim();
+    if (trimmedKey.isEmpty) {
       return AiAnalysisResult(
         stats: offlineStats,
         delaySummary: '',
@@ -244,77 +260,253 @@ class AiAnalysisService {
 $rosterLines
 ''';
 
-    final uri = Uri.parse(
-      'https://generativelanguage.googleapis.com/v1beta/models/gemini-2.0-flash:generateContent?key=${Uri.encodeComponent(apiKey.trim())}',
-    );
+    final client = httpClient ?? http.Client();
+    final ownsClient = httpClient == null;
+    try {
+      final response = await _generateWithFallback(
+        client: client,
+        apiKey: trimmedKey,
+        prompt: prompt,
+      );
 
-    final response = await http.post(
-      uri,
-      headers: {'Content-Type': 'application/json'},
-      body: jsonEncode({
-        'contents': [
-          {
-            'parts': [
-              {'text': prompt}
-            ]
+      final decoded = jsonDecode(response.body) as Map<String, dynamic>;
+      final candidates = decoded['candidates'] as List<dynamic>?;
+      final rawText = candidates?.isNotEmpty == true
+          ? ((candidates!.first['content']?['parts'] as List<dynamic>?)
+                  ?.first?['text'] as String?) ??
+              ''
+          : '';
+
+      final cleanedJson = rawText
+          .replaceAll(RegExp(r'^```json\s*', multiLine: true), '')
+          .replaceAll(RegExp(r'^```\s*', multiLine: true), '')
+          .trim();
+
+      try {
+        final parsed = jsonDecode(cleanedJson) as Map<String, dynamic>;
+        final aiTotalMins = (parsed['totalFlightMinutes'] as num?)?.toInt();
+        final aiDelay = (parsed['delaySummary'] as String?)?.trim() ?? '無異常延誤紀錄';
+        final aiSummary = (parsed['summaryText'] as String?)?.trim() ?? rawText;
+        final rawAcMap = parsed['aircraftMinutes'] as Map<String, dynamic>?;
+        final aiAcMinutes = <String, int>{};
+        if (rawAcMap != null) {
+          for (final entry in rawAcMap.entries) {
+            final v = (entry.value as num?)?.toInt();
+            if (v != null && v > 0) aiAcMinutes[entry.key] = v;
           }
-        ],
-        'generationConfig': {
-          'responseMimeType': 'application/json',
-        },
-      }),
-    );
+        }
 
-    if (response.statusCode != 200) {
-      throw Exception('Gemini API 回應失敗 (HTTP ${response.statusCode})');
+        final updatedStats = offlineStats.copyWith(
+          totalFlightMinutes:
+              (aiTotalMins != null && aiTotalMins >= 0) ? aiTotalMins : null,
+          aircraftMinutes: aiAcMinutes.isNotEmpty ? aiAcMinutes : null,
+        );
+
+        return AiAnalysisResult(
+          stats: updatedStats,
+          delaySummary: aiDelay,
+          summaryText: aiSummary,
+          usedGemini: true,
+        );
+      } catch (_) {
+        return AiAnalysisResult(
+          stats: offlineStats,
+          delaySummary: '請參閱下方 AI 分析內容',
+          summaryText: rawText.trim(),
+          usedGemini: true,
+        );
+      }
+    } finally {
+      if (ownsClient) {
+        client.close();
+      }
+    }
+  }
+
+  static Future<http.Response> _generateWithFallback({
+    required http.Client client,
+    required String apiKey,
+    required String prompt,
+  }) async {
+    final payload = jsonEncode({
+      'contents': [
+        {
+          'parts': [
+            {'text': prompt}
+          ]
+        }
+      ],
+      'generationConfig': {
+        'responseMimeType': 'application/json',
+      },
+    });
+
+    final tried = <String>{};
+    http.Response? lastResponse;
+
+    for (final model in defaultCandidateModels) {
+      tried.add(model);
+      final resp = await _postGenerateContent(
+        client: client,
+        apiKey: apiKey,
+        model: model,
+        payload: payload,
+      );
+      if (resp.statusCode == 200) return resp;
+      lastResponse = resp;
+      // Only fall through to another model if this model is not found / retired.
+      if (resp.statusCode != 404) {
+        throw Exception(formatApiError(resp.statusCode, resp.body));
+      }
     }
 
-    final decoded = jsonDecode(response.body) as Map<String, dynamic>;
-    final candidates = decoded['candidates'] as List<dynamic>?;
-    final rawText = candidates?.isNotEmpty == true
-        ? ((candidates!.first['content']?['parts'] as List<dynamic>?)
-                ?.first?['text'] as String?) ??
-            ''
-        : '';
+    // All static candidate models returned 404: query /v1beta/models to find
+    // an active generateContent-capable text model for this API key.
+    final discovered = await _discoverAvailableModels(
+      client: client,
+      apiKey: apiKey,
+    );
+    for (final model in discovered) {
+      if (tried.contains(model)) continue;
+      tried.add(model);
+      final resp = await _postGenerateContent(
+        client: client,
+        apiKey: apiKey,
+        model: model,
+        payload: payload,
+      );
+      if (resp.statusCode == 200) return resp;
+      lastResponse = resp;
+      if (resp.statusCode != 404) {
+        throw Exception(formatApiError(resp.statusCode, resp.body));
+      }
+    }
 
-    final cleanedJson = rawText
-        .replaceAll(RegExp(r'^```json\s*', multiLine: true), '')
-        .replaceAll(RegExp(r'^```\s*', multiLine: true), '')
-        .trim();
+    final status = lastResponse?.statusCode ?? 404;
+    final body = lastResponse?.body ?? '';
+    throw Exception(formatApiError(status, body));
+  }
 
+  static Future<http.Response> _postGenerateContent({
+    required http.Client client,
+    required String apiKey,
+    required String model,
+    required String payload,
+  }) {
+    final uri = Uri.parse(
+      'https://generativelanguage.googleapis.com/v1beta/models/$model:generateContent',
+    );
+    return client
+        .post(
+          uri,
+          headers: {
+            'Content-Type': 'application/json',
+            'x-goog-api-key': apiKey,
+          },
+          body: payload,
+        )
+        .timeout(const Duration(seconds: 45));
+  }
+
+  static Future<List<String>> _discoverAvailableModels({
+    required http.Client client,
+    required String apiKey,
+  }) async {
     try {
-      final parsed = jsonDecode(cleanedJson) as Map<String, dynamic>;
-      final aiTotalMins = (parsed['totalFlightMinutes'] as num?)?.toInt();
-      final aiDelay = (parsed['delaySummary'] as String?)?.trim() ?? '無異常延誤紀錄';
-      final aiSummary = (parsed['summaryText'] as String?)?.trim() ?? rawText;
-      final rawAcMap = parsed['aircraftMinutes'] as Map<String, dynamic>?;
-      final aiAcMinutes = <String, int>{};
-      if (rawAcMap != null) {
-        for (final entry in rawAcMap.entries) {
-          final v = (entry.value as num?)?.toInt();
-          if (v != null && v > 0) aiAcMinutes[entry.key] = v;
-        }
+      final uri = Uri.parse(
+        'https://generativelanguage.googleapis.com/v1beta/models',
+      );
+      final resp = await client.get(
+        uri,
+        headers: {'x-goog-api-key': apiKey},
+      ).timeout(const Duration(seconds: 15));
+      if (resp.statusCode != 200) return const [];
+
+      final decoded = jsonDecode(resp.body) as Map<String, dynamic>;
+      final rawModels = decoded['models'] as List<dynamic>? ?? const [];
+      final candidates = <String>[];
+
+      for (final item in rawModels) {
+        if (item is! Map<String, dynamic>) continue;
+        final fullName = (item['name'] as String? ?? '').trim();
+        if (!fullName.startsWith('models/')) continue;
+        final id = fullName.substring('models/'.length);
+        final methods =
+            (item['supportedGenerationMethods'] as List<dynamic>? ?? const [])
+                .map((e) => e.toString())
+                .toList();
+        if (!methods.contains('generateContent')) continue;
+        if (!_isTextChatGeminiModel(id)) continue;
+        candidates.add(id);
       }
 
-      final updatedStats = offlineStats.copyWith(
-        totalFlightMinutes:
-            (aiTotalMins != null && aiTotalMins >= 0) ? aiTotalMins : null,
-        aircraftMinutes: aiAcMinutes.isNotEmpty ? aiAcMinutes : null,
-      );
-
-      return AiAnalysisResult(
-        stats: updatedStats,
-        delaySummary: aiDelay,
-        summaryText: aiSummary,
-        usedGemini: true,
-      );
+      candidates.sort((a, b) => _modelPriority(a).compareTo(_modelPriority(b)));
+      return candidates;
     } catch (_) {
-      return AiAnalysisResult(
-        stats: offlineStats,
-        delaySummary: '請參閱下方 AI 分析內容',
-        summaryText: rawText.trim(),
-        usedGemini: true,
-      );
+      return const [];
     }
+  }
+
+  static bool _isTextChatGeminiModel(String id) {
+    final lower = id.toLowerCase();
+    if (!lower.startsWith('gemini-')) return false;
+    const excluded = [
+      'embedding',
+      'tts',
+      'image',
+      'live',
+      'audio',
+      'transcribe',
+      'robotics',
+      'decision',
+      'nano-banana',
+      'omni',
+      'deep-research',
+      'antigravity',
+    ];
+    return !excluded.any(lower.contains);
+  }
+
+  static int _modelPriority(String id) {
+    final lower = id.toLowerCase();
+    if (lower.contains('flash-lite')) return 0;
+    if (lower.contains('flash')) return 1;
+    if (lower.contains('helium')) return 2;
+    if (lower.contains('neon')) return 3;
+    if (lower.contains('carbon') || lower.contains('pro')) return 4;
+    return 5;
+  }
+
+  /// Translates Gemini API HTTP status codes and error payloads into clear
+  /// Traditional Chinese guidance.
+  static String formatApiError(int statusCode, String responseBody) {
+    String? apiMessage;
+    try {
+      final decoded = jsonDecode(responseBody);
+      if (decoded is Map<String, dynamic>) {
+        final err = decoded['error'];
+        if (err is Map<String, dynamic> && err['message'] is String) {
+          apiMessage = (err['message'] as String).trim();
+        }
+      }
+    } catch (_) {}
+
+    final lowerMsg = (apiMessage ?? '').toLowerCase();
+    if (statusCode == 400 && lowerMsg.contains('api key')) {
+      return 'Gemini API 金鑰格式無效，請至「設定 → 連接 AI」重新確認並貼上完整金鑰。';
+    }
+    if (statusCode == 401 || statusCode == 403) {
+      return 'Gemini API 金鑰無效或權限不足，請確認已在 Google AI Studio 啟用並未受網域／IP 限制。';
+    }
+    if (statusCode == 404) {
+      return '找不到可用的 Gemini 文字模型（HTTP 404），請確認 API Key 權限或稍後再試。';
+    }
+    if (statusCode == 429) {
+      return 'Gemini API 已達免費額度或每分鐘請求上限（HTTP 429），請稍候片刻再重試。';
+    }
+    if (apiMessage != null && apiMessage.isNotEmpty) {
+      return 'Gemini API 回應失敗 (HTTP $statusCode)：$apiMessage';
+    }
+    return 'Gemini API 回應失敗 (HTTP $statusCode)';
   }
 }

@@ -249,27 +249,33 @@ void main() {
       await tester.tap(find.text('匯入當月班表'));
       await tester.pumpAndSettle();
       expect(find.text('班表匯入與辨識'), findsOneWidget);
+      expect(find.text('選擇班表截圖'), findsOneWidget);
+      expect(find.text('載入範例測試'), findsNothing);
+      expect(find.text('貼上文字測試'), findsNothing);
 
-      await tester.tap(find.text('載入範例測試'));
-      await tester.pumpAndSettle();
-
-      await tester.tap(find.text('存入內建行事曆'));
-      await waitForCondition(
-        tester,
-        () =>
-            controller.events.isNotEmpty &&
-            find.text('已儲存至本機資料庫').evaluate().isNotEmpty,
+      // Verify local import flow into calendar via RosterParser + controller
+      final parsed = RosterParser.parse(
+        rawText: '2026-12-01 JX800\n2026-12-02 DO',
+        codeLookup: controller.flightCodeMap,
+        expandRoundTrips: true,
       );
-
-      // Local save succeeded and prompts whether to upload to cloud
-      expect(controller.events.isNotEmpty, isTrue);
-      expect(find.text('已儲存至本機資料庫'), findsOneWidget);
-      expect(find.text('上傳'), findsOneWidget);
-      expect(find.text('取消'), findsOneWidget);
-
-      // Tap 取消 -> stays on local DB without cloud upload
-      await tester.tap(find.text('取消'));
+      await tester.runAsync(
+        () => controller.importEvents(
+          parsed
+              .where((e) => e.isMatched)
+              .map(
+                (e) => CalendarEvent.fromFlightCode(
+                  date: e.date,
+                  flightCode: e.matchedCode!,
+                ),
+              )
+              .toList(),
+          conflictMode: ImportConflictMode.overwrite,
+          autoSync: false,
+        ),
+      );
       await tester.pumpAndSettle();
+      expect(controller.events.length, greaterThanOrEqualTo(3));
     });
 
     testWidgets(

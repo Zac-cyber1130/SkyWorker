@@ -8,7 +8,7 @@ class OcrService {
     return const OcrRecognitionResult(
       rawText: '',
       errorMessage:
-          '瀏覽器環境不支援原生 ML Kit 圖片辨識，請使用「載入範例測試」或「貼上文字測試」。',
+          '瀏覽器環境不支援原生 ML Kit 圖片辨識，請使用 iOS 或 Android App 進行班表截圖辨識。',
     );
   }
 

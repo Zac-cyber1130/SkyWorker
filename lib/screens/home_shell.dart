@@ -54,8 +54,10 @@ class _HomeShellState extends State<HomeShell> {
 
         final rawBottomInset = MediaQuery.paddingOf(context).bottom;
         final isIos = !kIsWeb && defaultTargetPlatform == TargetPlatform.iOS;
+        // On iOS (home indicator ~34pt), keep a slim ~12pt clearance; on Android
+        // preserve the full system navigation bar height so 3-button bars never overlap.
         final bottomInset =
-            isIos && rawBottomInset > 16 ? rawBottomInset - 14 : rawBottomInset;
+            isIos && rawBottomInset > 14 ? (rawBottomInset - 20).clamp(10.0, 18.0) : rawBottomInset;
 
         return Scaffold(
           body: IndexedStack(
@@ -78,9 +80,10 @@ class _HomeShellState extends State<HomeShell> {
               padding: EdgeInsets.only(bottom: bottomInset),
               child: MediaQuery.removePadding(
                 context: context,
+                removeTop: true,
                 removeBottom: true,
                 child: NavigationBar(
-                  height: 58,
+                  height: 56,
                   selectedIndex: _currentIndex,
                   onDestinationSelected: _switchTab,
                   destinations: const [

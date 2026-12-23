@@ -32,7 +32,6 @@ class _ImportRosterScreenState extends State<ImportRosterScreen> {
 
   String? _selectedImagePath;
   Uint8List? _selectedImageBytes;
-  bool _isSampleMode = false;
   bool _isRecognizing = false;
   bool _isSaving = false;
   List<OcrRosterEntry> _entries = [];
@@ -68,7 +67,6 @@ class _ImportRosterScreenState extends State<ImportRosterScreen> {
       setState(() {
         _selectedImagePath = picked.path;
         _selectedImageBytes = bytes;
-        _isSampleMode = false;
         _isRecognizing = true;
       });
 
@@ -94,7 +92,7 @@ class _ImportRosterScreenState extends State<ImportRosterScreen> {
       } else if (parsed.isEmpty) {
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(
-            content: Text('未能從圖片辨識出日期與航班代碼，請確認截圖清晰度或手動點擊「載入範例測試」'),
+            content: Text('未能從圖片辨識出日期與航班代碼，請確認班表截圖是否完整清晰後重新選取。'),
           ),
         );
       }
@@ -103,87 +101,6 @@ class _ImportRosterScreenState extends State<ImportRosterScreen> {
       setState(() => _isRecognizing = false);
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(content: Text('選擇或辨識截圖失敗：$e')),
-      );
-    }
-  }
-
-  void _loadSampleRoster() {
-    final sampleText = _ocrService.buildSampleRosterText();
-    final parsed = RosterParser.parse(
-      rawText: sampleText,
-      codeLookup: widget.controller.flightCodeMap,
-      expandRoundTrips: true,
-    );
-    setState(() {
-      _selectedImagePath = null;
-      _selectedImageBytes = null;
-      _isSampleMode = true;
-      _entries = parsed;
-    });
-  }
-
-  Future<void> _openPasteRosterTextDialog() async {
-    final now = DateTime.now();
-    final m = now.month.toString().padLeft(2, '0');
-    final textController = TextEditingController(
-      text: '$m/10 JX800\n$m/15 JX032\n$m/16 JX032\n$m/17 JX032\n$m/18 OFF',
-    );
-    final rawText = await showDialog<String>(
-      context: context,
-      builder: (context) {
-        return AlertDialog(
-          title: const Text('貼上班表文字解析'),
-          content: SizedBox(
-            width: double.maxFinite,
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                const Text(
-                  '每行輸入「日期 代碼」（例如 12/15 JX032），系統將自動合併多日班並展開去回程與外站。',
-                ),
-                const SizedBox(height: 10),
-                TextField(
-                  controller: textController,
-                  maxLines: 7,
-                  decoration: const InputDecoration(
-                    border: OutlineInputBorder(),
-                    hintText: '12/10 JX800\n12/15 JX032\n12/16 JX032\n12/17 JX032',
-                  ),
-                ),
-              ],
-            ),
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.of(context).pop(),
-              child: const Text('取消'),
-            ),
-            FilledButton(
-              onPressed: () => Navigator.of(context).pop(textController.text),
-              child: const Text('解析並展開'),
-            ),
-          ],
-        );
-      },
-    );
-    textController.dispose();
-
-    if (rawText == null || rawText.trim().isEmpty || !mounted) return;
-    final parsed = RosterParser.parse(
-      rawText: rawText,
-      codeLookup: widget.controller.flightCodeMap,
-      expandRoundTrips: true,
-    );
-    setState(() {
-      _selectedImagePath = null;
-      _selectedImageBytes = null;
-      _isSampleMode = true;
-      _entries = parsed;
-    });
-    if (parsed.isEmpty) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('未能解析出日期與航班代碼，請確認格式如「12/10 JX800」')),
       );
     }
   }
@@ -488,11 +405,15 @@ class _ImportRosterScreenState extends State<ImportRosterScreen> {
         actions: [
           if (_entries.isNotEmpty)
             TextButton.icon(
+              style: TextButton.styleFrom(
+                foregroundColor:
+                    theme.appBarTheme.foregroundColor ?? Colors.white,
+              ),
               onPressed: () {
                 setState(() {
                   _entries = [];
                   _selectedImagePath = null;
-                  _isSampleMode = false;
+                  _selectedImageBytes = null;
                 });
               },
               icon: const Icon(Icons.clear_all, size: 18),
@@ -560,9 +481,7 @@ class _ImportRosterScreenState extends State<ImportRosterScreen> {
                       errorBuilder: (_, _, _) => const Icon(Icons.broken_image),
                     )
                   : Icon(
-                      _isSampleMode
-                          ? Icons.fact_check_outlined
-                          : Icons.image_outlined,
+                      Icons.image_outlined,
                       size: 30,
                       color: theme.colorScheme.primary,
                     ),
@@ -574,46 +493,19 @@ class _ImportRosterScreenState extends State<ImportRosterScreen> {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
-                  _selectedImagePath != null
-                      ? '已選取班表截圖'
-                      : _isSampleMode
-                          ? '範例／文字班表解析模式'
-                          : '尚未選取班表截圖',
+                  _selectedImagePath != null ? '已選取班表截圖' : '尚未選取班表截圖',
                   style: theme.textTheme.titleSmall?.copyWith(
                     fontWeight: FontWeight.bold,
                   ),
                 ),
-                const SizedBox(height: 6),
-                Wrap(
-                  spacing: 8,
-                  runSpacing: 6,
-                  children: [
-                    FilledButton.icon(
-                      onPressed: _isRecognizing ? null : _pickScreenshot,
-                      icon: const Icon(Icons.photo_library_outlined, size: 18),
-                      label: const Text('選擇班表截圖'),
-                      style: FilledButton.styleFrom(
-                        visualDensity: VisualDensity.compact,
-                      ),
-                    ),
-                    OutlinedButton.icon(
-                      onPressed: _isRecognizing ? null : _loadSampleRoster,
-                      icon: const Icon(Icons.auto_awesome, size: 16),
-                      label: const Text('載入範例測試'),
-                      style: OutlinedButton.styleFrom(
-                        visualDensity: VisualDensity.compact,
-                      ),
-                    ),
-                    OutlinedButton.icon(
-                      onPressed:
-                          _isRecognizing ? null : _openPasteRosterTextDialog,
-                      icon: const Icon(Icons.edit_note, size: 16),
-                      label: const Text('貼上文字測試'),
-                      style: OutlinedButton.styleFrom(
-                        visualDensity: VisualDensity.compact,
-                      ),
-                    ),
-                  ],
+                const SizedBox(height: 8),
+                FilledButton.icon(
+                  onPressed: _isRecognizing ? null : _pickScreenshot,
+                  icon: const Icon(Icons.photo_library_outlined, size: 18),
+                  label: const Text('選擇班表截圖'),
+                  style: FilledButton.styleFrom(
+                    visualDensity: VisualDensity.compact,
+                  ),
                 ),
               ],
             ),

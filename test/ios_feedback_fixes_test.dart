@@ -1,15 +1,19 @@
+import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
 import 'dart:ui' as ui;
 
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
 import 'package:flight_roster_sync/data/local_database.dart';
 import 'package:flight_roster_sync/main.dart';
 import 'package:flight_roster_sync/models/calendar_event.dart';
+import 'package:flight_roster_sync/services/ai_analysis_service.dart';
 import 'package:flight_roster_sync/services/cloud_sync_service.dart';
 import 'package:flight_roster_sync/services/ocr_recognition_result.dart';
 import 'package:flight_roster_sync/services/roster_parser.dart';
@@ -88,13 +92,24 @@ void main() {
       expect(controller.isCrewMode, isTrue);
       expect(controller.isEmailVerified, isTrue);
 
-      await tester.pumpWidget(FlightRosterSyncApp(controller: controller));
+      await tester.pumpWidget(
+        MediaQuery(
+          data: const MediaQueryData(
+            size: Size(393, 852),
+            padding: EdgeInsets.only(top: 59, bottom: 34),
+          ),
+          child: FlightRosterSyncApp(controller: controller),
+        ),
+      );
       await tester.pumpAndSettle();
 
-      // Fix #1: NavigationBar uses compact height 58 & simplified Calendar title
+      // Fix #1: NavigationBar uses compact height 56 and NEVER re-inserts the
+      // 59pt top status-bar safe area above the icons!
       expect(find.text('飛行行事曆'), findsWidgets);
-      final navBar = tester.widget<NavigationBar>(find.byType(NavigationBar));
-      expect(navBar.height, 58);
+      final navBarFinder = find.byType(NavigationBar);
+      final navBar = tester.widget<NavigationBar>(navBarFinder);
+      expect(navBar.height, 56);
+      expect(tester.getSize(navBarFinder).height, 56);
 
       // Fix #3: Open 設定 -> 使用模式 -> Logout button right beside 組員模式
       await tester.tap(find.text('設定'));
@@ -406,6 +421,210 @@ void main() {
       expect(parsedText, contains('2027-01-25 JX032'));
       expect(parsedText, contains('2027-01-27 JX703'));
       expect(parsedText, contains('2027-01-31 DO'));
+    });
+
+    test(
+        'excludes day numbers above DO bars and strips glued day digits (prevents DO02 / DO03)',
+        () {
+      const w = 700;
+      const h = 450;
+      const colW = 100;
+      final rgba = Uint8List(w * h * 4);
+      for (var i = 0; i < rgba.length; i += 4) {
+        rgba[i] = 255;
+        rgba[i + 1] = 255;
+        rgba[i + 2] = 255;
+        rgba[i + 3] = 255;
+      }
+
+      // Draw Week 1 (2026-12-27 .. 2027-01-02) and Week 2 (2027-01-03 .. 2027-01-09)
+      // with bar height 30px (y=185..215 and y=335..365) and day numbers 18px above band.y0
+      // (the exact geometry that previously caused DO + 02 -> DO02!).
+      final boxes = <OcrTextBox>[
+        const OcrTextBox(
+            text: '2027.JAN', boundingBox: Rect.fromLTWH(300, 40, 100, 24)),
+      ];
+
+      void drawCell(int rowY, int col, int r, int g, int b, String dayNum,
+          String barLabel) {
+        final x0 = col * colW + 4;
+        final x1 = (col + 1) * colW - 5;
+        _fillRect(rgba, w, h, x0, rowY, x1, rowY + 30, r, g, b);
+        // Day number sits just above the bar (center at rowY - 16)
+        boxes.add(OcrTextBox(
+          text: dayNum,
+          boundingBox: Rect.fromLTWH(x0 + 35, rowY - 24, 24, 16),
+        ));
+        // Duty label inside the bar
+        boxes.add(OcrTextBox(
+          text: barLabel,
+          boundingBox: Rect.fromLTWH(x0 + 20, rowY + 7, 50, 16),
+        ));
+      }
+
+      // Week 1: Sat 01/02 has day number "02" directly above "DO"
+      drawCell(185, 0, 168, 168, 168, '27', 'DO');
+      drawCell(185, 1, 12, 90, 152, '28', 'AIC');
+      drawCell(185, 2, 12, 90, 152, '29', 'AIC');
+      drawCell(185, 3, 146, 12, 13, '30', 'JX870|OKA');
+      drawCell(185, 4, 12, 90, 152, '31', 'AIC');
+      drawCell(185, 5, 168, 168, 168, '01', 'HDO01'); // even if ML Kit glues it!
+      drawCell(185, 6, 168, 168, 168, '02', 'DO');
+
+      // Week 2: Sun 01/03 has glued "DO03" & Wed 01/06 has separate "06" + "DO"
+      drawCell(335, 0, 168, 168, 168, '03', 'DO03');
+      drawCell(335, 1, 101, 101, 101, '04', 'CCD');
+      drawCell(335, 2, 101, 101, 101, '05', 'CCD');
+      drawCell(335, 3, 168, 168, 168, '06', 'DO');
+      drawCell(335, 4, 146, 12, 13, '07', 'JX804|NRT');
+      drawCell(335, 5, 146, 12, 13, '08', 'JX805|TPE');
+      drawCell(335, 6, 168, 168, 168, '09', 'DO');
+
+      final rosterText = StarluxGridParser.tryParseToRosterText(
+        rgbaBytes: rgba,
+        width: w,
+        height: h,
+        rawText: '2027.JAN',
+        textBoxes: boxes,
+      );
+
+      expect(rosterText, isNotNull);
+      expect(rosterText, contains('2027-01-01 HDO'));
+      expect(rosterText, contains('2027-01-02 DO'));
+      expect(rosterText, contains('2027-01-03 DO'));
+      expect(rosterText, contains('2027-01-06 DO'));
+      expect(rosterText, isNot(contains('DO02')));
+      expect(rosterText, isNot(contains('DO03')));
+      expect(rosterText, isNot(contains('HDO01')));
+    });
+  });
+
+  group('iOS feedback round 2: Gemini AI 404 model fallback & duty stats', () {
+    test('computeStats classifies HDO as offDay and CCD/MTM as dutyStandbyDays',
+        () {
+      final stats = AiAnalysisService.computeStats(
+        year: 2027,
+        month: 1,
+        monthEvents: const [
+          CalendarEvent(dateKey: '2027-01-01', code: 'HDO', title: '國定假日休假'),
+          CalendarEvent(dateKey: '2027-01-02', code: 'DO', title: '休假'),
+          CalendarEvent(dateKey: '2027-01-04', code: 'CCD', title: '地面值勤'),
+          CalendarEvent(dateKey: '2027-01-19', code: 'MTM', title: '會議'),
+          CalendarEvent(
+            dateKey: '2027-01-07',
+            code: 'JX804',
+            title: '星宇航空 JX 804',
+            origin: 'TPE',
+            destination: 'NRT',
+            duration: '3 小時 15 分鐘',
+            notes: 'A350-900',
+          ),
+        ],
+      );
+
+      expect(stats.offDays, 2);
+      expect(stats.dutyStandbyDays, 2);
+      expect(stats.flightLegs, 1);
+      expect(stats.flightDays, 1);
+    });
+
+    test(
+        'automatically falls back via /v1beta/models discovery when static models return HTTP 404',
+        () async {
+      final requestedPaths = <String>[];
+      final mockClient = MockClient((request) async {
+        requestedPaths.add('${request.method} ${request.url.path}');
+        expect(request.headers['x-goog-api-key'], 'test-api-key');
+
+        if (request.method == 'GET' && request.url.path == '/v1beta/models') {
+          return http.Response(
+            jsonEncode({
+              'models': [
+                {
+                  'name': 'models/gemini-embedding-2',
+                  'supportedGenerationMethods': ['embedContent'],
+                },
+                {
+                  'name': 'models/gemini-future-flash-lite',
+                  'supportedGenerationMethods': ['generateContent'],
+                },
+              ],
+            }),
+            200,
+          );
+        }
+
+        if (request.url.path.contains('gemini-future-flash-lite')) {
+          return http.Response(
+            jsonEncode({
+              'candidates': [
+                {
+                  'content': {
+                    'parts': [
+                      {
+                        'text': jsonEncode({
+                          'totalFlightMinutes': 420,
+                          'delaySummary': '本月已完成航班準點率佳',
+                          'aircraftMinutes': {'A350-900': 420},
+                          'summaryText': '1. 飛行狀況良好',
+                        }),
+                      }
+                    ],
+                  },
+                }
+              ],
+            }),
+            200,
+            headers: {'content-type': 'application/json; charset=utf-8'},
+          );
+        }
+
+        return http.Response(
+          jsonEncode({
+            'error': {'message': 'Model not found'},
+          }),
+          404,
+        );
+      });
+
+      final result = await AiAnalysisService.analyzeMonth(
+        year: 2027,
+        month: 1,
+        monthEvents: const [
+          CalendarEvent(
+            dateKey: '2027-01-07',
+            code: 'JX804',
+            title: '星宇航空 JX 804',
+            duration: '3 小時 15 分鐘',
+          ),
+        ],
+        apiKey: 'test-api-key',
+        httpClient: mockClient,
+      );
+
+      expect(result.usedGemini, isTrue);
+      expect(result.stats.totalFlightMinutes, 420);
+      expect(result.delaySummary, contains('準點'));
+      expect(
+        requestedPaths,
+        contains('GET /v1beta/models'),
+      );
+      expect(
+        requestedPaths,
+        contains('POST /v1beta/models/gemini-future-flash-lite:generateContent'),
+      );
+    });
+
+    test('formatApiError translates 403 and 429 into clear Chinese messages',
+        () {
+      expect(
+        AiAnalysisService.formatApiError(403, '{"error":{"message":"Forbidden"}}'),
+        contains('金鑰無效或權限不足'),
+      );
+      expect(
+        AiAnalysisService.formatApiError(429, '{"error":{"message":"Quota exceeded"}}'),
+        contains('免費額度'),
+      );
     });
   });
 }

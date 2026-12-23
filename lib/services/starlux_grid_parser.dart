@@ -127,11 +127,17 @@ class StarluxGridParser {
       final segments = _segmentBand(rgbaBytes, width, height, band);
 
       for (final seg in segments) {
+        final expectedDay = (seg.colStart == seg.colEnd &&
+                seg.colStart >= 0 &&
+                seg.colStart < weekDates.length)
+            ? weekDates[seg.colStart].day
+            : null;
         final code = _extractCodeForSegment(
           band: band,
           segment: seg,
           colW: colW,
           textBoxes: textBoxes,
+          expectedDay: expectedDay,
         );
         if (code == null || code.isEmpty) continue;
 
@@ -478,18 +484,32 @@ class StarluxGridParser {
     return true;
   }
 
+  static final RegExp _pureDayNumberRegex = RegExp(r'^\d{1,2}$');
+
+  static final RegExp _gluedDutyDayRegex = RegExp(
+    r'\b(HDO|DO|OFF|AIC|CCD|MTM|SBY|STBY|REST|TRN|RDO|AL|SL)\s*(\d{1,2})\b',
+    caseSensitive: false,
+  );
+
   static String? _extractCodeForSegment({
     required _BarBand band,
     required _BarSegment segment,
     required double colW,
     required List<OcrTextBox> textBoxes,
+    int? expectedDay,
   }) {
     final xMin = segment.colStart * colW - colW * 0.08;
     final xMax = (segment.colEnd + 1) * colW + colW * 0.08;
-    final yMin = band.y0 - band.height * 0.65;
-    final yMax = band.y1 + band.height * 0.65;
+    // Keep vertical sampling tight to the colored bar itself so the calendar
+    // day number sitting just above band.y0 (e.g. "02" above "DO") is excluded.
+    final yMin = band.y0 - band.height * 0.12;
+    final yMax = band.y1 + band.height * 0.12;
 
     final matched = textBoxes.where((box) {
+      final trimmed = box.text.trim();
+      if (trimmed.isEmpty || _pureDayNumberRegex.hasMatch(trimmed)) {
+        return false;
+      }
       final cx = box.boundingBox.center.dx;
       final cy = box.boundingBox.center.dy;
       return cx >= xMin && cx <= xMax && cy >= yMin && cy <= yMax;
@@ -498,7 +518,11 @@ class StarluxGridParser {
 
     final combined = matched.map((b) => b.text.trim()).join(' ').trim();
     if (combined.isNotEmpty) {
-      final normalized = _normalizeBarCode(combined);
+      final normalized = _normalizeBarCode(
+        combined,
+        color: segment.color,
+        expectedDay: expectedDay,
+      );
       if (normalized != null) return normalized;
     }
 
@@ -510,7 +534,11 @@ class StarluxGridParser {
     return null;
   }
 
-  static String? _normalizeBarCode(String raw) {
+  static String? _normalizeBarCode(
+    String raw, {
+    required _BarColor color,
+    int? expectedDay,
+  }) {
     final upper = raw.toUpperCase().replaceAll(RegExp(r'\s+'), ' ').trim();
 
     // Common OCR digit/letter confusions for duty codes
@@ -519,9 +547,36 @@ class StarluxGridParser {
         .replaceAll(RegExp(r'\bHD0\b'), 'HDO')
         .replaceAll(RegExp(r'\b0FF\b'), 'OFF');
 
+    // Guard against ML Kit merging a duty code with the adjacent/above day
+    // number into a single token like "DO02", "DO 03", or "HDO01".
+    final gluedDuty = _gluedDutyDayRegex.firstMatch(dutyNormalized);
+    if (gluedDuty != null && color != _BarColor.red) {
+      final duty = gluedDuty.group(1)!;
+      final trailingNum = int.tryParse(gluedDuty.group(2) ?? '');
+      if (trailingNum != null &&
+          (expectedDay == null ||
+              trailingNum == expectedDay ||
+              (trailingNum >= 1 && trailingNum <= 31))) {
+        return duty;
+      }
+    }
+
+    // For non-flight colored bars (gray DO/HDO/CCD/MTM, blue AIC, green SHxx),
+    // always prioritize duty-code matching before flight-number patterns.
+    if (color != _BarColor.red) {
+      final dutyMatch = _dutyCodeRegex.firstMatch(dutyNormalized);
+      if (dutyMatch != null) {
+        return dutyMatch.group(1)!.replaceAll(RegExp(r'\s+'), '');
+      }
+    }
+
     final flightMatch = _flightCodeRegex.firstMatch(dutyNormalized);
     if (flightMatch != null) {
-      return flightMatch.group(1)!.replaceAll(RegExp(r'\s+'), '');
+      final candidate = flightMatch.group(1)!.replaceAll(RegExp(r'\s+'), '');
+      // Never treat DO/AL/SL + 2-digit day number as a flight code.
+      if (!RegExp(r'^(DO|AL|SL)\d{1,2}$').hasMatch(candidate)) {
+        return candidate;
+      }
     }
 
     final dutyMatch = _dutyCodeRegex.firstMatch(dutyNormalized);

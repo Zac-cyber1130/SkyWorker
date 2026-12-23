@@ -1,18 +1,18 @@
 # SkyWorker（飛行班表小幫手）專案進度表
 
-> 盤點日期：2026-12-22（實機測試回饋修正完成）｜版本：`v1.6.0-dev`｜分支：`main`
-> 實測結果：`flutter analyze` 0 issues、`flutter test` 19/19 通過（含真實星宇 `2027.JAN` 月曆截圖像素解析、跨週／跨月／跨年配對展開、iOS/Android UI 與登出流程）、`flutter build web` 通過、`assets/default_flight_codes.json` 有效（119 筆，含 `HDO`/`CCD`/`MTM`）
+> 盤點日期：2026-12-23（實機測試第 2 輪回饋修正完成）｜版本：`v1.6.1-dev`｜分支：`main`
+> 實測結果：`flutter analyze` 0 issues、`flutter test` 23/23 通過（含真實星宇 `2027.JAN` 月曆截圖像素解析、防日期沾黏 `DO02`/`DO03` 回歸、模擬 iPhone 59pt 頂部安全區底部列高度 `56dp` 驗證、Gemini API 404 自動偵測模型備援）、`flutter build web` 通過、`assets/default_flight_codes.json` 有效（119 筆，含 `HDO`/`CCD`/`MTM`）
 
 ## 📊 總覽
 
 | 狀態 | 項目數 | 說明 |
 |---|---|---|
-| ✅ 已完成 | 31 | 核心功能、Firebase 三平台（Web / iOS / Android）實機設定、GitHub Actions 三平台建置（Pages / `.ipa` / `.apk`）、v1.5.0 去回程展開、裝置端星宇月曆格線＋色條 OCR（P4）與 iOS/Android 實機回饋修正 |
+| ✅ 已完成 | 31 | 核心功能、Firebase 三平台（Web / iOS / Android）實機設定、GitHub Actions 三平台建置（Pages / `.ipa` / `.apk`）、v1.5.0 去回程展開、裝置端星宇月曆格線＋色條 OCR（P4）、Gemini 404 自動模型探索與 iOS/Android 兩輪實機回饋修正 |
 | 🟡 進行中 | 0 | 原進行中項目（P1–P5）已全數落地 |
 | ⬜ 未完成 | 4 | 上架設定（N4）、資料備份匯出（N5）、多語系（N6）、錯誤追蹤（N8）（CI 已落地為 D31） |
 | 🔧 待改善 | 6 | 中文 ML Kit 辨識（I3）、外站時數精算（I4）、Gemini API Key 安全儲存（I5）、時區處理（I7）、套件升級（I8）、原型收斂（I9） |
 
-**整體完成度（實測評估）**：程式碼完成度約 **88–92%**｜實機端對端可用度約 **85–90%**（iOS / Android / Web 三平台皆已具備真實 Firebase 雲端共享與裝置端星宇月曆格線 OCR）
+**整體完成度（實測評估）**：程式碼完成度約 **90–93%**｜實機端對端可用度約 **88–92%**（iOS / Android / Web 三平台皆已具備真實 Firebase 雲端共享、裝置端星宇月曆格線 OCR 與自動容錯 Gemini AI 分析）
 
 ```mermaid
 flowchart LR
@@ -35,12 +35,12 @@ flowchart LR
 | D6 | 匯入 | 選圖 → ML Kit 文字辨識 → 日期＋代碼解析 → 已知／未知代碼比對 | `ocr_service.dart`、`roster_parser.dart` |
 | D7 | 匯入 | 未定義代碼可現場建立新代碼並重新比對 | `import_roster_screen.dart` |
 | D8 | 匯入 | 日期衝突偵測（覆蓋／保留並新增） | `import_roster_screen.dart`、`roster_controller.dart` |
-| D9 | 統計 | 當月飛時、航段、飛行天數、休假／勤務天數、外站時數 | `flight_stats_screen.dart` |
+| D9 | 統計 | 當月飛時、航段、飛行天數、休假（含 `HDO`）／勤務（含 `CCD`/`MTM`）天數、外站時數 | `flight_stats_screen.dart`、`ai_analysis_service.dart` |
 | D10 | 統計 | 各機型累積時數（`X小時Y分` / `X天Y小時Z分`） | `ai_analysis_service.dart` |
-| D11 | AI | Gemini API 當月分析並回寫統計欄、API Key 本機儲存 | `ai_analysis_service.dart` |
+| D11 | AI | Gemini API 當月分析並回寫統計欄：升級至最新模型（`gemini-3.5-flash-lite` → `gemini-helium` → `gemini-2.5-flash-lite`）＋ `x-goog-api-key` Header ＋ HTTP 404 自動查詢 `/v1beta/models` 切換可用模型 ＋ 中文錯誤提示 | `ai_analysis_service.dart`、`flight_stats_screen.dart` |
 | D12 | 介面 | 三套航空主題（星宇金／長榮綠／華航藍）切換並持久化 | `app_theme.dart`、`settings_screen.dart` |
-| D13 | 介面 | 底部導覽（精簡高度 `58`，iOS 收斂留白、Android 保留三鍵列安全區）、設定頁 Icon 選單、App Logo | `home_shell.dart`、`app_theme.dart` |
-| D14 | 品質 | 單元測試＋Widget 流程測試（19/19 通過）、`flutter analyze` 0 issues | `test/widget_test.dart`、`test/pairing_and_ocr_test.dart`、`test/ios_feedback_fixes_test.dart` |
+| D13 | 介面 | 底部導覽（精簡高度 `56`，同時移除 `removeTop: true` 修正 iOS 59pt／Android 狀態列上方多餘白框；iOS 收斂底部留白、Android 保留三鍵列安全區）、設定頁 Icon 選單、App Logo | `home_shell.dart`、`app_theme.dart` |
+| D14 | 品質 | 單元測試＋Widget 流程測試（23/23 通過）、`flutter analyze` 0 issues | `test/widget_test.dart`、`test/pairing_and_ocr_test.dart`、`test/ios_feedback_fixes_test.dart` |
 | D15 | 雲端共享 | **Firebase 雲端後端整合**：導入 `firebase_core` / `cloud_firestore` / `firebase_auth`，完成 `shared_rosters/{inviteCode}` 讀寫、Firestore `snapshots()` 即時訂閱、離線快取與安全規則（`allow get`／禁 `list`／`ownerUid` 保護） | `cloud_sync_service.dart`、`main.dart`、`firestore.rules` |
 | D16 | 身分與權限 | **首次組員／親友模式引導 ＋ 匿名＆直接 Email 註冊／登入與登出**：支援直接匿名開始、首次直接註冊新 Email 或登入既有帳號（修正 Firebase `invalid-credential` 中文錯誤提示），並於「設定 → 使用模式」組員模式旁提供「登出」按鈕 | `onboarding_screen.dart`、`settings_screen.dart`、`roster_controller.dart`、`cloud_sync_service.dart` |
 | D17 | 雲端共享 | **專屬 6 碼安全邀請碼（`SKY-XXXXXX`）與撤銷重設**：`Random.secure()` ＋ Firestore Transaction 防撞碼，支援於設定頁一鍵撤銷舊碼並重設新碼 | `cloud_sync_service.dart`、`settings_screen.dart` |
@@ -49,13 +49,13 @@ flowchart LR
 | D20 | 配對（原 P1） | **去回程自動展開**：`RosterParser.expandRoundTrips` 依 `returnCode` 展開單日來回（去＋回）、兩日班（去／回）、三日以上多日班（去＋`LAYOVER`＋回），並支援已明確成對去回程綁定不重複展開 | `roster_parser.dart`、`ocr_roster_entry.dart` |
 | D21 | 配對（原 P2） | **`pairingId` 寫入與月曆一格兩行顯示**：匯入預覽顯示去／回程／外站標籤並寫入 `pairingId`／起迄日；月曆格改為兩行顯示（無 overflow）、高亮同趟配對日，明細標題顯示整趟日期區間 | `import_roster_screen.dart`、`calendar_screen.dart` |
 | D22 | 配對（原 P3） | **跨週／跨月／跨年相鄰航班合併與完整匯入**：相鄰日期合併採 UTC 日曆日差計算，自動跨週、跨月、跨年（12→1 月年份遞增）且完整保留跨月日期 | `roster_parser.dart` |
-| D23 | 匯入（原 I2） | **移除 OCR 失敗靜默回傳假班表**：辨識空白或非行動裝置時回傳空結果與明確錯誤提示，避免誤存假資料；保留手動「載入範例測試」與「貼上文字測試」按鈕 | `ocr_service.dart`、`import_roster_screen.dart` |
+| D23 | 匯入（原 I2） | **正式化班表匯入介面與移除測試按鈕**：移除 OCR 失敗靜默回傳假班表、移除「載入範例測試」與「貼上文字測試」開發用按鈕，並修正深色 AppBar 右上角「清除」按鈕亮色對比 | `ocr_service.dart`、`import_roster_screen.dart` |
 | D24 | 開發工具（原 I10） | **預覽伺服器啟動容錯**：`tools/roster_ocr.py` 改為延遲載入 `pytesseract` / `Pillow`，未安裝 Tesseract 環境下 `tools/preview_server.py` 仍可正常啟動 UI 與 API | `tools/roster_ocr.py` |
-| D25 | 品質（原 I6） | **補齊自動化單元與 Widget 測試**：新增 `pairing_and_ocr_test.dart` 與 `ios_feedback_fixes_test.dart`（19/19 通過） | `test/pairing_and_ocr_test.dart`、`test/ios_feedback_fixes_test.dart` |
+| D25 | 品質（原 I6） | **補齊自動化單元與 Widget 測試**：新增 `pairing_and_ocr_test.dart` 與 `ios_feedback_fixes_test.dart`（23/23 通過） | `test/pairing_and_ocr_test.dart`、`test/ios_feedback_fixes_test.dart` |
 | D26 | 雲端設定（原 P5） | **Web / iOS / Android 三平台 Firebase 完整接通**：已配置 `lib/firebase_options.dart`、`ios/Runner/GoogleService-Info.plist`、`android/app/google-services.json` 與 Android `com.google.gms.google-services` Gradle 外掛 | `lib/firebase_options.dart`、`ios/Runner/GoogleService-Info.plist`、`android/app/google-services.json` |
-| D27 | 辨識（原 P4） | **裝置端星宇月曆格線＋色條 OCR 落地**：實作純 Dart `StarluxGridParser`，結合 `dart:ui` 像素色條偵測（紅／藍／綠／淺灰／深灰與無縫跨日條）與 ML Kit 元素座標，離線精準解析 5/6 週星宇班表（含跨週多日班與月底單日週）並補齊 `HDO`/`CCD`/`MTM` | `lib/services/starlux_grid_parser.dart`、`lib/services/ocr_service_io.dart` |
-| D28 | iOS 介面與帳號 | **iOS 實測回饋修正**：收斂底部導覽列過大留白（高度 `58`）、首次組員設定頁支援直接註冊新 Email 或登入既有帳號、於「設定 → 使用模式」組員模式旁新增登出按鈕 | `home_shell.dart`、`app_theme.dart`、`onboarding_screen.dart`、`settings_screen.dart` |
-| D29 | Android 介面 | **Android 實測回饋修正**：簡化行事曆標題為「飛行行事曆」避免截斷 `...`；全 App 底部彈窗與底部操作列補齊 `SafeArea(top: false)` / `MediaQuery.paddingOf(context).bottom`，解決 Android 15 Edge-to-Edge 三鍵導覽列遮擋按鈕問題 | `calendar_screen.dart`、`settings_screen.dart`、`import_roster_screen.dart`、`event_editor_sheet.dart`、`flight_code_editor_sheet.dart` |
+| D27 | 辨識（原 P4） | **裝置端星宇月曆格線＋色條 OCR 落地與日期防沾黏**：實作純 Dart `StarluxGridParser`，結合 `dart:ui` 像素色條偵測與 ML Kit 元素座標，離線精準解析 5/6 週星宇班表（含跨週多日班與月底單日週）；收斂垂直取樣框、依色條顏色分流並剝離日期沾黏（修正 `DO02`/`DO03` 問題） | `lib/services/starlux_grid_parser.dart`、`lib/services/ocr_service_io.dart` |
+| D28 | iOS 介面與帳號 | **iOS 實測兩輪回饋修正**：移除底部列誤帶入之 59pt 頂部安全區白框（高度 `56`）、首次組員設定頁支援直接註冊新 Email 或登入既有帳號、於「設定 → 使用模式」組員模式旁新增登出按鈕 | `home_shell.dart`、`app_theme.dart`、`onboarding_screen.dart`、`settings_screen.dart` |
+| D29 | Android 介面 | **Android 實測回饋修正**：簡化行事曆標題為「飛行行事曆」避免截斷 `...`；修正底部列頂部多餘狀態列留白並保留三鍵列安全區；全 App 底部彈窗與底部操作列補齊 `SafeArea(top: false)` / `MediaQuery.paddingOf(context).bottom` | `calendar_screen.dart`、`home_shell.dart`、`settings_screen.dart`、`import_roster_screen.dart`、`event_editor_sheet.dart` |
 | D30 | 跨平台 Web | **Flutter Web 支援與 GitHub Pages 部署**：新增 `web/` PWA 設定、瀏覽器 `localStorage` 資料庫層與條件匯入，支援 iPhone Safari 直接開啟驗證 | `web/`、`local_database_web.dart`、`ocr_service_web.dart` |
 | D31 | CI / 建置（原 N7） | **三平台 GitHub Actions 自動化建置**：`deploy-web.yml`（analyze + test + Web Pages）、`build-ios-ipa.yml`（macOS 26 / Xcode 26 打包 `.ipa` 含 ML Kit 資源）、`build-android-apk.yml`（JDK 21 + R8 規則產出 `.apk`） | `.github/workflows/*.yml`、`android/app/proguard-rules.pro` |
 
@@ -84,7 +84,7 @@ flowchart LR
 |---|---|---|---|---|
 | I3 | 🟠 | ML Kit 只用 Latin script | 中文標題、日期格式辨識受限（星宇英文格線班表已可完整辨識） | 視需求加入 Chinese recognizer |
 | I4 | 🟠 | 外站時數為粗估 | `layoverDays × 24`，非實際落地到起飛間隔 | 依實際起降時間（含時區）計算 |
-| I5 | 🟠 | Gemini API Key 明碼存 SQLite | 安全性不足；URL query 帶 key（`ai_analysis_service.dart`） | 改用 `flutter_secure_storage`；改用 header 傳遞 |
+| I5 | 🟠 | Gemini API Key 明碼存 SQLite | 本機儲存未加密（已改為 `x-goog-api-key` Header 傳遞，不再出現於 URL） | 改用 `flutter_secure_storage` |
 | I7 | 🟢 | 時區處理 | 起降時間未考慮外站時區 | 代碼資料加入時區欄位 |
 | I8 | 🟢 | 套件版本 | 17 個套件有新版超出版本限制 | 定期 `flutter pub outdated` 評估升級 |
 | I9 | 🟢 | 原型與 App 雙軌維護 | `tools/` 與 `lib/` 邏輯重複，易不同步 | 功能移植完成後將原型定位為測試工具或移除 |

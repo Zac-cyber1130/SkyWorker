@@ -54,7 +54,8 @@ class _FlightStatsScreenState extends State<FlightStatsScreen> {
       setState(() => _aiResult = result);
     } catch (e) {
       if (!mounted) return;
-      setState(() => _aiError = e.toString());
+      final msg = e.toString().replaceFirst(RegExp(r'^Exception:\s*'), '');
+      setState(() => _aiError = msg);
     } finally {
       if (mounted) setState(() => _isAnalyzing = false);
     }

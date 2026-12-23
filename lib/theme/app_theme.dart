@@ -114,7 +114,7 @@ class AppTheme {
         scrolledUnderElevation: 1,
       ),
       navigationBarTheme: NavigationBarThemeData(
-        height: 58,
+        height: 56,
         backgroundColor: Colors.white,
         indicatorColor: navIndicator,
         labelBehavior: NavigationDestinationLabelBehavior.alwaysShow,
