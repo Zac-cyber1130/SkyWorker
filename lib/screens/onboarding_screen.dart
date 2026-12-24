@@ -166,7 +166,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
           icon: Icons.favorite_outline,
           title: '親友模式',
           subtitle:
-              '完全免註冊、免登入！進入主畫面後輸入組員邀請碼，透過 Firebase Firestore 即時自動同步與手動更新雲端班表。',
+              '完全免註冊、免登入！進入主畫面後輸入組員邀請碼，每次開啟 App 自動同步一次，亦可隨時手動更新雲端班表。',
           badge: '免登入訂閱',
           enabled: !_isBusy,
           onTap: _selectFamilyMode,

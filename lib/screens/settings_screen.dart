@@ -75,7 +75,7 @@ class SettingsScreen extends StatelessWidget {
                     : Icons.flight_takeoff,
                 title: '使用模式',
                 subtitle: controller.isFamilyMode
-                    ? '目前：親友模式（免登入訂閱，支援自動＋手動同步）'
+                    ? '目前：親友模式（免登入訂閱，開啟 App 自動同步＋手動同步）'
                     : controller.isEmailVerified
                         ? '目前：組員模式 · 已綁定 ${controller.ownerEmail}'
                         : '目前：組員模式（匿名／離線使用，建議綁定 Email）',
@@ -87,9 +87,9 @@ class SettingsScreen extends StatelessWidget {
                 subtitle: controller.isFamilyMode
                     ? controller.subscriptions.isEmpty
                         ? '尚未訂閱組員班表（點擊輸入 SKY-XXXXXX 邀請碼）'
-                        : '已訂閱 ${controller.subscriptions.length} 位組員 · 支援自動與手動同步'
+                        : '已訂閱 ${controller.subscriptions.length} 位組員 · 開啟 App 自動同步一次'
                     : controller.subscriptions.isEmpty
-                        ? '我的邀請碼：${controller.ownerShareCode}（Firebase 雲端即時訂閱）'
+                        ? '我的邀請碼：${controller.ownerShareCode}（Firebase 雲端訂閱同步）'
                         : '已訂閱 ${controller.subscriptions.length} 位親友 · 邀請碼 ${controller.ownerShareCode}',
                 onTap: () => _openShareSheet(context),
               ),
@@ -97,8 +97,8 @@ class SettingsScreen extends StatelessWidget {
                 icon: Icons.auto_awesome_outlined,
                 title: '連接 AI (API KEY)',
                 subtitle: controller.geminiApiKey.isEmpty
-                    ? '設定 Google Gemini API Key 以分析當月飛行狀況'
-                    : '已設定 Google Gemini API Key（點擊管理或執行分析）',
+                    ? '加密儲存 Google Gemini API Key 以分析當月飛行狀況'
+                    : '已安全儲存 Google Gemini API Key（點擊管理或清除）',
                 onTap: () => _openAiSettingsSheet(context),
               ),
               _SettingsMenuCard(
@@ -289,7 +289,7 @@ class SettingsScreen extends StatelessWidget {
                           style: TextStyle(fontWeight: FontWeight.bold),
                         ),
                         subtitle: const Text(
-                          '免登入訂閱組員班表，支援 Firebase Firestore 即時自動同步與手動同步',
+                          '免登入訂閱組員班表，每次開啟 App 自動同步一次，亦可隨時手動同步',
                         ),
                         trailing: controller.isFamilyMode
                             ? const Icon(Icons.check_circle)
@@ -527,6 +527,7 @@ class SettingsScreen extends StatelessWidget {
     final subscribeCtrl = TextEditingController();
     var autoSync = controller.autoCloudSync;
     var isPublishing = false;
+    var isPullingOwner = false;
     var isSyncingSubs = false;
 
     await showModalBottomSheet<void>(
@@ -564,7 +565,7 @@ class SettingsScreen extends StatelessWidget {
                     ),
                     const SizedBox(height: 6),
                     Text(
-                      '組員產生專屬 6 碼固定邀請碼（SKY-XXXXXX）後，親友免登入輸入一次即可透過 Firebase Firestore 即時自動同步，亦可隨時手動同步雲端。',
+                      '組員產生專屬 6 碼固定邀請碼（SKY-XXXXXX）後，親友免登入輸入一次即可於每次開啟 App 時自動同步一次，亦可隨時手動同步雲端。',
                       style: Theme.of(context).textTheme.bodySmall,
                     ),
                     const SizedBox(height: 14),
@@ -707,7 +708,7 @@ class SettingsScreen extends StatelessWidget {
                                     setModalState(() => autoSync = v),
                               ),
                               FilledButton.icon(
-                                onPressed: isPublishing
+                                onPressed: isPublishing || isPullingOwner
                                     ? null
                                     : () async {
                                         setModalState(
@@ -751,6 +752,67 @@ class SettingsScreen extends StatelessWidget {
                                   minimumSize: const Size.fromHeight(44),
                                 ),
                               ),
+                              if (controller.isFirebaseReady) ...[
+                                const SizedBox(height: 8),
+                                OutlinedButton.icon(
+                                  onPressed: isPublishing || isPullingOwner
+                                      ? null
+                                      : () async {
+                                          setModalState(
+                                              () => isPullingOwner = true);
+                                          try {
+                                            final profile = await controller
+                                                .syncMyRosterFromCloud();
+                                            if (!context.mounted) return;
+                                            setModalState(() {});
+                                            ScaffoldMessenger.of(context)
+                                                .showSnackBar(
+                                              SnackBar(
+                                                content: Text(
+                                                  profile == null
+                                                      ? '雲端尚無此帳號的已發佈班表，請先在有資料的裝置按「發佈並驗證雲端」'
+                                                      : '已從雲端同步我的班表（邀請碼 ${profile.inviteCode}，共 ${profile.events.length} 筆行程）',
+                                                ),
+                                              ),
+                                            );
+                                          } catch (e) {
+                                            if (!context.mounted) return;
+                                            ScaffoldMessenger.of(context)
+                                                .showSnackBar(
+                                              SnackBar(
+                                                content: Text('雲端同步失敗：$e'),
+                                              ),
+                                            );
+                                          } finally {
+                                            if (context.mounted) {
+                                              setModalState(
+                                                () => isPullingOwner = false,
+                                              );
+                                            }
+                                          }
+                                        },
+                                  icon: isPullingOwner
+                                      ? const SizedBox(
+                                          width: 16,
+                                          height: 16,
+                                          child: CircularProgressIndicator(
+                                            strokeWidth: 2,
+                                          ),
+                                        )
+                                      : const Icon(
+                                          Icons.cloud_download_outlined,
+                                          size: 18,
+                                        ),
+                                  label: Text(
+                                    isPullingOwner ? '從雲端同步中...' : '從雲端下載我的班表',
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                  ),
+                                  style: OutlinedButton.styleFrom(
+                                    minimumSize: const Size.fromHeight(42),
+                                  ),
+                                ),
+                              ],
                             ],
                           ),
                         ),
@@ -799,7 +861,7 @@ class SettingsScreen extends StatelessWidget {
                                 ScaffoldMessenger.of(context).showSnackBar(
                                   SnackBar(
                                     content: Text(
-                                      '已成功訂閱「${sub.ownerName}」的班表（已啟用即時同步）',
+                                      '已成功訂閱「${sub.ownerName}」的班表（開啟 App 時自動同步）',
                                     ),
                                   ),
                                 );
@@ -943,7 +1005,7 @@ class SettingsScreen extends StatelessWidget {
                   ),
                   const SizedBox(height: 6),
                   Text(
-                    'AI 功能專門用於分析當月班表的「飛行狀況、外站天數、飛行時數、飛行機型種類」。金鑰僅儲存於本機裝置。',
+                    'AI 功能用於分析當月班表與 AI 視覺辨識；金鑰以系統安全加密區（flutter_secure_storage）儲存在本機。注意：透過 API 傳送之班表資料可能依 AI 廠商條款被利用並用於訓練 AI，請確認知悉後再使用。',
                     style: Theme.of(context).textTheme.bodySmall,
                   ),
                   const SizedBox(height: 14),
@@ -987,7 +1049,7 @@ class SettingsScreen extends StatelessWidget {
                             Navigator.of(context).pop();
                             ScaffoldMessenger.of(context).showSnackBar(
                               const SnackBar(
-                                content: Text('已儲存 Google Gemini API Key'),
+                                content: Text('已加密儲存 Google Gemini API Key'),
                               ),
                             );
                           }
@@ -1031,17 +1093,63 @@ class SettingsScreen extends StatelessWidget {
             ),
           ],
         ),
-        content: const Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text('FlightRoster Sync · v1.7.0'),
-            SizedBox(height: 8),
-            Text('• 離線本機代碼資料庫版本：${LocalDatabase.bundledCodesVersion}'),
-            Text('• 支援星宇月曆截圖 OCR 與內建行事曆管理'),
-            Text('• 支援 Google Gemini AI 當月班表飛行分析'),
-            Text('• 支援 Firebase Firestore 專屬邀請碼（SKY-XXXXXX）與即時／手動訂閱同步'),
-          ],
+        content: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const Text('FlightRoster Sync · v1.7.0'),
+              const SizedBox(height: 8),
+              const Text('• 離線本機代碼資料庫版本：${LocalDatabase.bundledCodesVersion}'),
+              const Text('• 支援星宇月曆截圖 OCR 與內建行事曆管理'),
+              const Text('• 支援 Google Gemini AI 當月班表飛行分析（金鑰加密儲存於本機安全區）'),
+              const Text('• 支援 Firebase Firestore 專屬邀請碼（SKY-XXXXXX），親友端每次開啟 App 自動同步一次並支援手動同步'),
+              const SizedBox(height: 12),
+              Container(
+                width: double.infinity,
+                padding: const EdgeInsets.all(10),
+                decoration: BoxDecoration(
+                  color: Colors.amber.shade50,
+                  borderRadius: BorderRadius.circular(10),
+                  border: Border.all(color: Colors.amber.shade300),
+                ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      children: [
+                        Icon(
+                          Icons.warning_amber_rounded,
+                          size: 16,
+                          color: Colors.amber.shade900,
+                        ),
+                        const SizedBox(width: 6),
+                        Expanded(
+                          child: Text(
+                            'AI API 使用注意事項',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: theme.textTheme.labelLarge?.copyWith(
+                              color: Colors.amber.shade900,
+                              fontWeight: FontWeight.bold,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 4),
+                    Text(
+                      '使用「AI 班表分析」或「AI 視覺辨識」時，班表內容或截圖將透過您提供的 API Key 傳送至外部 AI 廠商（如 Google Gemini）處理。依各 AI 廠商政策（特別是免費額度方案），傳送之資料可能會被 AI 廠商利用並用於訓練 AI 模型。請確認您已充分知悉並接受此事項後再使用 AI 功能；若不希望上傳資料，請維持純離線模式。',
+                      style: theme.textTheme.bodySmall?.copyWith(
+                        color: Colors.brown.shade900,
+                        height: 1.45,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
         ),
         actions: [
           TextButton(

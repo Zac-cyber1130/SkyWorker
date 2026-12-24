@@ -105,13 +105,13 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      // Fix #1: NavigationBar uses compact height 56 and NEVER re-inserts the
-      // 59pt top status-bar safe area above the icons!
+      // Fix #1: NavigationBar uses height 60 (with slim top padding) and NEVER
+      // re-inserts the 59pt top status-bar safe area above the icons!
       expect(find.text('飛行行事曆'), findsWidgets);
       final navBarFinder = find.byType(NavigationBar);
       final navBar = tester.widget<NavigationBar>(navBarFinder);
-      expect(navBar.height, 56);
-      expect(tester.getSize(navBarFinder).height, 56);
+      expect(navBar.height, 60);
+      expect(tester.getSize(navBarFinder).height, 60);
 
       // Fix #3: Open 設定 -> 使用模式 -> Logout button right beside 組員模式
       await tester.tap(find.text('設定'));

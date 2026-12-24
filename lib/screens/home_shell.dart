@@ -74,16 +74,27 @@ class _HomeShellState extends State<HomeShell> {
               ),
             ],
           ),
-          bottomNavigationBar: ColoredBox(
-            color: Colors.white,
+          bottomNavigationBar: DecoratedBox(
+            decoration: BoxDecoration(
+              color: Colors.white,
+              border: Border(
+                top: BorderSide(
+                  color: Theme.of(context)
+                      .colorScheme
+                      .outlineVariant
+                      .withValues(alpha: 0.45),
+                  width: 0.5,
+                ),
+              ),
+            ),
             child: Padding(
-              padding: EdgeInsets.only(bottom: bottomInset),
+              padding: EdgeInsets.only(top: 4, bottom: bottomInset),
               child: MediaQuery.removePadding(
                 context: context,
                 removeTop: true,
                 removeBottom: true,
                 child: NavigationBar(
-                  height: 56,
+                  height: 60,
                   selectedIndex: _currentIndex,
                   onDestinationSelected: _switchTab,
                   destinations: const [

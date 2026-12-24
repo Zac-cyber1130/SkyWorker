@@ -200,16 +200,26 @@ class CalendarEvent {
     };
   }
 
+  /// Serialization without local SQLite `id` to avoid primary-key collisions
+  /// when importing or restoring events across devices / Web.
+  Map<String, Object?> toInsertMap() {
+    final map = toMap();
+    map.remove('id');
+    return map;
+  }
+
   factory CalendarEvent.fromMap(Map<String, Object?> map) {
     final rawAllDay = map['is_all_day'];
-    final isAllDay = rawAllDay == true || rawAllDay == 1;
+    final isAllDay = rawAllDay == true || rawAllDay == 1 || rawAllDay == '1';
+    final rawId = map['id'];
+    final parsedId = rawId is num ? rawId.toInt() : int.tryParse('$rawId');
     return CalendarEvent(
-      id: map['id'] as int?,
-      dateKey: map['date_key'] as String? ?? '',
-      code: (map['code'] as String? ?? '').trim().toUpperCase(),
-      pairingId: map['pairing_id'] as String? ?? '',
-      pairingStartDate: map['pairing_start_date'] as String? ?? '',
-      pairingEndDate: map['pairing_end_date'] as String? ?? '',
+      id: parsedId,
+      dateKey: map['date_key']?.toString() ?? '',
+      code: (map['code']?.toString() ?? '').trim().toUpperCase(),
+      pairingId: map['pairing_id']?.toString() ?? '',
+      pairingStartDate: map['pairing_start_date']?.toString() ?? '',
+      pairingEndDate: map['pairing_end_date']?.toString() ?? '',
       airline: map['airline'] as String? ?? '',
       title: map['title'] as String? ?? '',
       origin: map['origin'] as String? ?? '',

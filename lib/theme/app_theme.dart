@@ -218,7 +218,7 @@ class AppTheme {
         ),
       ),
       navigationBarTheme: NavigationBarThemeData(
-        height: 56,
+        height: 60,
         backgroundColor: Colors.white,
         indicatorColor: navIndicator,
         labelBehavior: NavigationDestinationLabelBehavior.alwaysShow,

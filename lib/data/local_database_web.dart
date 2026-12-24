@@ -179,6 +179,13 @@ class LocalDatabase {
     _persistToStorage();
   }
 
+  Future<void> deleteSetting(String key) async {
+    await _ensureInitialized();
+    if (_settings.remove(key) != null) {
+      _persistToStorage();
+    }
+  }
+
   // -------------------- Shared Subscriptions --------------------
 
   Future<List<SharedSubscription>> getAllSubscriptions() async {
@@ -305,6 +312,16 @@ class LocalDatabase {
       _events.removeWhere((e) => dateKeys.contains(e.dateKey));
     }
 
+    for (final event in events) {
+      _events.add(event.copyWith(id: _nextEventId++));
+    }
+    _persistToStorage();
+    return events.length;
+  }
+
+  Future<int> replaceAllCalendarEvents(List<CalendarEvent> events) async {
+    await _ensureInitialized();
+    _events.clear();
     for (final event in events) {
       _events.add(event.copyWith(id: _nextEventId++));
     }

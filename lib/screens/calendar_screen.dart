@@ -316,7 +316,7 @@ class _CalendarScreenState extends State<CalendarScreen> {
                 ),
                 const SizedBox(height: 2),
                 Text(
-                  '請至「設定 → 共享行事曆」輸入組員邀請碼（SKY-XXXXXX）即可即時自動同步。',
+                  '請至「設定 → 共享行事曆」輸入組員邀請碼（SKY-XXXXXX），每次開啟 App 將自動同步一次，亦可隨時手動更新。',
                   style: theme.textTheme.bodySmall,
                 ),
               ],

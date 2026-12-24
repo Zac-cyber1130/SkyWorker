@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/foundation.dart';
 
 import '../data/local_database.dart';
@@ -6,6 +8,7 @@ import '../models/flight_code.dart';
 import '../models/shared_subscription.dart';
 import '../services/ai_analysis_service.dart';
 import '../services/cloud_sync_service.dart';
+import '../services/secure_storage_service.dart';
 import '../theme/app_theme.dart';
 
 enum AppUserMode {
@@ -55,12 +58,17 @@ class SubscriptionSyncSummary {
 class RosterController extends ChangeNotifier {
   final LocalDatabase _db;
   final CloudSyncService _cloudSync;
+  final SecureStorageService _secureStorage;
+
+  bool _disposed = false;
 
   RosterController({
     LocalDatabase? database,
     CloudSyncService? cloudSync,
+    SecureStorageService? secureStorage,
   })  : _db = database ?? LocalDatabase(),
-        _cloudSync = cloudSync ?? CloudSyncService();
+        _cloudSync = cloudSync ?? CloudSyncService(),
+        _secureStorage = secureStorage ?? SecureStorageService();
 
   bool _isLoading = true;
   bool get isLoading => _isLoading;
@@ -134,26 +142,48 @@ class RosterController extends ChangeNotifier {
 
   Map<String, List<CalendarEvent>> _activeEventsByDate = {};
 
+  void _safeNotify() {
+    if (!_disposed) {
+      notifyListeners();
+    }
+  }
+
   Future<void> initialize() async {
     _isLoading = true;
-    notifyListeners();
+    _safeNotify();
     try {
       await _reloadAll();
     } finally {
       _isLoading = false;
-      notifyListeners();
+      _safeNotify();
     }
+    // Perform one-time cloud sync per app launch without blocking local UI load.
+    unawaited(_syncCloudOnceOnLaunch());
   }
 
   Future<void> _reloadAll() async {
     final settings = await _db.getAllSettings();
     _appMode = AppUserModeX.fromKey(settings['app_mode']);
     _themeStyle = AppThemeStyleX.fromKey(settings['theme_style']);
-    _geminiApiKey = settings['gemini_api_key'] ?? '';
     _ownerDisplayName = settings['owner_display_name'] ?? '我的飛行班表';
     _ownerEmail = settings['owner_email'] ?? _cloudSync.currentUserEmail ?? '';
     _autoCloudSync = (settings['auto_cloud_sync'] ?? '1') == '1';
     _lastPublishedAt = settings['last_published_at'] ?? '';
+
+    // Load Gemini API key from encrypted flutter_secure_storage and migrate/wipe
+    // any legacy plaintext copy from SQLite / localStorage.
+    var secureKey = await _secureStorage.readGeminiApiKey();
+    final legacyPlaintextKey = (settings['gemini_api_key'] ?? '').trim();
+    if (legacyPlaintextKey.isNotEmpty) {
+      if (secureKey.isEmpty) {
+        await _secureStorage.writeGeminiApiKey(legacyPlaintextKey);
+        secureKey = legacyPlaintextKey;
+      }
+      await _db.deleteSetting('gemini_api_key');
+    } else if (settings.containsKey('gemini_api_key')) {
+      await _db.deleteSetting('gemini_api_key');
+    }
+    _geminiApiKey = secureKey;
 
     var code = settings['owner_share_code'] ?? '';
     if (!CloudSyncService.isValidInviteCode(code)) {
@@ -173,20 +203,99 @@ class RosterController extends ChangeNotifier {
     }
 
     _rebuildEventIndex();
-    _startRealtimeSubscriptions();
   }
 
-  void _startRealtimeSubscriptions() {
-    for (final sub in _subscriptions) {
-      _cloudSync.subscribeRealtimeRoster(sub.inviteCode, _handleRealtimeUpdate);
+  /// One-time cloud sync executed once on each app launch (replaces continuous
+  /// Firestore `snapshots()` listeners to avoid excessive cloud reads, and
+  /// ensures Web / multi-device crew accounts pull their latest cloud roster).
+  Future<void> _syncCloudOnceOnLaunch() async {
+    if (_disposed) return;
+
+    if (_appMode == AppUserMode.crew && _cloudSync.isFirebaseReady) {
+      try {
+        await syncMyRosterFromCloud(onlyIfNewerOrEmpty: true);
+      } catch (_) {
+        // Offline-safe: keep local cached events.
+      }
+    }
+
+    if (_disposed) return;
+
+    if (_subscriptions.isNotEmpty) {
+      try {
+        await refreshSubscriptions();
+      } catch (_) {
+        // Offline-safe: keep local cached subscriptions.
+      }
     }
   }
 
-  Future<void> _handleRealtimeUpdate(SharedSubscription updated) async {
-    await _db.saveSubscription(updated);
-    _subscriptions = await _db.getAllSubscriptions();
-    _rebuildEventIndex();
-    notifyListeners();
+  bool _isCloudTimestampNewer(String cloudIso, String localIso) {
+    final c = cloudIso.trim();
+    final l = localIso.trim();
+    if (c.isEmpty) return false;
+    if (l.isEmpty) return true;
+    final cDt = DateTime.tryParse(c);
+    final lDt = DateTime.tryParse(l);
+    if (cDt != null && lDt != null) {
+      return cDt.isAfter(lDt);
+    }
+    return c.compareTo(l) > 0;
+  }
+
+  /// Pulls the authenticated crew user's cloud roster from Firebase Firestore.
+  /// Useful on Web/multi-device launch or when manually tapping "從雲端同步".
+  Future<CloudOwnerProfile?> syncMyRosterFromCloud({
+    bool onlyIfNewerOrEmpty = false,
+  }) async {
+    if (!_cloudSync.isFirebaseReady) return null;
+
+    final profile = await _cloudSync.fetchCloudOwnerProfile(
+      preferredCode: _ownerShareCode,
+      preferServer: true,
+    );
+    if (profile == null || _disposed) return null;
+
+    var changed = false;
+
+    if (profile.inviteCode.isNotEmpty &&
+        profile.inviteCode != _ownerShareCode) {
+      _ownerShareCode = profile.inviteCode;
+      await _db.setSetting('owner_share_code', _ownerShareCode);
+      changed = true;
+    }
+    if (profile.ownerName.isNotEmpty &&
+        profile.ownerName != _ownerDisplayName) {
+      _ownerDisplayName = profile.ownerName;
+      await _db.setSetting('owner_display_name', _ownerDisplayName);
+      changed = true;
+    }
+    if (profile.ownerEmail.isNotEmpty && profile.ownerEmail != _ownerEmail) {
+      _ownerEmail = profile.ownerEmail;
+      await _db.setSetting('owner_email', _ownerEmail);
+      changed = true;
+    }
+
+    final shouldReplaceEvents = !onlyIfNewerOrEmpty
+        ? (profile.events.isNotEmpty ||
+            _isCloudTimestampNewer(profile.updatedAt, _lastPublishedAt))
+        : (profile.events.isNotEmpty &&
+            (_events.isEmpty ||
+                _isCloudTimestampNewer(profile.updatedAt, _lastPublishedAt)));
+
+    if (shouldReplaceEvents) {
+      await _db.replaceAllCalendarEvents(profile.events);
+      _events = await _db.getAllCalendarEvents();
+      _lastPublishedAt = profile.updatedAt;
+      await _db.setSetting('last_published_at', _lastPublishedAt);
+      _rebuildEventIndex();
+      changed = true;
+    }
+
+    if (changed) {
+      _safeNotify();
+    }
+    return profile;
   }
 
   // -------------------- Onboarding & Auth --------------------
@@ -198,7 +307,7 @@ class RosterController extends ChangeNotifier {
       _activeSubscriptionCode = _subscriptions.first.inviteCode;
     }
     _rebuildEventIndex();
-    notifyListeners();
+    _safeNotify();
   }
 
   Future<void> enterCrewModeAnonymously() async {
@@ -222,7 +331,7 @@ class RosterController extends ChangeNotifier {
     _appMode = AppUserMode.crew;
     _activeSubscriptionCode = null;
     _rebuildEventIndex();
-    notifyListeners();
+    _safeNotify();
   }
 
   Future<void> switchAppMode(AppUserMode mode) async {
@@ -235,7 +344,8 @@ class RosterController extends ChangeNotifier {
 
   /// Binds the current anonymous Firebase user to Email/Password, directly
   /// registers a new Email account, or signs into an existing Email account on
-  /// a new device to restore the original `SKY-XXXXXX` invite code and cloud roster.
+  /// a new device / Web to restore the original `SKY-XXXXXX` invite code and
+  /// cloud roster.
   Future<CloudOwnerProfile> bindOrSignInCrewEmail({
     required String email,
     required String password,
@@ -268,15 +378,12 @@ class RosterController extends ChangeNotifier {
     await _db.setSetting('last_published_at', _lastPublishedAt);
 
     if (profile.restoredFromCloud && profile.events.isNotEmpty) {
-      await _db.importCalendarEvents(
-        profile.events,
-        conflictMode: ImportConflictMode.overwrite,
-      );
+      await _db.replaceAllCalendarEvents(profile.events);
       _events = await _db.getAllCalendarEvents();
     }
 
     _rebuildEventIndex();
-    notifyListeners();
+    _safeNotify();
     return profile;
   }
 
@@ -383,14 +490,20 @@ class RosterController extends ChangeNotifier {
 
   Future<void> setGeminiApiKey(String key) async {
     _geminiApiKey = key.trim();
-    await _db.setSetting('gemini_api_key', _geminiApiKey);
-    notifyListeners();
+    if (_geminiApiKey.isEmpty) {
+      await _secureStorage.deleteGeminiApiKey();
+    } else {
+      await _secureStorage.writeGeminiApiKey(_geminiApiKey);
+    }
+    // Never store Gemini API key in plaintext SQLite / localStorage.
+    await _db.deleteSetting('gemini_api_key');
+    _safeNotify();
   }
 
   Future<int> syncBundledDefaultCodes() async {
     final count = await _db.syncBundledDefaultCodes(overwriteExisting: true);
     _flightCodes = await _db.getAllFlightCodes();
-    notifyListeners();
+    _safeNotify();
     return count;
   }
 
@@ -410,7 +523,7 @@ class RosterController extends ChangeNotifier {
   void selectCalendarOwner(String? subscriptionInviteCode) {
     _activeSubscriptionCode = subscriptionInviteCode;
     _rebuildEventIndex();
-    notifyListeners();
+    _safeNotify();
   }
 
   Future<void> updateShareProfile({
@@ -422,7 +535,7 @@ class RosterController extends ChangeNotifier {
     _autoCloudSync = autoSync;
     await _db.setSetting('owner_display_name', _ownerDisplayName);
     await _db.setSetting('auto_cloud_sync', autoSync ? '1' : '0');
-    notifyListeners();
+    _safeNotify();
   }
 
   Future<SharedSubscription> publishMyRoster() async {
@@ -445,7 +558,7 @@ class RosterController extends ChangeNotifier {
     );
     _lastPublishedAt = published.updatedAt;
     await _db.setSetting('last_published_at', _lastPublishedAt);
-    notifyListeners();
+    _safeNotify();
     return published;
   }
 
@@ -481,7 +594,7 @@ class RosterController extends ChangeNotifier {
     if (result.success && result.subscription != null) {
       _lastPublishedAt = result.subscription!.updatedAt;
       await _db.setSetting('last_published_at', _lastPublishedAt);
-      notifyListeners();
+      _safeNotify();
     }
     return result;
   }
@@ -490,29 +603,28 @@ class RosterController extends ChangeNotifier {
     final normalized = inviteCode.trim().toUpperCase();
     if (normalized.isEmpty) return null;
 
-    final fetched = await _cloudSync.fetchSubscribedRoster(normalized);
+    final fetched = await _cloudSync.fetchSubscribedRoster(
+      normalized,
+      preferServer: true,
+    );
     if (fetched == null) return null;
 
     await _db.saveSubscription(fetched);
     _subscriptions = await _db.getAllSubscriptions();
-    _cloudSync.subscribeRealtimeRoster(
-      fetched.inviteCode,
-      _handleRealtimeUpdate,
-    );
 
     if (_appMode == AppUserMode.family && _activeSubscriptionCode == null) {
       _activeSubscriptionCode = fetched.inviteCode;
     }
 
     _rebuildEventIndex();
-    notifyListeners();
+    _safeNotify();
     return fetched;
   }
 
-  /// Manually pulls the latest cloud rosters for all subscriptions (fallback
-  /// in case Realtime auto-sync misses an update or the device was offline).
+  /// Pulls the latest cloud rosters for all subscriptions once (triggered
+  /// automatically once per app launch and on manual refresh tap).
   Future<SubscriptionSyncSummary> refreshSubscriptions() async {
-    if (_subscriptions.isEmpty) {
+    if (_disposed || _subscriptions.isEmpty) {
       return const SubscriptionSyncSummary(
         totalCount: 0,
         syncedCount: 0,
@@ -521,7 +633,7 @@ class RosterController extends ChangeNotifier {
     }
 
     _isSyncingSubscriptions = true;
-    notifyListeners();
+    _safeNotify();
 
     var synced = 0;
     var failed = 0;
@@ -529,8 +641,13 @@ class RosterController extends ChangeNotifier {
 
     try {
       for (final sub in List<SharedSubscription>.from(_subscriptions)) {
+        if (_disposed) break;
         try {
-          final latest = await _cloudSync.fetchSubscribedRoster(sub.inviteCode);
+          final latest = await _cloudSync.fetchSubscribedRoster(
+            sub.inviteCode,
+            preferServer: true,
+          );
+          if (_disposed) break;
           if (latest != null) {
             await _db.saveSubscription(latest);
             synced++;
@@ -543,8 +660,10 @@ class RosterController extends ChangeNotifier {
           lastError = e.toString();
         }
       }
-      _subscriptions = await _db.getAllSubscriptions();
-      _rebuildEventIndex();
+      if (!_disposed) {
+        _subscriptions = await _db.getAllSubscriptions();
+        _rebuildEventIndex();
+      }
       return SubscriptionSyncSummary(
         totalCount: _subscriptions.length,
         syncedCount: synced,
@@ -553,7 +672,7 @@ class RosterController extends ChangeNotifier {
       );
     } finally {
       _isSyncingSubscriptions = false;
-      notifyListeners();
+      _safeNotify();
     }
   }
 
@@ -571,7 +690,7 @@ class RosterController extends ChangeNotifier {
       _activeSubscriptionCode = _subscriptions.first.inviteCode;
     }
     _rebuildEventIndex();
-    notifyListeners();
+    _safeNotify();
   }
 
   Future<void> _autoSyncIfEnabled() async {
@@ -601,7 +720,7 @@ class RosterController extends ChangeNotifier {
     );
     _events = await _db.getAllCalendarEvents();
     _rebuildEventIndex();
-    notifyListeners();
+    _safeNotify();
     if (autoSync) {
       await _autoSyncIfEnabled();
     }
@@ -611,20 +730,20 @@ class RosterController extends ChangeNotifier {
   Future<void> saveFlightCode(FlightCode code) async {
     await _db.upsertFlightCode(code);
     _flightCodes = await _db.getAllFlightCodes();
-    notifyListeners();
+    _safeNotify();
   }
 
   Future<void> deleteFlightCode(int id) async {
     await _db.deleteFlightCode(id);
     _flightCodes = await _db.getAllFlightCodes();
-    notifyListeners();
+    _safeNotify();
   }
 
   Future<void> saveCalendarEvent(CalendarEvent event) async {
     await _db.saveCalendarEvent(event);
     _events = await _db.getAllCalendarEvents();
     _rebuildEventIndex();
-    notifyListeners();
+    _safeNotify();
     await _autoSyncIfEnabled();
   }
 
@@ -632,12 +751,13 @@ class RosterController extends ChangeNotifier {
     await _db.deleteCalendarEvent(id);
     _events = await _db.getAllCalendarEvents();
     _rebuildEventIndex();
-    notifyListeners();
+    _safeNotify();
     await _autoSyncIfEnabled();
   }
 
   @override
   void dispose() {
+    _disposed = true;
     _cloudSync.disposeRealtimeListeners();
     _db.close();
     super.dispose();

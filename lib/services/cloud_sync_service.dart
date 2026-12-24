@@ -102,11 +102,30 @@ class CloudSyncService {
   bool get isEmailVerifiedUser =>
       currentUserEmail != null && currentUserEmail!.trim().isNotEmpty;
 
-  /// Ensures an active Firebase Auth session (signs in anonymously if needed).
-  Future<User?> ensureAnonymousSession() async {
+  /// Resolves the currently persisted Firebase Auth user, waiting briefly for
+  /// async Web IndexedDB session restoration when `auth.currentUser` is not
+  /// yet populated right after page load.
+  Future<User?> resolveCurrentUser() async {
     final auth = this.auth;
     if (auth == null) return null;
     if (auth.currentUser != null) return auth.currentUser;
+    try {
+      return await auth.authStateChanges().first.timeout(
+            const Duration(seconds: 3),
+            onTimeout: () => auth.currentUser,
+          );
+    } catch (_) {
+      return auth.currentUser;
+    }
+  }
+
+  /// Ensures an active Firebase Auth session (waits for persisted Web session
+  /// first so it never overwrites a signed-in Email user with an anonymous UID).
+  Future<User?> ensureAnonymousSession() async {
+    final auth = this.auth;
+    if (auth == null) return null;
+    final existing = await resolveCurrentUser();
+    if (existing != null) return existing;
     final cred = await auth.signInAnonymously();
     return cred.user;
   }
@@ -129,6 +148,15 @@ class CloudSyncService {
       };
     }
     return error.toString();
+  }
+
+  Future<void> _refreshAuthToken(User? user) async {
+    if (user == null) return;
+    try {
+      await user.getIdToken(true);
+    } catch (_) {
+      // Offline-safe: continue with existing token.
+    }
   }
 
   /// Binds an anonymous Firebase user to Email/Password (preserving `ownerUid`
@@ -155,7 +183,7 @@ class CloudSyncService {
       );
     }
 
-    final current = auth.currentUser;
+    final current = await resolveCurrentUser();
     final credential = EmailAuthProvider.credential(
       email: normalizedEmail,
       password: password,
@@ -164,15 +192,17 @@ class CloudSyncService {
     if (isRegistering) {
       if (current != null && current.isAnonymous) {
         try {
-          await current.linkWithCredential(credential);
+          final linked = await current.linkWithCredential(credential);
+          await _refreshAuthToken(linked.user ?? auth.currentUser);
           return;
         } on FirebaseAuthException catch (e) {
           if (e.code == 'email-already-in-use' ||
               e.code == 'credential-already-in-use') {
-            await auth.signInWithEmailAndPassword(
+            final signedIn = await auth.signInWithEmailAndPassword(
               email: normalizedEmail,
               password: password,
             );
+            await _refreshAuthToken(signedIn.user ?? auth.currentUser);
             return;
           }
           rethrow;
@@ -180,17 +210,19 @@ class CloudSyncService {
       }
 
       try {
-        await auth.createUserWithEmailAndPassword(
+        final created = await auth.createUserWithEmailAndPassword(
           email: normalizedEmail,
           password: password,
         );
+        await _refreshAuthToken(created.user ?? auth.currentUser);
         return;
       } on FirebaseAuthException catch (e) {
         if (e.code == 'email-already-in-use') {
-          await auth.signInWithEmailAndPassword(
+          final signedIn = await auth.signInWithEmailAndPassword(
             email: normalizedEmail,
             password: password,
           );
+          await _refreshAuthToken(signedIn.user ?? auth.currentUser);
           return;
         }
         rethrow;
@@ -199,10 +231,11 @@ class CloudSyncService {
 
     // Explicit sign-in mode: always sign in directly (Firebase Email Enumeration
     // Protection returns `invalid-credential` instead of `user-not-found`).
-    await auth.signInWithEmailAndPassword(
+    final signedIn = await auth.signInWithEmailAndPassword(
       email: normalizedEmail,
       password: password,
     );
+    await _refreshAuthToken(signedIn.user ?? auth.currentUser);
   }
 
   /// Signs out of the current Firebase Auth session (if any).
@@ -212,13 +245,138 @@ class CloudSyncService {
     await auth.signOut();
   }
 
+  /// Fetches the signed-in crew user's cloud roster profile from Firestore
+  /// (preferring fresh server data on Web/mobile to avoid stale IndexedDB cache,
+  /// and selecting the richest / most recently updated document when multiple
+  /// invite codes exist for the same `ownerUid`).
+  Future<CloudOwnerProfile?> fetchCloudOwnerProfile({
+    String? preferredCode,
+    bool preferServer = true,
+  }) async {
+    final firestore = this.firestore;
+    final auth = this.auth;
+    if (firestore == null || auth == null) return null;
+
+    final user = await resolveCurrentUser();
+    if (user == null) return null;
+    final uid = user.uid;
+    final email = user.email ?? '';
+
+    QuerySnapshot<Map<String, dynamic>>? query;
+    final ownerQuery = firestore
+        .collection(collectionSharedRosters)
+        .where('ownerUid', isEqualTo: uid);
+    Future<QuerySnapshot<Map<String, dynamic>>?> runOwnerQuery() async {
+      if (preferServer) {
+        try {
+          return await ownerQuery.get(const GetOptions(source: Source.server));
+        } on FirebaseException catch (e) {
+          if (e.code == 'permission-denied') rethrow;
+          return await ownerQuery.get();
+        } catch (_) {
+          return await ownerQuery.get();
+        }
+      }
+      return await ownerQuery.get();
+    }
+
+    try {
+      query = await runOwnerQuery();
+    } on FirebaseException catch (e) {
+      if (e.code == 'permission-denied') {
+        await _refreshAuthToken(user);
+        await Future<void>.delayed(const Duration(milliseconds: 250));
+        try {
+          query = await runOwnerQuery();
+        } catch (_) {
+          query = null;
+        }
+      } else {
+        query = null;
+      }
+    } catch (_) {
+      query = null;
+    }
+
+    final candidates = <CloudOwnerProfile>[];
+    if (query != null) {
+      for (final doc in query.docs) {
+        final data = doc.data();
+        final sub = _parseFirestoreDoc(doc.id, data);
+        candidates.add(
+          CloudOwnerProfile(
+            inviteCode: sub.inviteCode,
+            ownerName: sub.ownerName,
+            ownerEmail: (data['ownerEmail'] as String?)?.trim().isNotEmpty == true
+                ? (data['ownerEmail'] as String).trim()
+                : email,
+            updatedAt: sub.updatedAt,
+            events: sub.events,
+            restoredFromCloud: true,
+          ),
+        );
+      }
+    }
+
+    // Direct document fallback by preferredCode (uses `allow get: if true`
+    // in case list query hits a transient Web auth-token propagation delay).
+    final normalizedPreferred = (preferredCode ?? '').trim().toUpperCase();
+    if (candidates.isEmpty && isValidInviteCode(normalizedPreferred)) {
+      try {
+        final docRef = firestore
+            .collection(collectionSharedRosters)
+            .doc(normalizedPreferred);
+        DocumentSnapshot<Map<String, dynamic>> snap;
+        if (preferServer) {
+          try {
+            snap = await docRef.get(const GetOptions(source: Source.server));
+          } catch (_) {
+            snap = await docRef.get();
+          }
+        } else {
+          snap = await docRef.get();
+        }
+        final data = snap.data();
+        if (snap.exists && data != null && data['ownerUid'] == uid) {
+          final sub = _parseFirestoreDoc(snap.id, data);
+          candidates.add(
+            CloudOwnerProfile(
+              inviteCode: sub.inviteCode,
+              ownerName: sub.ownerName,
+              ownerEmail:
+                  (data['ownerEmail'] as String?)?.trim().isNotEmpty == true
+                      ? (data['ownerEmail'] as String).trim()
+                      : email,
+              updatedAt: sub.updatedAt,
+              events: sub.events,
+              restoredFromCloud: true,
+            ),
+          );
+        }
+      } catch (_) {
+        // Ignore fallback error and return null below.
+      }
+    }
+
+    if (candidates.isEmpty) return null;
+    candidates.sort((a, b) {
+      // Prefer documents that actually contain roster events over empty shells,
+      // then newest updatedAt timestamp.
+      final aHasEvents = a.events.isNotEmpty ? 1 : 0;
+      final bHasEvents = b.events.isNotEmpty ? 1 : 0;
+      if (aHasEvents != bHasEvents) return bHasEvents.compareTo(aHasEvents);
+      return b.updatedAt.compareTo(a.updatedAt);
+    });
+    return candidates.first;
+  }
+
   /// Ensures the authenticated crew user has a globally unique `SKY-XXXXXX`
   /// invite code document in Firestore `shared_rosters/{inviteCode}` bound to
   /// `ownerUid`. Uses a Firestore transaction to prevent invite code collisions.
   ///
   /// If this `ownerUid` already owns a cloud document (e.g., reinstalled App /
-  /// switched device and signed in with the same Email), restores their
-  /// original invite code and cloud roster events.
+  /// switched device / opened Web and signed in with the same Email), restores
+  /// their original invite code and cloud roster events.
   Future<CloudOwnerProfile> ensureCloudOwnerInviteCode({
     required String preferredCode,
     required String ownerName,
@@ -244,25 +402,13 @@ class CloudSyncService {
     final uid = user!.uid;
     final email = user.email ?? '';
 
-    // 1. Check if this ownerUid already has a registered invite code in Firestore.
-    final query = await firestore
-        .collection(collectionSharedRosters)
-        .where('ownerUid', isEqualTo: uid)
-        .limit(1)
-        .get();
-
-    if (query.docs.isNotEmpty) {
-      final doc = query.docs.first;
-      final data = doc.data();
-      final sub = _parseFirestoreDoc(doc.id, data);
-      return CloudOwnerProfile(
-        inviteCode: sub.inviteCode,
-        ownerName: sub.ownerName,
-        ownerEmail: (data['ownerEmail'] as String?) ?? email,
-        updatedAt: sub.updatedAt,
-        events: sub.events,
-        restoredFromCloud: true,
-      );
+    // 1. Check server first for any existing cloud roster owned by this uid.
+    final existing = await fetchCloudOwnerProfile(
+      preferredCode: preferredCode,
+      preferServer: true,
+    );
+    if (existing != null) {
+      return existing;
     }
 
     // 2. Register a new globally unique SKY-XXXXXX invite code via Transaction.
@@ -290,7 +436,7 @@ class CloudSyncService {
           'ownerUid': uid,
           'ownerEmail': email,
           'ownerName': safeOwnerName,
-          'events': localEvents.map((e) => e.toMap()).toList(),
+          'events': localEvents.map((e) => e.toInsertMap()).toList(),
           'updatedAt': nowIso,
           'updatedAtServer': FieldValue.serverTimestamp(),
         });
@@ -367,7 +513,7 @@ class CloudSyncService {
           'ownerUid': uid,
           'ownerEmail': email,
           'ownerName': safeOwnerName,
-          'events': events.map((e) => e.toMap()).toList(),
+          'events': events.map((e) => e.toInsertMap()).toList(),
           'updatedAt': nowIso,
           'updatedAtServer': FieldValue.serverTimestamp(),
         });
@@ -413,7 +559,7 @@ class CloudSyncService {
         'ownerUid': user!.uid,
         'ownerEmail': user.email ?? '',
         'ownerName': snapshot.ownerName,
-        'events': events.map((e) => e.toMap()).toList(),
+        'events': events.map((e) => e.toInsertMap()).toList(),
         'updatedAt': nowIso,
         'updatedAtServer': FieldValue.serverTimestamp(),
       });
@@ -430,7 +576,7 @@ class CloudSyncService {
         body: jsonEncode({
           'inviteCode': snapshot.inviteCode,
           'ownerName': snapshot.ownerName,
-          'events': events.map((e) => e.toMap()).toList(),
+          'events': events.map((e) => e.toInsertMap()).toList(),
         }),
       );
       if (resp.statusCode != 200) {
@@ -499,7 +645,7 @@ class CloudSyncService {
         success: true,
         verified: true,
         message:
-            '上傳成功！已與 Firebase 雲端比對確認（共 ${verifiedRemote.events.length} 筆行程），親友端將自動即時同步。',
+            '上傳成功！已與 Firebase 雲端比對確認（共 ${verifiedRemote.events.length} 筆行程），親友端開啟 App 或手動同步時將自動更新。',
         subscription: verifiedRemote,
       );
     } catch (e) {
@@ -541,9 +687,15 @@ class CloudSyncService {
 
   /// Fetches the latest subscribed roster snapshot by exact invite code.
   /// Works without login for Family Mode.
+  ///
+  /// When [forceServer] is true, strictly reads from Firestore server (used for
+  /// post-upload verification). When [preferServer] is true (default), tries
+  /// server first so Web/mobile never get stuck on stale cache, falling back to
+  /// local Firestore cache if offline.
   Future<SharedSubscription?> fetchSubscribedRoster(
     String inviteCode, {
     bool forceServer = false,
+    bool preferServer = true,
   }) async {
     final normalizedCode = inviteCode.trim().toUpperCase();
     if (normalizedCode.isEmpty) return null;
@@ -552,9 +704,18 @@ class CloudSyncService {
     if (firestore != null) {
       final docRef =
           firestore.collection(collectionSharedRosters).doc(normalizedCode);
-      final snap = forceServer
-          ? await docRef.get(const GetOptions(source: Source.server))
-          : await docRef.get();
+      DocumentSnapshot<Map<String, dynamic>> snap;
+      if (forceServer) {
+        snap = await docRef.get(const GetOptions(source: Source.server));
+      } else if (preferServer) {
+        try {
+          snap = await docRef.get(const GetOptions(source: Source.server));
+        } catch (_) {
+          snap = await docRef.get();
+        }
+      } else {
+        snap = await docRef.get();
+      }
       if (!snap.exists || snap.data() == null) return null;
       return _parseFirestoreDoc(snap.id, snap.data()!);
     }

@@ -262,6 +262,15 @@ class LocalDatabase {
     );
   }
 
+  Future<void> deleteSetting(String key) async {
+    final db = await database;
+    await db.delete(
+      tableAppSettings,
+      where: 'key = ?',
+      whereArgs: [key],
+    );
+  }
+
   // -------------------- Shared Subscriptions --------------------
 
   Future<List<SharedSubscription>> getAllSubscriptions() async {
@@ -365,7 +374,7 @@ class LocalDatabase {
         whereArgs: [event.id],
       );
     }
-    return db.insert(tableCalendarEvents, event.toMap());
+    return db.insert(tableCalendarEvents, event.toInsertMap());
   }
 
   Future<int> deleteCalendarEvent(int id) async {
@@ -397,7 +406,18 @@ class LocalDatabase {
       }
 
       for (final event in events) {
-        await txn.insert(tableCalendarEvents, event.toMap());
+        await txn.insert(tableCalendarEvents, event.toInsertMap());
+      }
+    });
+    return events.length;
+  }
+
+  Future<int> replaceAllCalendarEvents(List<CalendarEvent> events) async {
+    final db = await database;
+    await db.transaction((txn) async {
+      await txn.delete(tableCalendarEvents);
+      for (final event in events) {
+        await txn.insert(tableCalendarEvents, event.toInsertMap());
       }
     });
     return events.length;

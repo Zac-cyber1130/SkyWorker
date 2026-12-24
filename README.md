@@ -9,8 +9,8 @@
 ## 核心功能
 
 1. **首次模式引導（組員模式 / 親友模式）**
-   - **組員模式**：支援 **Firebase 匿名快速開始** 或 **首次直接註冊／登入 Email**，開啟即可產生專屬 6 碼安全邀請碼（`SKY-XXXXXX`），綁定 Email 後換機／重裝 App 可自動還原原邀請碼與雲端班表；並於「設定 → 使用模式」組員模式旁提供「登出」選項（登出時保留本機班表）。
-   - **親友模式**：完全免註冊、免登入，輸入組員邀請碼即可透過 Firebase Firestore 自動即時同步，並提供「手動同步雲端」按鈕與本機離線快取。
+   - **組員模式**：支援 **Firebase 匿名快速開始** 或 **首次直接註冊／登入 Email**，開啟即可產生專屬 6 碼安全邀請碼（`SKY-XXXXXX`），綁定 Email 後換機／重裝 App 或切換至 Web 版可自動還原原邀請碼與雲端班表（並於「共享行事曆」支援手動「從雲端下載我的班表」）；於「設定 → 使用模式」組員模式旁提供「登出」選項（登出時保留本機班表）。
+   - **親友模式**：完全免註冊、免登入，輸入組員邀請碼即可於**每次開啟 App 時自動同步一次**（減少頻繁呼叫雲端），並提供「手動同步雲端」按鈕與本機離線快取。
    - 已完成 **Web / iOS / Android** 三平台 Firebase 設定（`lib/firebase_options.dart`、`ios/Runner/GoogleService-Info.plist`、`android/app/google-services.json`）。
 
 2. **飛行行事曆（預設首頁）**
@@ -27,21 +27,27 @@
 4. **極速混合雙引擎班表匯入與辨識（設定 → 匯入當月班表）**
    - 提供 **「極速混合（預設）」／「純離線」／「AI 視覺」** 三模式切換：
      - **純離線強化引擎（< 1 秒）**：結合 Google ML Kit 與純 Dart 星宇月曆格線解析器（[`StarluxGridParser`](lib/services/starlux_grid_parser.dart)），具備自動左右邊界偵測、RGB+HSV 抗偏色條辨識、雙引擎月份判定（標題 OCR 容錯如 `2026.0CT` ＋ 格內 7 欄日期數字反推驗證）、機場三碼＋資料庫模糊糾錯、第二層副勤務條（如 `PT5`）、選擇性 Pass-2 3× 高對比反白裁切重辨識，以及零靜默漏格（無法讀字色條標記為「未辨識」黃卡）。
-     - **極速 Gemini Vision 多模態引擎（~1.5–2.5 秒）**：原圖自動縮放（≤ 1280px）＋極簡 JSON 輸出，於「極速混合」模式偵測到待確認項目時自動在背景精準校對，亦支援一鍵「AI 精準校對」與 **Web 瀏覽器直接截圖辨識**。
+     - **極速 Gemini Vision 多模態引擎（~1.5–2.5 秒）**：原圖自動縮放（≤ 1280px）＋極簡 JSON 輸出，於「極速混合」模式偵測到待確認項目時自動在背景精準校對，亦支援一鍵「AI 校對」與 **Web 瀏覽器直接截圖辨識**。
    - 自動執行去回程展開與跨週／跨月／跨年相鄰航班合併；存入本機 SQLite（支援日期衝突覆蓋／保留）後詢問是否上傳雲端，並向 Firebase 回查比對確認。
 
 5. **設定與系統功能選單**
    - **代碼資料庫**：內建星宇航空現役 **120 筆代碼**（含 55 組去回程航班與 `DO`/`HDO`/`AIC`/`CCD`/`MTM`/`PT5`/`SH06`/`SH15`/`SBY` 勤務代碼，版本 `2026.12.5`），支援搜尋與 CRUD，隨 App 更新自動導入。
    - **介面風格**：支援「星宇大地金（預設）」、「長榮經典綠」、「華航經典藍」三套航空主題即時切換。
-   - **使用模式與共享行事曆**：隨時切換組員／親友模式、註冊／登入／登出 Email、複製或一鍵撤銷重設 `SKY-XXXXXX` 邀請碼、管理訂閱與手動同步雲端。
-   - **連接 AI (API KEY)**：本機儲存 Google Gemini API Key，供當月 AI 班表分析與 AI 視覺 OCR 共用。
-   - **關於與開放原始碼授權**：顯示版本資訊與開放原始碼授權聲明（含 Tesseract OCR Apache-2.0 全文於 [licenses/THIRD_PARTY_LICENSES.txt](licenses/THIRD_PARTY_LICENSES.txt)）。
+   - **使用模式與共享行事曆**：隨時切換組員／親友模式、註冊／登入／登出 Email、複製或一鍵撤銷重設 `SKY-XXXXXX` 邀請碼、管理訂閱、從雲端下載我的班表與手動同步雲端。
+   - **連接 AI (API KEY)**：以 **`flutter_secure_storage`** 加密儲存 Google Gemini API Key（iOS Keychain / Android KeyStore / WebCrypto，不再明碼存 SQLite），供當月 AI 班表分析與 AI 視覺 OCR 共用。
+   - **關於與開放原始碼授權**：顯示版本資訊、**AI API 使用注意事項（提醒資料可能由 AI 廠商利用並用於訓練 AI 模型）** 與開放原始碼授權聲明（含 Tesseract OCR Apache-2.0 全文於 [licenses/THIRD_PARTY_LICENSES.txt](licenses/THIRD_PARTY_LICENSES.txt)）。
 
 ---
 
 ## 版本更新紀錄（Changelog）
 
 ### `v1.7.0`（2026-12-24）
+- **跨平台同步、隱私安全與底部列細節優化**：
+  - **底部導覽列高度微調**：高度調整為 `60` 並增加頂部 4pt 呼吸留白與細線分隔。
+  - **修復 Web 版登入帳號無法同步雲端班表 BUG**：修正 Firebase Web 啟動非同步還原 `authStateChanges` 時誤覆寫匿名 Session、登入後強制刷新 ID Token（含 `permission-denied` 自動重試）、改以 `Source.server` 優先查詢並取消 `.limit(1)` 避免讀到空檔、修正 `CalendarEvent.fromMap` JS 數值轉型與跨裝置 `id` 碰撞、補上開啟 App／重新整理 Web 自動拉取雲端新班表與「從雲端下載我的班表」按鈕。
+  - **親友端改為開啟 App 自動同步一次**：移除 Firestore `snapshots()` 持續監聽以降低雲端讀取次數，改為每次開啟 App 自動同步一次＋保留手動同步按鈕。
+  - **AI API 隱私注意事項**：於「設定 → 關於」（及 AI 金鑰設定頁）明確提醒資料可能由 AI 廠商利用並用於訓練 AI，請確認知悉後再使用。
+  - **API Key 安全加密儲存**：導入 `flutter_secure_storage` 取代明碼存 SQLite，並自動將舊版明碼金鑰遷移至加密區後清除明碼紀錄。
 - **UI 黃金比例字級與全介面單行標題優化**：
   - 建立繁體中文行動端黃金比例字級階層（AppBar `18pt` / 彈窗標題 `17.5pt` / 區塊標題 `15pt` / 卡片標題 `14pt` / 正文 `13pt` / 輔助說明 `12pt` / 精簡按鈕與等寬數字 `tabularFigures`）。
   - 於全域 `MaterialApp.builder` 鎖定系統字體縮放區間（`0.90–1.12`），搭配 `maxLines: 1`、`TextOverflow.ellipsis` 與 `FittedBox(fit: BoxFit.scaleDown)`，徹底消除 iPhone／Android 各頁面、彈窗與按鈕標題折成兩行的問題。

@@ -6,9 +6,11 @@ import 'package:flight_roster_sync/data/local_database.dart';
 import 'package:flight_roster_sync/main.dart';
 import 'package:flight_roster_sync/models/calendar_event.dart';
 import 'package:flight_roster_sync/models/flight_code.dart';
+import 'package:flight_roster_sync/models/shared_subscription.dart';
 import 'package:flight_roster_sync/services/ai_analysis_service.dart';
 import 'package:flight_roster_sync/services/cloud_sync_service.dart';
 import 'package:flight_roster_sync/services/roster_parser.dart';
+import 'package:flight_roster_sync/services/secure_storage_service.dart';
 import 'package:flight_roster_sync/state/roster_controller.dart';
 import 'package:flight_roster_sync/theme/app_theme.dart';
 
@@ -376,6 +378,170 @@ void main() {
       // Extreme 1.6x OS accessibility font size is clamped cleanly to 1.12x
       final effectiveScale = MediaQuery.textScalerOf(ctx).scale(100);
       expect(effectiveScale, closeTo(112.0, 0.01));
+    });
+
+    test(
+        'migrates legacy plaintext Gemini API key out of SQLite into flutter_secure_storage',
+        () async {
+      final db = LocalDatabase(customDbPath: inMemoryDatabasePath);
+      final secure = SecureStorageService.inMemory();
+      addTearDown(() async => db.close());
+
+      // Simulate legacy plaintext key stored in SQLite app_settings
+      await db.setSetting('gemini_api_key', 'AIzaLegacyPlaintextKey');
+
+      final controller = RosterController(
+        database: db,
+        secureStorage: secure,
+      );
+      addTearDown(controller.dispose);
+
+      await controller.initialize();
+
+      // Key is migrated to encrypted secure storage and wiped from SQLite
+      expect(controller.geminiApiKey, 'AIzaLegacyPlaintextKey');
+      expect(await secure.readGeminiApiKey(), 'AIzaLegacyPlaintextKey');
+      final rawSettings = await db.getAllSettings();
+      expect(rawSettings.containsKey('gemini_api_key'), isFalse);
+
+      // Saving a new key never writes plaintext back to SQLite
+      await controller.setGeminiApiKey('AIzaNewSecureKey999');
+      expect(controller.geminiApiKey, 'AIzaNewSecureKey999');
+      expect(await secure.readGeminiApiKey(), 'AIzaNewSecureKey999');
+      final updatedSettings = await db.getAllSettings();
+      expect(updatedSettings.containsKey('gemini_api_key'), isFalse);
+    });
+
+    test(
+        'family mode automatically syncs subscribed rosters once on app launch without realtime streams',
+        () async {
+      final db = LocalDatabase(customDbPath: inMemoryDatabasePath);
+      final cloudSync = CloudSyncService();
+      final secure = SecureStorageService.inMemory();
+      addTearDown(() async => db.close());
+
+      await db.setSetting('app_mode', 'family');
+      await db.saveSubscription(
+        const SharedSubscription(
+          inviteCode: 'SKY-ABCDEF',
+          ownerName: '舊資料',
+          updatedAt: '2026-12-20T00:00:00Z',
+          events: [
+            CalendarEvent(
+              dateKey: '2026-12-01',
+              code: 'JX800',
+              title: 'JX 800',
+            ),
+          ],
+        ),
+      );
+
+      // Cloud has newer 2-event roster
+      await cloudSync.publishRoster(
+        inviteCode: 'SKY-ABCDEF',
+        ownerName: '星宇機長',
+        events: const [
+          CalendarEvent(
+            dateKey: '2026-12-01',
+            code: 'JX800',
+            title: 'JX 800',
+          ),
+          CalendarEvent(
+            dateKey: '2026-12-02',
+            code: 'JX801',
+            title: 'JX 801',
+          ),
+        ],
+      );
+
+      final controller = RosterController(
+        database: db,
+        cloudSync: cloudSync,
+        secureStorage: secure,
+      );
+      addTearDown(controller.dispose);
+
+      await controller.initialize();
+      // Wait briefly for unawaited one-time launch sync to complete
+      for (var i = 0; i < 20 && controller.activeEvents.length < 2; i++) {
+        await Future<void>.delayed(const Duration(milliseconds: 25));
+      }
+
+      expect(controller.subscriptions.first.ownerName, '星宇機長');
+      expect(controller.activeEvents.length, 2);
+    });
+
+    test(
+        'CalendarEvent.fromMap handles Web double ids and replaceAllCalendarEvents avoids ID collisions',
+        () async {
+      final ev = CalendarEvent.fromMap({
+        'id': 1.0,
+        'date_key': '2027-01-05',
+        'code': 'JX800',
+        'title': '星宇航空 JX 800 (TPE → NRT)',
+        'is_all_day': 0,
+      });
+      expect(ev.id, 1);
+      expect(ev.isAllDay, isFalse);
+
+      final db = LocalDatabase(customDbPath: inMemoryDatabasePath);
+      addTearDown(() async => db.close());
+
+      await db.saveCalendarEvent(
+        const CalendarEvent(
+          dateKey: '2026-12-01',
+          code: 'OFF',
+          title: '休假',
+          isAllDay: true,
+        ),
+      );
+      await db.replaceAllCalendarEvents([
+        ev,
+        const CalendarEvent(
+          id: 1, // duplicate remote SQLite id must not cause UNIQUE error
+          dateKey: '2027-01-06',
+          code: 'JX801',
+          title: '星宇航空 JX 801 (NRT → TPE)',
+        ),
+      ]);
+
+      final stored = await db.getAllCalendarEvents();
+      expect(stored.length, 2);
+      expect(stored.first.dateKey, '2027-01-05');
+      expect(stored.last.dateKey, '2027-01-06');
+    });
+
+    testWidgets(
+        'About dialog displays AI API usage & model-training privacy notice',
+        (WidgetTester tester) async {
+      final db = LocalDatabase(customDbPath: inMemoryDatabasePath);
+      final controller = RosterController(
+        database: db,
+        secureStorage: SecureStorageService.inMemory(),
+      );
+      addTearDown(() async {
+        await tester.runAsync(() => db.close());
+        controller.dispose();
+      });
+
+      await tester.runAsync(() async {
+        await db.setSetting('app_mode', 'crew');
+        await controller.initialize();
+      });
+
+      await tester.pumpWidget(FlightRosterSyncApp(controller: controller));
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.text('設定'));
+      await tester.pumpAndSettle();
+      await tester.drag(find.byType(ListView).last, const Offset(0, -350));
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.text('關於'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('AI API 使用注意事項'), findsOneWidget);
+      expect(find.textContaining('訓練 AI 模型'), findsOneWidget);
     });
   });
 }
