@@ -9,14 +9,14 @@
 |---|---|---|
 | ✅ 已完成 | 32 | 核心功能、Firebase 三平台（Web / iOS / Android）實機設定、GitHub Actions 三平台建置（Pages / `.ipa` / `.apk`）、v1.5.0 去回程展開、**方案 C 極速混合雙引擎 OCR**、**AI Google Search 聯網查核**、**繁中行動端黃金比例字級與全介面單行標題優化** |
 | 🟡 進行中 | 0 | 原進行中項目（P1–P5）已全數落地 |
-| ⬜ 未完成 | 4 | 上架設定（N4）、資料備份匯出（N5）、多語系（N6）、錯誤追蹤（N8）（CI 已落地為 D31） |
+| ⬜ 未完成 | 5 | 上架設定（N4）、資料備份匯出（N5）、多語系（N6）、錯誤追蹤（N8）、手機桌面行事曆小工具（N9）（CI 已落地為 D31） |
 | 🔧 待改善 | 6 | 中文 ML Kit 辨識（I3）、外站時數精算（I4）、Gemini API Key 安全儲存（I5）、時區處理（I7）、套件升級（I8）、原型收斂（I9） |
 
 **整體完成度（實測評估）**：程式碼完成度約 **94–96%**｜實機端對端可用度約 **94–96%**（iOS / Android / Web 三平台皆已具備真實 Firebase 雲端共享、極速混合雙引擎 OCR、Google Search 聯網 AI 分析與繁中黃金比例單行介面）
 
 ```mermaid
 flowchart LR
-    A["✅ 已完成 32"] --- B["🟡 進行中 0"] --- C["⬜ 未完成 4"] --- D["🔧 待改善 6"]
+    A["✅ 已完成 32"] --- B["🟡 進行中 0"] --- C["⬜ 未完成 5"] --- D["🔧 待改善 6"]
 ```
 
 圖例 — 優先級：🔴 P0 必須 / 🟠 P1 重要 / 🟢 P2 可延後
@@ -73,9 +73,10 @@ flowchart LR
 | # | 優先 | 項目 | 說明 | 預估 |
 |---|---|---|---|---|
 | N4 | 🟠 | 上架設定 | App 名稱、正式 Release 簽章（目前 Android `build.gradle.kts` 仍使用 `debug` 簽章）、圖示調整、隱私權政策 | 1–2 天 |
-| N5 | 🟢 | 資料備份／匯出 | 匯出 CSV／ICS、或同步至系統行事曆 | 2 天 |
+| N5 | 🟢 | 資料備份／匯出 | 匯出 CSV／ICS、或一鍵同步至手機系統行事曆（專屬「飛行班表」分組，不覆蓋個人行程；亦可直接搭配系統／Widgetsmith 小工具放桌面） | 2 天 |
 | N6 | 🟢 | 多語系 | 目前文字寫死中文 | 1–2 天 |
 | N8 | 🟢 | 錯誤追蹤／記錄 | Crashlytics 或 Sentry | 0.5 天 |
+| N9 | 🟢 | 手機桌面行事曆小工具（未來選項） | 將班表行事曆放上手機桌面，保留三種候選實作路線：① **方案 A 原生 Widget（`home_widget`）**：支援 4×4 整月月曆＋4×2 近期航班並套用航空主題（Android `.apk` 可直接實作；iOS WidgetKit 需 App Group，免費 Apple ID 側載受限，待付費開發者帳號或上架後啟用）；② **方案 B 系統行事曆同步／`.ics`（與 N5 整合）**：雙平台與 iOS 免費側載 100% 可用，連帶支援 Apple Watch 與鎖定畫面；③ **方案 C WebCal 動態 `.ics` 訂閱網址**（透過 Cloudflare Workers 免費層代理 Firestore `SKY-XXXXXX`），讓組員與親友桌面日曆自動定時更新 | 2–3 天 |
 
 ---
 
@@ -100,7 +101,7 @@ flowchart LR
 | **v1.5.0 – 配對功能與三平台建置落地** | D20–D25、D30–D31 | 去回程展開、跨週／跨月合併、月曆兩行顯示、Web/iOS/Android CI | ✅ 已完成 |
 | **v1.6.0 – 裝置端格線 OCR、雙平台修正與 Gemini 升級** | D11、D13、D16、D27–D29 | 裝置端星宇格線 OCR、多月份雙引擎辨識、Gemini 404 自動切換模型、iOS/Android 兩輪實機 UI 修正 | ✅ 已完成 |
 | **v1.7.0 – 方案 C 極速混合 OCR、AI 聯網查核與 UI 黃金比例優化** | D2、D6、D11、D27、D32 | 極速離線 Two-Pass 高對比裁切＋Gemini Vision、Google Search 聯網查核準點與外站天氣、繁中黃金比例字級與全介面單行標題優化 | ✅ 已完成 |
-| **v2.0.0 – 正式上架** | N4、N8、N5、N6 | 送審 App Store / Google Play | ⬜ 待進行 |
+| **v2.0.0 – 正式上架** | N4、N8、N5、N6、N9 | 送審 App Store / Google Play 與桌面行事曆延伸功能 | ⬜ 待進行 |
 
 ```mermaid
 flowchart LR
@@ -140,7 +141,8 @@ flowchart LR
 ### 建議下一步（依優先順序）
 1. **於實機驗證 `v1.7.0`**：安裝新版 `.ipa` / `.apk` 或開啟 Web 版，確認黃金比例字級與單行標題排版、方案 C 極速混合 OCR 與 Google Search 聯網 AI 分析效果。
 2. **完成剩餘安全與統計強化**：Gemini API Key 改用 `flutter_secure_storage` 加密儲存（I5）、精算外站時數與外站時區（I4／I7）。
-3. **邁向 v2.0.0 正式上架**：補齊 Release 簽章、隱私權政策與商店素材（N4）。
+3. **未來功能選項（暫緩執行）**：手機桌面行事曆小工具（N9，可搭配系統行事曆同步／`.ics` 匯出 N5 或 Android 原生 Widget／WebCal 訂閱）。
+4. **邁向 v2.0.0 正式上架**：補齊 Release 簽章、隱私權政策與商店素材（N4）。
 
 ---
 
@@ -156,6 +158,7 @@ flowchart LR
 | 2026-12-22 | **v1.5.0 與三平台建置落地（`191498c`–`64a63c9`）**：完成去回程展開、月曆兩行顯示、跨週／跨月合併、OCR 容錯、Flutter Web GitHub Pages、iOS `.ipa`（含 `GoogleService-Info.plist`）與 Android `.apk`（含 `google-services.json`）雲端自動化建置 |
 | 2026-12-22 | **v1.6.0 雙平台實機回饋修正 ＋ 裝置端星宇格線 OCR（`7c11595`）**：收斂 iOS 底部選單留白、支援首次直接註冊／登入 Email（修正 `invalid-credential`）、於「使用模式 → 組員模式」旁新增登出按鈕、實作純 Dart `StarluxGridParser`（支援真實星宇月曆截圖與 `HDO`/`CCD`/`MTM`）、簡化行事曆標題並修復 Android 15 底部三鍵導覽列遮擋彈窗問題；`flutter test` 19/19 通過 |
 | 2026-12-23 | **v1.6.1 第 2 輪實機修正 ＋ 多月份雙引擎 OCR（`0871a16`–`f138053`）**：修正底部列誤帶入 iOS 59pt／Android 狀態列上方多餘白框（`removeTop: true`、高度 `56`）、修正 `DO02`/`DO03` 日期沾黏、移除匯入頁測試按鈕並修復「清除」按鈕對比色、升級 Gemini API 模型並加入 HTTP 404 自動查詢 `/v1beta/models` 備援與 `x-goog-api-key` Header、新增雙引擎月份辨識（`2026.0CT` 容錯＋格內 7 欄日期數字反推，修正 10 月誤判 12 月）；三平台 CI 全部綠勾通過（`flutter test` 25/25） |
-| 2026-12-24 | **v1.7.0 方案 C 極速混合雙引擎 OCR ＋ AI Google Search 聯網查核 ＋ UI 黃金比例字級與全介面單行標題優化**：強化離線引擎與新增極速 `GeminiVisionOcrService`；升級 AI 當月分析啟用 `google_search` 聯網查核已執飛準點率／已飛時數與未執飛目的地天氣／穿著建議；建立繁中行動端黃金比例字級階層、鎖定系統字體縮放 `0.90–1.12`，並精煉全 App 9 個 UI 檔案共 28 處標題與按鈕文案避免雙行折行；`flutter analyze` 0 issues、`flutter test` 29/29 通過、`flutter build web` 通過 |
+| 2026-12-24 | **v1.7.0 方案 C 極速混合雙引擎 OCR ＋ AI Google Search 聯網查核 ＋ UI 黃金比例字級與全介面單行標題優化（`7bd860b`）**：強化離線引擎與新增極速 `GeminiVisionOcrService`；升級 AI 當月分析啟用 `google_search` 聯網查核已執飛準點率／已飛時數與未執飛目的地天氣／穿著建議；建立繁中行動端黃金比例字級階層、鎖定系統字體縮放 `0.90–1.12`，並精煉全 App 9 個 UI 檔案共 28 處標題與按鈕文案避免雙行折行；`flutter analyze` 0 issues、`flutter test` 29/29 通過、`flutter build web` 通過 |
+| 2026-12-24 | **新增未來開發選項 `N9`（手機桌面行事曆小工具）**：整理原生 Widget（`home_widget`＋iOS 免費側載 App Group 限制）、系統行事曆同步／`.ics` 匯出（N5）與 WebCal 動態訂閱連結三方案，列入待辦備查，暫不實作 |
 
 > 維護方式：每次功能提交時，同步更新對應項目狀態（⬜ → 🟡 → ✅）並在此新增一筆紀錄。
