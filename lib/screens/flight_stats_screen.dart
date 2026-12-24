@@ -121,7 +121,9 @@ class _FlightStatsScreenState extends State<FlightStatsScreen> {
                             ),
                             if (hasAiApplied)
                               Text(
-                                '✓ 已完成 AI 分析（歷史實飛＋表定）',
+                                _aiResult!.usedGoogleSearch
+                                    ? '✓ 已透過 Google Search 聯網查核完成'
+                                    : '✓ 已完成 AI 分析',
                                 style: theme.textTheme.labelSmall?.copyWith(
                                   color: Colors.green.shade700,
                                   fontWeight: FontWeight.bold,
@@ -175,7 +177,9 @@ class _FlightStatsScreenState extends State<FlightStatsScreen> {
                 ],
               ),
 
-              if (hasAiApplied && _aiResult!.delaySummary.isNotEmpty) ...[
+              if (hasAiApplied &&
+                  (_aiResult!.delaySummary.isNotEmpty ||
+                      _aiResult!.completedFlightMinutes != null)) ...[
                 const SizedBox(height: 12),
                 Card(
                   elevation: 0,
@@ -188,11 +192,42 @@ class _FlightStatsScreenState extends State<FlightStatsScreen> {
                       Icons.av_timer,
                       color: theme.colorScheme.secondary,
                     ),
+                    title: Text(
+                      _aiResult!.completedFlightMinutes != null
+                          ? '已執飛準點率與時數（已飛 ${_aiResult!.formattedCompletedFlightHours}）'
+                          : '已執飛準點率與時數',
+                      style: const TextStyle(fontWeight: FontWeight.bold),
+                    ),
+                    subtitle: Text(
+                      _aiResult!.delaySummary.isNotEmpty
+                          ? _aiResult!.delaySummary
+                          : '已完成查核，詳見下方 AI 分析報告',
+                    ),
+                  ),
+                ),
+              ],
+
+              if (hasAiApplied &&
+                  _aiResult!.weatherClothingAdvice.isNotEmpty) ...[
+                const SizedBox(height: 10),
+                Card(
+                  elevation: 0,
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(14),
+                    side: BorderSide(
+                      color: theme.colorScheme.primary.withValues(alpha: 0.45),
+                    ),
+                  ),
+                  child: ListTile(
+                    leading: Icon(
+                      Icons.wb_sunny_outlined,
+                      color: theme.colorScheme.secondary,
+                    ),
                     title: const Text(
-                      'DELAY / 準點狀況',
+                      '尚未執飛目的地天氣與穿著建議',
                       style: TextStyle(fontWeight: FontWeight.bold),
                     ),
-                    subtitle: Text(_aiResult!.delaySummary),
+                    subtitle: Text(_aiResult!.weatherClothingAdvice),
                   ),
                 ),
               ],
@@ -315,7 +350,9 @@ class _FlightStatsScreenState extends State<FlightStatsScreen> {
                               )
                             : const Icon(Icons.auto_awesome),
                         label: Text(
-                            _isAnalyzing ? '正在連線 Gemini AI 分析...' : '執行 AI 當月班表分析'),
+                            _isAnalyzing
+                                ? '正在透過 Google Search 聯網分析...'
+                                : '執行 AI 當月班表分析'),
                         style: FilledButton.styleFrom(
                           minimumSize: const Size.fromHeight(44),
                         ),
@@ -323,7 +360,7 @@ class _FlightStatsScreenState extends State<FlightStatsScreen> {
                       const SizedBox(height: 8),
                       Text(
                         hasApiKey
-                            ? '將透過 Gemini AI 分析已完成航班的歷史實飛時數、機型與 DELAY 狀況，並自動更新上方資訊欄。'
+                            ? '將透過 Gemini AI ＋ Google Search 聯網查核已執飛航班的準點率與已飛行時數，並查詢尚未執飛目的地的當地天氣與穿著建議。'
                             : AiAnalysisService.missingApiKeyMessage,
                         style: theme.textTheme.bodySmall?.copyWith(
                           color: theme.colorScheme.onSurfaceVariant,

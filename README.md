@@ -1,69 +1,92 @@
-# 飛行班表小幫手 (FlightRoster Sync)
+# 飛行班表小幫手 (FlightRoster Sync / SkyWorker)
 
-離線優先的飛行班表 OCR 辨識、內建行事曆、飛行統計與親友雲端共享 App（Flutter / Android & iOS）。
+離線優先的飛行班表 OCR 辨識、內建行事曆、飛行統計與親友雲端共享 App（Flutter — **iOS / Android / Web** 三平台支援）。
 
-> 📋 專案開發進度請見 [docs/PROGRESS.md](docs/PROGRESS.md)｜🔥 Firebase 設定指南請見 [docs/FIREBASE_SETUP.md](docs/FIREBASE_SETUP.md)
+> 📋 專案開發進度請見 [docs/PROGRESS.md](docs/PROGRESS.md)｜🔥 Firebase 設定指南請見 [docs/FIREBASE_SETUP.md](docs/FIREBASE_SETUP.md)｜🌐 Web 線上版：https://zac-cyber1130.github.io/SkyWorker/
+
+---
 
 ## 核心功能
 
 1. **首次模式引導（組員模式 / 親友模式）**
-   - **組員模式**：採 **Firebase 匿名登入 ＋ 選配 Email 綁定**，開啟即可產生專屬 6 碼安全邀請碼（`SKY-XXXXXX`），綁定 Email 後換機／重裝 App 可自動還原原邀請碼與雲端班表。
-   - **親友模式**：完全免註冊、免登入，輸入組員邀請碼即可透過 Firebase Firestore 自動即時同步，並提供「手動同步雲端」按鈕。
-   - > ⚠️ **實機啟用前提**：雲端共享程式碼與安全規則已完成，但專案目前尚未加入 `google-services.json`、`GoogleService-Info.plist` 與 Android `google-services` Gradle plugin；未補齊設定檔前，App 實機啟動會自動退回本機離線模式（請見 [docs/FIREBASE_SETUP.md](docs/FIREBASE_SETUP.md)）。
+   - **組員模式**：支援 **Firebase 匿名快速開始** 或 **首次直接註冊／登入 Email**，開啟即可產生專屬 6 碼安全邀請碼（`SKY-XXXXXX`），綁定 Email 後換機／重裝 App 可自動還原原邀請碼與雲端班表；並於「設定 → 使用模式」組員模式旁提供「登出」選項（登出時保留本機班表）。
+   - **親友模式**：完全免註冊、免登入，輸入組員邀請碼即可透過 Firebase Firestore 自動即時同步，並提供「手動同步雲端」按鈕與本機離線快取。
+   - 已完成 **Web / iOS / Android** 三平台 Firebase 設定（`lib/firebase_options.dart`、`ios/Runner/GoogleService-Info.plist`、`android/app/google-services.json`）。
+
 2. **飛行行事曆（預設首頁）**
-   - 7 欄月曆支援切換上／下個月與快速返回今天，今日日期以柔和底色標示；支援手動新增、編輯與刪除行程，並可切換檢視已訂閱親友的唯讀班表。
-   - 目前 Flutter App 月曆單格採單行顯示；跨日／單日來回合併兩行顯示（如 `JX800` / `JX801`）與點選展開完整去回程明細目前僅於網頁互動預覽（`tools/preview_ui.html`）實作，Flutter App 移植排入 **v1.5.0**。
-3. **飛行統計與 AI 分析**
-   - 預設由離線資料庫計算當月累積飛行時數（去＋回程）、飛行航段／天數、外站時數（`XX小時`，目前以天數 × 24 估算）、休假／勤務天數，以及各執飛機型累積時數（超過 24 小時換算顯示 `X天Y小時Z分`）。
-   - 支援透過 Google Gemini API 分析當月已完成航班的歷史實際飛行時數、機型種類與 DELAY 狀況（未來航班以表定計算），並自動更新上方統計資訊欄。
-4. **設定與系統功能選單**
-   - **匯入當月班表**：裝置端 ML Kit OCR 辨識後先存入本機 SQLite（支援日期衝突覆蓋／保留），再詢問是否上傳雲端共享；選擇上傳後會立即向 Firebase 回查比對確認，失敗則完整保留本機資料並引導手動補發佈。（去回程自動展開、跨週合併與星宇月曆格線 OCR 目前僅於 `tools/` 原型實作，分別排入 v1.5.0／v1.6.0。）
-   - **代碼資料庫**：內建星宇航空現役 **116 筆代碼**（含 55 組去回程航班＋勤務代碼），支援搜尋與 CRUD，並隨 App 更新自動導入最新班表。
+   - 7 欄月曆支援切換上／下個月、快速返回今天與今日柔和底色標示；精簡標題顯示「飛行行事曆」。
+   - **同趟配對兩行顯示**：支援跨日／單日來回兩行顯示（如 `JX800` / `JX801`）、高亮同趟配對區間，點選任一天可展開整趟去回程與外站明細。
+   - 支援手動新增、編輯與刪除行程，並可切換檢視已訂閱親友的唯讀班表。
+
+3. **飛行統計與 Gemini AI 分析**
+   - 離線計算當月累積飛行時數（去＋回程）、飛行航段／天數、外站時數（`XX小時`）、休假（含 `DO`/`HDO`/`OFF`）與勤務（含 `AIC`/`CCD`/`MTM`/`PT5`/`SHxx`/`SBY`）天數，以及各執飛機型累積時數（超過 24 小時自動換算 `X天Y小時Z分`）。
+   - 支援透過 **Google Gemini API ＋ Google Search 聯網查核**（`tools: [{"google_search": {}}]`，最新模型 `gemini-3.5-flash-lite` → `gemini-helium` → `gemini-2.5-flash-lite` ＋ HTTP 404 自動探索備援）：
+     - **已執飛航班**：聯網查核實際航班準點率、延誤紀錄與截至今日已飛行時數。
+     - **尚未執飛航班**：透過 Google Search 查詢各外站目的地當地天氣狀況，並提供具體穿著與打包建議。
+
+4. **極速混合雙引擎班表匯入與辨識（設定 → 匯入當月班表）**
+   - 提供 **「極速混合（預設）」／「純離線」／「AI 視覺」** 三模式切換：
+     - **純離線強化引擎（< 1 秒）**：結合 Google ML Kit 與純 Dart 星宇月曆格線解析器（[`StarluxGridParser`](lib/services/starlux_grid_parser.dart)），具備自動左右邊界偵測、RGB+HSV 抗偏色條辨識、雙引擎月份判定（標題 OCR 容錯如 `2026.0CT` ＋ 格內 7 欄日期數字反推驗證）、機場三碼＋資料庫模糊糾錯、第二層副勤務條（如 `PT5`）、選擇性 Pass-2 3× 高對比反白裁切重辨識，以及零靜默漏格（無法讀字色條標記為「未辨識」黃卡）。
+     - **極速 Gemini Vision 多模態引擎（~1.5–2.5 秒）**：原圖自動縮放（≤ 1280px）＋極簡 JSON 輸出，於「極速混合」模式偵測到待確認項目時自動在背景精準校對，亦支援一鍵「AI 精準校對」與 **Web 瀏覽器直接截圖辨識**。
+   - 自動執行去回程展開與跨週／跨月／跨年相鄰航班合併；存入本機 SQLite（支援日期衝突覆蓋／保留）後詢問是否上傳雲端，並向 Firebase 回查比對確認。
+
+5. **設定與系統功能選單**
+   - **代碼資料庫**：內建星宇航空現役 **120 筆代碼**（含 55 組去回程航班與 `DO`/`HDO`/`AIC`/`CCD`/`MTM`/`PT5`/`SH06`/`SH15`/`SBY` 勤務代碼，版本 `2026.12.5`），支援搜尋與 CRUD，隨 App 更新自動導入。
    - **介面風格**：支援「星宇大地金（預設）」、「長榮經典綠」、「華航經典藍」三套航空主題即時切換。
-   - **使用模式與共享行事曆**：隨時切換組員／親友模式、綁定 Email、複製或一鍵撤銷重設 `SKY-XXXXXX` 邀請碼、管理訂閱與手動同步雲端。
-   - **連接 AI (API KEY)**：本機儲存 Google Gemini API Key。
+   - **使用模式與共享行事曆**：隨時切換組員／親友模式、註冊／登入／登出 Email、複製或一鍵撤銷重設 `SKY-XXXXXX` 邀請碼、管理訂閱與手動同步雲端。
+   - **連接 AI (API KEY)**：本機儲存 Google Gemini API Key，供當月 AI 班表分析與 AI 視覺 OCR 共用。
    - **關於與開放原始碼授權**：顯示版本資訊與開放原始碼授權聲明（含 Tesseract OCR Apache-2.0 全文於 [licenses/THIRD_PARTY_LICENSES.txt](licenses/THIRD_PARTY_LICENSES.txt)）。
 
 ---
 
 ## 版本更新紀錄（Changelog）
 
-### `v1.1.0`
-- **主視覺與 Logo 改版**：導入星宇航空官網精品風格（曜石黑 × 大地金 × 暖象牙白）與專屬飛行小星 App Logo，並新增 **星宇大地金 / 長榮經典綠 / 華航經典藍** 三套航空主題切換。
-- **導覽列與設定重構**：底部選單調整為以「飛行行事曆」為預設首頁，設定頁改為直向滑動 Icon 選單（代碼資料庫、介面風格、共享行事曆、連接 AI、關於）。
-- **雲端親友共享與 Gemini AI**：新增固定邀請碼雲端即時訂閱同步框架，以及 Google Gemini API Key 設定與當月班表分析。
-- **班表 OCR 強化**：完成星宇月曆格線與色條真實 Tesseract OCR 辨識引擎（`tools/roster_ocr.py`），並以分片上傳修正大圖截圖辨識問題。
+### `v1.7.0-dev`（2026-12-24，已推送 `main`，暫未打包 `.ipa`/`.apk`）
+- **方案 C 極速混合雙引擎 OCR**：
+  - **強化離線引擎**：自動偵測日曆左右留白邊界、RGB+HSV 抗偏色條分類、機場三碼＋資料庫模糊糾錯（如 `JK8O4|NRT` → `JX804`）、支援第二層副勤務條與新增 `PT5` 預設代碼（120 筆，版本 `2026.12.5`）、選擇性 Pass-2 3× 反白高對比局部裁切重辨識，以及零靜默漏格（輸出 `UNKNOWN` 待確認卡片）。
+  - **極速 Gemini Vision OCR**：新增 `GeminiVisionOcrService`（自動縮圖 ≤ 1280px ＋極簡 JSON ＋ HTTP 404 自動探索模型備援），支援 Web 版直接圖片辨識。
+  - **漸進式混合匯入介面**：匯入頁新增「極速混合／純離線／AI 視覺」三模式切換、耗時顯示與背景自動 AI 校對／一鍵「AI 精準校對」。
+- **AI 當月班表分析升級（Google Search 聯網查核）**：啟用 `tools: [{"google_search": {}}]`，針對已執飛航班分析準點率與已飛行時數，針對尚未執飛航班查詢目的地當地天氣並提供穿著建議，並於飛行統計頁新增對應資訊卡片。
 
-### `v1.2.0`
-- **完整去回程航班配對（原型）**：補齊去回程關聯（`return_code`），單日班自動展開去程＋回程兩段，多日班第 1 天出發、中間外站停留、最後 1 天返台；支援跨週換行相鄰航班自動合併與完整跨月匯入。
-- **新增「飛行統計」獨立分頁**：底部導覽列改為 **`飛行行事曆` / `飛行統計` / `設定`**，將「匯入當月班表」移入設定選單，並將「存入內建行事曆」按鈕上移至辨識清單上方。
-- **執飛機型改以時數統計**：各機型改為累計去回程總飛時（未滿 24 小時顯示 `X小時Y分`，超過 24 小時換算為 `X天Y小時Z分`）。
+### `v1.6.1`（2026-12-23）
+- **多月份雙引擎 OCR 辨識**：強化標題年月 OCR 字元混淆容錯（如 `2026.0CT`、`2026.N0V`、`2026OCT`）並以月曆格 7 欄實際日期數字反推與交叉驗證，徹底修正非當月班表（如 10 月）誤判成系統當月（12 月）問題。
+- **底部導覽列與 OCR 細節修復**：修正底部導覽列誤帶入 iOS 59pt／Android 狀態列上方多餘白框（`removeTop: true`、高度 `56`）；修正 `DO` 誤併當日日期（`DO02`/`DO03`）；移除匯入頁「載入範例測試」與「貼上文字測試」按鈕並修正深色 AppBar「清除」對比色。
+- **Gemini AI 分析 404 修復**：汰換退役的 `gemini-2.0-flash`，改依序呼叫最新官方模型（`gemini-3.5-flash-lite` → `gemini-helium` → `gemini-2.5-flash-lite`）＋ `x-goog-api-key` Header ＋ HTTP 404 自動查詢 `/v1beta/models` 備援與中文錯誤提示；補齊統計頁對 `HDO` 與 `CCD`/`MTM` 分類。
 
-### `v1.3.0`
-- **星宇現役 110 筆航班資料庫匯入**：將星宇航空現役全航線 CSV（55 組去回程共 110 筆航班＋勤務代碼）完整更新至地端資料庫（版本 `2026.12.3`）。
-- **月曆跨日合併兩行去回顯示與今日樣式優化**：回復緊湊月曆字體與尺寸，同趟來回以共用 `pairingId` 合併一格兩行顯示出發／回程代碼（如 `JX800` / `JX801`），點選任一天同步顯示去回程明細；今日日期改以比底色深一階的柔和底色填滿。
-- **外站時數與 Gemini 歷史實飛分析回寫**：外站改以 `XX小時` 顯示；點擊「執行 AI 當月班表分析」時透過 Gemini API 結構化分析已完成航班的歷史實飛時數、機型與 DELAY 狀況，並自動更新頁面上方統計欄與顯示「已完成 AI 分析」。
+### `v1.6.0`（2026-12-22）
+- **裝置端星宇月曆格線 OCR 落地**：實作純 Dart `StarluxGridParser`，結合像素色條偵測與 ML Kit 元素座標離線解析 5/6 週星宇截圖，並於預設代碼庫新增 `HDO`/`CCD`/`MTM`。
+- **iOS / Android 實機回饋修正**：首次啟用支援直接註冊新 Email 或登入既有帳號（含 Firebase 錯誤中文化）、於「使用模式 → 組員模式」旁新增登出按鈕、簡化行事曆標題為「飛行行事曆」，並修正 Android 15 Edge-to-Edge 下方三鍵導覽列遮擋彈窗問題。
 
-### `v1.4.0`
-- **Firebase 雲端即時訂閱同步（Firestore + Auth，Spark 免費方案適用）**：導入 `firebase_core`、`cloud_firestore`、`firebase_auth`，新增 [`firestore.rules`](firestore.rules)（精確 `get`／禁止 `list`／`ownerUid` 寫入保護）與 [`docs/FIREBASE_SETUP.md`](docs/FIREBASE_SETUP.md) 建置指南。
-- **首次啟動模式引導（組員模式／親友模式）**：組員模式採 **Firebase 匿名登入 ＋ 選配 Email 綁定**（支援換機／重裝自動還原原邀請碼與雲端班表）；親友模式免登入直接進入主畫面，支援 Firestore `snapshots()` 即時自動同步與 **手動同步雲端按鈕**。
-- **6 碼專屬安全邀請碼（`SKY-XXXXXX`）與重設撤銷**：使用 `Random.secure()` 生成 6 碼邀請碼並以 Firestore Transaction 確保全球唯一，支援於設定頁一鍵撤銷並重設新邀請碼。
-- **OCR 匯入後雲端上傳確認與回查比對**：OCR 辨識完成先存入本機 SQLite，再詢問是否上傳雲端共享；選擇上傳後會立即向雲端回查比對確認，成功顯示上傳成功訊息，失敗則保留本機資料並引導至「設定 → 共享行事曆」手動補發佈。
-- **第三方授權與全功能互動測試工具**：新增 [licenses/THIRD_PARTY_LICENSES.txt](licenses/THIRD_PARTY_LICENSES.txt)（Tesseract Apache-2.0 全文）與「設定 → 關於 → 開放原始碼授權」，並將網頁互動測試頁（`tools/preview_ui.html`）串接至真實 Firebase 端對端驗證通過。
+### `v1.5.0`（2026-12-22）
+- **Flutter App 完整配對展開與月曆兩行顯示**：將去回程自動展開、跨週／跨月／跨年合併與月曆兩行顯示完整移植至 Flutter App；移除 OCR 失敗靜默回傳假班表。
+- **三平台 Firebase 設定與 GitHub Actions 自動化建置**：接通 Web / iOS / Android Firebase 設定，建立 Flutter Web（GitHub Pages）、iOS Unsigned `.ipa`（macOS 26 / Xcode 26）與 Android `.apk`（JDK 21 + R8 ProGuard）三條自動建置流程。
+
+### `v1.4.0`（2026-12-15）
+- **Firebase 雲端即時訂閱同步（Firestore + Auth，Spark 免費方案適用）**：導入 `firebase_core`、`cloud_firestore`、`firebase_auth`，新增 [`firestore.rules`](firestore.rules) 與 [`docs/FIREBASE_SETUP.md`](docs/FIREBASE_SETUP.md)。
+- **首次啟動模式引導、6 碼安全邀請碼與上傳回查驗證**：完成匿名登入＋選配 Email 綁定、`SKY-XXXXXX` 防撞碼與撤銷重設、OCR 存入本機後詢問上傳與回查確認、親友手動同步與第三方授權檔。
+
+### `v1.1.0` – `v1.3.0`
+- 完成三套航空主題（星宇金／長榮綠／華航藍）與專屬 App Logo、星宇現役 110 筆航線資料庫導入、「飛行統計」獨立分頁與執飛機型飛時統計、以及初期網頁預覽原型（`tools/`）。
 
 ---
 
-## 開發與測試指令
+## 開發、測試與自動化建置
 
 ```bash
 flutter pub get
 flutter analyze
 flutter test
+flutter build web --release --base-href /SkyWorker/
 flutter run
 ```
 
-### 啟動全功能互動預覽伺服器（含真實 Firebase 測試）
+### GitHub Actions 自動建置工作流
+- **Web 部署**：[`.github/workflows/deploy-web.yml`](.github/workflows/deploy-web.yml)（執行 `flutter analyze` + `flutter test` 並部署至 GitHub Pages）
+- **Android APK**：[`.github/workflows/build-android-apk.yml`](.github/workflows/build-android-apk.yml)（產出 `SkyWorker-android-apk`）
+- **iOS Unsigned IPA**：[`.github/workflows/build-ios-ipa.yml`](.github/workflows/build-ios-ipa.yml)（產出 `SkyWorker-ios-unsigned-ipa`，供 Sideloadly / AltStore 簽署安裝）
+
+### 啟動本機網頁互動預覽伺服器（開發工具）
 ```bash
 python3 tools/preview_server.py
 ```
-> ⚠️ 注意：`tools/preview_server.py` 目前啟動時會載入 `tools/roster_ocr.py`，需先安裝 Python 套件（`pytesseract`、`Pillow`）與系統 `tesseract`；延遲載入容錯改善已列於進度表（I10）。
+> 註：`tools/roster_ocr.py` 已支援延遲載入，未安裝 `tesseract` / `pytesseract` 時仍可正常啟動預覽伺服器介面與非 OCR API。

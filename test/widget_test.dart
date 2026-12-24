@@ -250,6 +250,9 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('班表匯入與辨識'), findsOneWidget);
       expect(find.text('選擇班表截圖'), findsOneWidget);
+      expect(find.text('極速混合'), findsOneWidget);
+      expect(find.text('純離線'), findsOneWidget);
+      expect(find.text('AI 視覺'), findsOneWidget);
       expect(find.text('載入範例測試'), findsNothing);
       expect(find.text('貼上文字測試'), findsNothing);
 

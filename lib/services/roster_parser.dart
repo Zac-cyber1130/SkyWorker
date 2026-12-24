@@ -12,9 +12,9 @@ class RosterParser {
     r'(?:(\d{4})[/\-.])?(\d{1,2})[/\-.月](\d{1,2})日?',
   );
 
-  // Matches flight numbers (e.g., JX800, JX002|LAX, JX 800, BR198) or duty codes (OFF, DO, HDO, AIC, CCD, MTM, SH06, SBY, REST, TRN)
+  // Matches flight numbers (e.g., JX800, JX002|LAX, JX 800, BR198) or duty codes (OFF, DO, HDO, AIC, CCD, MTM, PT5, SH06, SBY, REST, TRN)
   static final RegExp _codePattern = RegExp(
-    r'\b([A-Z]{2}\s?\d{2,4}(?:\|[A-Z]{3})?|OFF|HDO|DO|AIC|CCD|MTM|SH\d{2}|SBY|REST|TRN|AL|SL|RDO|STBY|LAYOVER)\b',
+    r'\b([A-Z]{2}\s?\d{2,4}(?:\|[A-Z]{3})?|OFF|HDO|DO|AIC|CCD|MTM|PT\d|SH\d{2}|SBY|REST|TRN|AL|SL|RDO|STBY|LAYOVER|UNKNOWN)\b',
     caseSensitive: false,
   );
 

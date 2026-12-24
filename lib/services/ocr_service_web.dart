@@ -1,14 +1,70 @@
+import 'dart:typed_data';
+
+import '../models/flight_code.dart';
+import 'gemini_vision_ocr_service.dart';
 import 'ocr_recognition_result.dart';
 
-/// Web-compatible OCR service stub. Browser environments cannot run native
-/// Google ML Kit text recognition, so users are guided to use sample or pasted
-/// roster text instead of silently returning fake data.
+/// Web-compatible OCR service.
+///
+/// Browser environments cannot run native ML Kit offline OCR, so when a Gemini
+/// API Key is configured, [recognizeImage] and [recognizeWithGeminiVision]
+/// execute fast Gemini Vision multimodal OCR directly from the selected
+/// screenshot bytes.
 class OcrService {
-  Future<OcrRecognitionResult> recognizeImage(String imagePath) async {
+  Future<OcrRecognitionResult> recognizeOffline(
+    String imagePath, {
+    Uint8List? imageBytes,
+    Map<String, FlightCode>? codeLookup,
+  }) async {
     return const OcrRecognitionResult(
       rawText: '',
       errorMessage:
-          '瀏覽器環境不支援原生 ML Kit 圖片辨識，請使用 iOS 或 Android App 進行班表截圖辨識。',
+          '瀏覽器環境不支援原生離線 OCR，請填入 Gemini API Key 使用「AI 視覺辨識」，或改用 iOS / Android App。',
+    );
+  }
+
+  Future<OcrRecognitionResult> recognizeWithGeminiVision({
+    String? imagePath,
+    Uint8List? imageBytes,
+    required String apiKey,
+    Map<String, FlightCode>? codeLookup,
+  }) async {
+    if (imageBytes == null || imageBytes.isEmpty) {
+      return const OcrRecognitionResult(
+        rawText: '',
+        usedGeminiVision: true,
+        errorMessage: '找不到可辨識的圖片資料，請重新選擇班表截圖。',
+      );
+    }
+    return GeminiVisionOcrService.recognizeRosterImage(
+      imageBytes: imageBytes,
+      apiKey: apiKey,
+      codeLookup: codeLookup,
+    );
+  }
+
+  Future<OcrRecognitionResult> recognizeImage(
+    String imagePath, {
+    Uint8List? imageBytes,
+    Map<String, FlightCode>? codeLookup,
+    String geminiApiKey = '',
+    OcrEngineMode mode = OcrEngineMode.hybrid,
+  }) async {
+    if (mode != OcrEngineMode.offlineOnly &&
+        geminiApiKey.trim().isNotEmpty &&
+        imageBytes != null &&
+        imageBytes.isNotEmpty) {
+      return recognizeWithGeminiVision(
+        imagePath: imagePath,
+        imageBytes: imageBytes,
+        apiKey: geminiApiKey,
+        codeLookup: codeLookup,
+      );
+    }
+    return recognizeOffline(
+      imagePath,
+      imageBytes: imageBytes,
+      codeLookup: codeLookup,
     );
   }
 

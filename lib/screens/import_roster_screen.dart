@@ -1,5 +1,6 @@
 import 'dart:typed_data';
 
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:material_ui/material_ui.dart';
 import 'package:image_picker/image_picker.dart';
 
@@ -32,9 +33,15 @@ class _ImportRosterScreenState extends State<ImportRosterScreen> {
 
   String? _selectedImagePath;
   Uint8List? _selectedImageBytes;
+  OcrEngineMode _engineMode = OcrEngineMode.hybrid;
+  OcrRecognitionResult? _lastResult;
   bool _isRecognizing = false;
+  bool _isAiRefining = false;
   bool _isSaving = false;
+  int _recognitionToken = 0;
   List<OcrRosterEntry> _entries = [];
+
+  bool get _hasGeminiKey => widget.controller.geminiApiKey.trim().isNotEmpty;
 
   @override
   void initState() {
@@ -63,31 +70,78 @@ class _ImportRosterScreenState extends State<ImportRosterScreen> {
       final picked = await _imagePicker.pickImage(source: ImageSource.gallery);
       if (picked == null) return;
       final bytes = await picked.readAsBytes();
+      final token = ++_recognitionToken;
 
       setState(() {
         _selectedImagePath = picked.path;
         _selectedImageBytes = bytes;
+        _lastResult = null;
         _isRecognizing = true;
+        _isAiRefining = false;
       });
 
-      final result = await _ocrService.recognizeImage(picked.path);
-      final parsed = result.rawText.trim().isEmpty
-          ? <OcrRosterEntry>[]
-          : RosterParser.parse(
-              rawText: result.rawText,
-              codeLookup: widget.controller.flightCodeMap,
-              expandRoundTrips: true,
-            );
-
+      await _runRecognitionForCurrentImage(token: token);
+    } catch (e) {
       if (!mounted) return;
       setState(() {
+        _isRecognizing = false;
+        _isAiRefining = false;
+      });
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('選擇或辨識截圖失敗：$e')),
+      );
+    }
+  }
+
+  Future<void> _runRecognitionForCurrentImage({required int token}) async {
+    final path = _selectedImagePath;
+    final bytes = _selectedImageBytes;
+    if (path == null || bytes == null) return;
+
+    final codeLookup = widget.controller.flightCodeMap;
+    final apiKey = widget.controller.geminiApiKey.trim();
+
+    // Direct Gemini Vision mode (or Hybrid on Web where ML Kit is unavailable)
+    final useDirectVision = _engineMode == OcrEngineMode.geminiVision ||
+        (kIsWeb && _engineMode == OcrEngineMode.hybrid && apiKey.isNotEmpty);
+
+    if (useDirectVision) {
+      if (apiKey.isEmpty) {
+        if (!mounted || token != _recognitionToken) return;
+        setState(() => _isRecognizing = false);
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('尚未設定 Gemini API Key，請先至「設定 → 連接 AI」填入金鑰，或切換為「純離線」。'),
+          ),
+        );
+        return;
+      }
+
+      final aiResult = await _ocrService.recognizeWithGeminiVision(
+        imagePath: path,
+        imageBytes: bytes,
+        apiKey: apiKey,
+        codeLookup: codeLookup,
+      );
+      if (!mounted || token != _recognitionToken) return;
+
+      final parsed = aiResult.hasText
+          ? RosterParser.parse(
+              rawText: aiResult.rawText,
+              codeLookup: codeLookup,
+              expandRoundTrips: true,
+            )
+          : <OcrRosterEntry>[];
+
+      setState(() {
         _entries = parsed;
+        _lastResult = aiResult;
         _isRecognizing = false;
       });
 
-      if (result.errorMessage != null && result.errorMessage!.isNotEmpty) {
+      if (aiResult.errorMessage != null && aiResult.errorMessage!.isNotEmpty) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text(result.errorMessage!)),
+          SnackBar(content: Text(aiResult.errorMessage!)),
         );
       } else if (parsed.isEmpty) {
         ScaffoldMessenger.of(context).showSnackBar(
@@ -96,12 +150,123 @@ class _ImportRosterScreenState extends State<ImportRosterScreen> {
           ),
         );
       }
-    } catch (e) {
-      if (!mounted) return;
-      setState(() => _isRecognizing = false);
+      return;
+    }
+
+    // Fast Offline Pass 1 + Selective Pass 2 Crop OCR (< 1s)
+    final offlineResult = await _ocrService.recognizeOffline(
+      path,
+      imageBytes: bytes,
+      codeLookup: codeLookup,
+    );
+    if (!mounted || token != _recognitionToken) return;
+
+    final parsedOffline = offlineResult.hasText
+        ? RosterParser.parse(
+            rawText: offlineResult.rawText,
+            codeLookup: codeLookup,
+            expandRoundTrips: true,
+          )
+        : <OcrRosterEntry>[];
+
+    setState(() {
+      _entries = parsedOffline;
+      _lastResult = offlineResult;
+      _isRecognizing = false;
+    });
+
+    final hasUnmatched = parsedOffline.any((e) => !e.isMatched);
+    final shouldAutoRefineWithAi = _engineMode == OcrEngineMode.hybrid &&
+        apiKey.isNotEmpty &&
+        (parsedOffline.isEmpty ||
+            hasUnmatched ||
+            offlineResult.uncertainCount > 0);
+
+    if (shouldAutoRefineWithAi) {
+      await _runGeminiVisionRefinement(token: token, isAuto: true);
+      return;
+    }
+
+    if (offlineResult.errorMessage != null &&
+        offlineResult.errorMessage!.isNotEmpty) {
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('選擇或辨識截圖失敗：$e')),
+        SnackBar(content: Text(offlineResult.errorMessage!)),
       );
+    } else if (parsedOffline.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('未能從圖片辨識出日期與航班代碼，請確認班表截圖是否完整清晰後重新選取。'),
+        ),
+      );
+    }
+  }
+
+  /// Runs fast Gemini Vision verification without blocking already-displayed
+  /// offline results, then seamlessly upgrades the entry list upon completion.
+  Future<void> _runGeminiVisionRefinement({
+    int? token,
+    bool isAuto = false,
+  }) async {
+    final path = _selectedImagePath;
+    final bytes = _selectedImageBytes;
+    final apiKey = widget.controller.geminiApiKey.trim();
+    if (path == null || bytes == null) return;
+
+    if (apiKey.isEmpty) {
+      if (!isAuto && mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('請先至「設定 → 連接 AI (API KEY)」填入 Gemini API Key 以啟用 AI 視覺校對。'),
+          ),
+        );
+      }
+      return;
+    }
+
+    final activeToken = token ?? ++_recognitionToken;
+    setState(() => _isAiRefining = true);
+
+    try {
+      final aiResult = await _ocrService.recognizeWithGeminiVision(
+        imagePath: path,
+        imageBytes: bytes,
+        apiKey: apiKey,
+        codeLookup: widget.controller.flightCodeMap,
+      );
+      if (!mounted || activeToken != _recognitionToken) return;
+
+      if (aiResult.hasText) {
+        final parsedAi = RosterParser.parse(
+          rawText: aiResult.rawText,
+          codeLookup: widget.controller.flightCodeMap,
+          expandRoundTrips: true,
+        );
+        if (parsedAi.isNotEmpty) {
+          setState(() {
+            _entries = parsedAi;
+            _lastResult = aiResult;
+            _isAiRefining = false;
+          });
+          return;
+        }
+      }
+
+      setState(() => _isAiRefining = false);
+      if (!isAuto &&
+          aiResult.errorMessage != null &&
+          aiResult.errorMessage!.isNotEmpty) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(aiResult.errorMessage!)),
+        );
+      }
+    } catch (e) {
+      if (!mounted || activeToken != _recognitionToken) return;
+      setState(() => _isAiRefining = false);
+      if (!isAuto) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('AI 視覺校對失敗：$e')),
+        );
+      }
     }
   }
 
@@ -411,9 +576,13 @@ class _ImportRosterScreenState extends State<ImportRosterScreen> {
               ),
               onPressed: () {
                 setState(() {
+                  _recognitionToken++;
                   _entries = [];
                   _selectedImagePath = null;
                   _selectedImageBytes = null;
+                  _lastResult = null;
+                  _isRecognizing = false;
+                  _isAiRefining = false;
                 });
               },
               icon: const Icon(Icons.clear_all, size: 18),
@@ -424,16 +593,21 @@ class _ImportRosterScreenState extends State<ImportRosterScreen> {
       body: Column(
         children: [
           _buildUploadHeader(theme),
+          if (_isAiRefining) _buildAiRefiningBanner(theme),
           _buildBottomActionBar(theme, selectedMatchedCount),
           if (_isRecognizing)
-            const Expanded(
+            Expanded(
               child: Center(
                 child: Column(
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    CircularProgressIndicator(),
-                    SizedBox(height: 12),
-                    Text('正在辨識班表日期與代碼...'),
+                    const CircularProgressIndicator(),
+                    const SizedBox(height: 12),
+                    Text(
+                      _engineMode == OcrEngineMode.geminiVision
+                          ? '正在使用 Gemini AI 視覺極速辨識班表...'
+                          : '正在極速辨識班表日期與代碼...',
+                    ),
                   ],
                 ),
               ),
@@ -455,7 +629,55 @@ class _ImportRosterScreenState extends State<ImportRosterScreen> {
     );
   }
 
+  Widget _buildAiRefiningBanner(ThemeData theme) {
+    return Container(
+      margin: const EdgeInsets.fromLTRB(16, 0, 16, 6),
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+      decoration: BoxDecoration(
+        color: theme.colorScheme.secondaryContainer.withValues(alpha: 0.65),
+        borderRadius: BorderRadius.circular(10),
+      ),
+      child: Row(
+        children: [
+          const SizedBox(
+            width: 14,
+            height: 14,
+            child: CircularProgressIndicator(strokeWidth: 2),
+          ),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Text(
+              '已先顯示離線結果，正在背景以 Gemini AI 極速精準校對...',
+              style: theme.textTheme.labelMedium?.copyWith(
+                color: theme.colorScheme.onSecondaryContainer,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  String _formatEngineStatus(OcrRecognitionResult result) {
+    final secs = result.elapsedMs > 0
+        ? '（${(result.elapsedMs / 1000).toStringAsFixed(1)} 秒）'
+        : '';
+    if (result.usedGeminiVision) {
+      return '✨ Gemini AI 視覺辨識完成$secs';
+    }
+    if (result.usedSecondPassCrop) {
+      return '⚡ 離線雙重高對比辨識完成$secs';
+    }
+    return '⚡ 離線極速辨識完成$secs';
+  }
+
   Widget _buildUploadHeader(ThemeData theme) {
+    final canAiRefine = _selectedImageBytes != null &&
+        !_isRecognizing &&
+        !_isAiRefining &&
+        _hasGeminiKey;
+
     return Container(
       margin: const EdgeInsets.fromLTRB(16, 12, 16, 8),
       padding: const EdgeInsets.all(14),
@@ -466,50 +688,139 @@ class _ImportRosterScreenState extends State<ImportRosterScreen> {
           color: theme.colorScheme.outlineVariant.withValues(alpha: 0.7),
         ),
       ),
-      child: Row(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          ClipRRect(
-            borderRadius: BorderRadius.circular(10),
-            child: Container(
-              width: 68,
-              height: 68,
-              color: theme.colorScheme.primaryContainer.withValues(alpha: 0.45),
-              child: _selectedImageBytes != null
-                  ? Image.memory(
-                      _selectedImageBytes!,
-                      fit: BoxFit.cover,
-                      errorBuilder: (_, _, _) => const Icon(Icons.broken_image),
-                    )
-                  : Icon(
-                      Icons.image_outlined,
-                      size: 30,
-                      color: theme.colorScheme.primary,
-                    ),
-            ),
-          ),
-          const SizedBox(width: 14),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  _selectedImagePath != null ? '已選取班表截圖' : '尚未選取班表截圖',
-                  style: theme.textTheme.titleSmall?.copyWith(
-                    fontWeight: FontWeight.bold,
-                  ),
+          Row(
+            children: [
+              ClipRRect(
+                borderRadius: BorderRadius.circular(10),
+                child: Container(
+                  width: 64,
+                  height: 64,
+                  color:
+                      theme.colorScheme.primaryContainer.withValues(alpha: 0.45),
+                  child: _selectedImageBytes != null
+                      ? Image.memory(
+                          _selectedImageBytes!,
+                          fit: BoxFit.cover,
+                          errorBuilder: (_, _, _) =>
+                              const Icon(Icons.broken_image),
+                        )
+                      : Icon(
+                          Icons.image_outlined,
+                          size: 28,
+                          color: theme.colorScheme.primary,
+                        ),
                 ),
-                const SizedBox(height: 8),
-                FilledButton.icon(
-                  onPressed: _isRecognizing ? null : _pickScreenshot,
-                  icon: const Icon(Icons.photo_library_outlined, size: 18),
-                  label: const Text('選擇班表截圖'),
-                  style: FilledButton.styleFrom(
-                    visualDensity: VisualDensity.compact,
-                  ),
+              ),
+              const SizedBox(width: 14),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      _selectedImagePath != null ? '已選取班表截圖' : '尚未選取班表截圖',
+                      style: theme.textTheme.titleSmall?.copyWith(
+                        fontWeight: FontWeight.bold,
+                      ),
+                    ),
+                    const SizedBox(height: 6),
+                    Wrap(
+                      spacing: 8,
+                      runSpacing: 6,
+                      children: [
+                        FilledButton.icon(
+                          onPressed: _isRecognizing ? null : _pickScreenshot,
+                          icon: const Icon(
+                            Icons.photo_library_outlined,
+                            size: 18,
+                          ),
+                          label: const Text('選擇班表截圖'),
+                          style: FilledButton.styleFrom(
+                            visualDensity: VisualDensity.compact,
+                          ),
+                        ),
+                        if (canAiRefine &&
+                            !(_lastResult?.usedGeminiVision ?? false))
+                          OutlinedButton.icon(
+                            onPressed: () =>
+                                _runGeminiVisionRefinement(isAuto: false),
+                            icon: const Icon(Icons.auto_awesome, size: 16),
+                            label: const Text('AI 精準校對'),
+                            style: OutlinedButton.styleFrom(
+                              visualDensity: VisualDensity.compact,
+                            ),
+                          ),
+                      ],
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 10),
+          SizedBox(
+            width: double.infinity,
+            child: SegmentedButton<OcrEngineMode>(
+              showSelectedIcon: false,
+              style: SegmentedButton.styleFrom(
+                visualDensity: VisualDensity.compact,
+                textStyle: theme.textTheme.labelSmall?.copyWith(
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+              segments: const [
+                ButtonSegment(
+                  value: OcrEngineMode.hybrid,
+                  label: Text('極速混合'),
+                ),
+                ButtonSegment(
+                  value: OcrEngineMode.offlineOnly,
+                  label: Text('純離線'),
+                ),
+                ButtonSegment(
+                  value: OcrEngineMode.geminiVision,
+                  label: Text('AI 視覺'),
                 ),
               ],
+              selected: {_engineMode},
+              onSelectionChanged: (_isRecognizing || _isAiRefining)
+                  ? null
+                  : (selected) {
+                      final next = selected.first;
+                      if (next == OcrEngineMode.geminiVision && !_hasGeminiKey) {
+                        ScaffoldMessenger.of(context).showSnackBar(
+                          const SnackBar(
+                            content: Text(
+                              '請先至「設定 → 連接 AI」設定 Gemini API Key 才能使用 AI 視覺模式。',
+                            ),
+                          ),
+                        );
+                        return;
+                      }
+                      setState(() => _engineMode = next);
+                      if (_selectedImageBytes != null) {
+                        final token = ++_recognitionToken;
+                        setState(() {
+                          _isRecognizing = true;
+                          _isAiRefining = false;
+                        });
+                        _runRecognitionForCurrentImage(token: token);
+                      }
+                    },
             ),
           ),
+          if (_lastResult != null && _lastResult!.hasText) ...[
+            const SizedBox(height: 6),
+            Text(
+              _formatEngineStatus(_lastResult!),
+              style: theme.textTheme.labelSmall?.copyWith(
+                color: theme.colorScheme.secondary,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+          ],
         ],
       ),
     );
@@ -638,7 +949,7 @@ class _ImportRosterScreenState extends State<ImportRosterScreen> {
                           borderRadius: BorderRadius.circular(8),
                         ),
                         child: Text(
-                          entry.rawCode,
+                          entry.rawCode == 'UNKNOWN' ? '未辨識' : entry.rawCode,
                           style: theme.textTheme.labelMedium?.copyWith(
                             fontWeight: FontWeight.bold,
                             color: !entry.isMatched
@@ -727,11 +1038,15 @@ class _ImportRosterScreenState extends State<ImportRosterScreen> {
                           color: Colors.amber.shade800,
                         ),
                         const SizedBox(width: 4),
-                        Text(
-                          '未定義代碼（資料庫查無此項目）',
-                          style: theme.textTheme.bodySmall?.copyWith(
-                            color: Colors.amber.shade900,
-                            fontWeight: FontWeight.w600,
+                        Expanded(
+                          child: Text(
+                            entry.rawCode == 'UNKNOWN'
+                                ? '偵測到色條但未能讀出文字（請手動選碼或使用 AI 精準校對）'
+                                : '未定義代碼（資料庫查無此項目）',
+                            style: theme.textTheme.bodySmall?.copyWith(
+                              color: Colors.amber.shade900,
+                              fontWeight: FontWeight.w600,
+                            ),
                           ),
                         ),
                       ],

@@ -1,7 +1,9 @@
 import 'dart:math' as math;
 import 'dart:typed_data';
+import 'dart:ui' show Rect;
 
 import '../models/calendar_event.dart';
+import '../models/flight_code.dart';
 import 'ocr_recognition_result.dart';
 
 enum _BarColor {
@@ -34,12 +36,49 @@ class _BarSegment {
   });
 }
 
+/// A colored duty/flight bar whose text was missing, low-confidence, or
+/// unmatched in Pass 1 — used for selective high-contrast Pass-2 Crop OCR and
+/// hybrid Gemini Vision escalation.
+class StarluxUncertainCell {
+  final List<String> dateKeys;
+  final Rect cropRect;
+  final String colorName;
+  final String currentCode;
+  final bool isMissingText;
+
+  const StarluxUncertainCell({
+    required this.dateKeys,
+    required this.cropRect,
+    required this.colorName,
+    required this.currentCode,
+    required this.isMissingText,
+  });
+}
+
+class StarluxGridParseResult {
+  final String rosterText;
+  final List<StarluxUncertainCell> uncertainCells;
+  final int detectedYear;
+  final int detectedMonth;
+  final double gridLeft;
+  final double gridRight;
+
+  const StarluxGridParseResult({
+    required this.rosterText,
+    required this.uncertainCells,
+    required this.detectedYear,
+    required this.detectedMonth,
+    required this.gridLeft,
+    required this.gridRight,
+  });
+}
+
 /// On-device parser for STARLUX monthly calendar roster screenshots.
 ///
-/// Combines horizontal colored duty-bar detection on RGBA image pixels with
-/// ML Kit word/line bounding boxes to map multi-day flight bars (e.g.
-/// `JX804|NRT`, cross-week `JX032|SEA`) and duty codes (`DO`, `HDO`, `AIC`,
-/// `CCD`, `MTM`, `SH06`) onto exact `YYYY-MM-DD` calendar dates.
+/// Combines horizontal colored duty-bar detection (RGB + HSV) on RGBA pixels
+/// with ML Kit bounding boxes, auto horizontal grid bounds, dual-engine month
+/// detection, airport-verified database fuzzy correction, second-row sub-duty
+/// detection, and selective high-contrast Pass-2 crop preparation.
 class StarluxGridParser {
   static const Map<String, int> _monthMap = {
     'JAN': 1,
@@ -96,7 +135,7 @@ class StarluxGridParser {
   static final RegExp _standaloneYear = RegExp(r'\b(20[2-3]\d)\b');
 
   static final RegExp _flightCodeRegex = RegExp(
-    r'\b([A-Z]{2}\s?\d{2,4})(?:\s*[|/I1l]\s*[A-Z]{3})?\b',
+    r'\b([A-Z018]{2}\s?[0-9ODQIlSBZ]{2,4})(?:\s*[|/I1l]\s*([A-Z]{3}))?\b',
     caseSensitive: false,
   );
 
@@ -116,6 +155,31 @@ class StarluxGridParser {
     required int height,
     required String rawText,
     required List<OcrTextBox> textBoxes,
+    Map<String, FlightCode>? codeLookup,
+    DateTime? fallbackDate,
+  }) {
+    final detailed = tryParseDetailed(
+      rgbaBytes: rgbaBytes,
+      width: width,
+      height: height,
+      rawText: rawText,
+      textBoxes: textBoxes,
+      codeLookup: codeLookup,
+      fallbackDate: fallbackDate,
+    );
+    return detailed?.rosterText;
+  }
+
+  /// Detailed STARLUX grid parse that also reports uncertain/missed colored
+  /// bars with pixel crop rectangles for selective Pass-2 high-contrast OCR
+  /// and hybrid Gemini Vision escalation.
+  static StarluxGridParseResult? tryParseDetailed({
+    required Uint8List rgbaBytes,
+    required int width,
+    required int height,
+    required String rawText,
+    required List<OcrTextBox> textBoxes,
+    Map<String, FlightCode>? codeLookup,
     DateTime? fallbackDate,
   }) {
     if (width < 140 || height < 140 || rgbaBytes.length < width * height * 4) {
@@ -126,6 +190,15 @@ class StarluxGridParser {
     if (bands.isEmpty) {
       return null;
     }
+
+    final (gridLeft, gridRight) = _detectGridHorizontalBounds(
+      rgbaBytes,
+      width,
+      height,
+      bands,
+    );
+    final gridWidth = gridRight - gridLeft;
+    final colW = gridWidth / 7.0;
 
     final headerYm = _detectYearMonth(
       rawText: rawText,
@@ -150,7 +223,8 @@ class StarluxGridParser {
       fallbackDate: now,
       bands: bands,
       textBoxes: textBoxes,
-      width: width,
+      gridLeft: gridLeft,
+      colW: colW,
     );
 
     final weeks = buildMonthWeekDates(year, month);
@@ -158,16 +232,24 @@ class StarluxGridParser {
       bands: bands,
       weeks: weeks,
       textBoxes: textBoxes,
-      width: width,
+      gridLeft: gridLeft,
+      colW: colW,
     );
 
-    final colW = width / 7.0;
     final outputLines = <String>[];
+    final uncertainCells = <StarluxUncertainCell>[];
 
     for (var i = 0; i < bands.length; i++) {
       final band = bands[i];
       final weekDates = alignedWeeks[i];
-      final segments = _segmentBand(rgbaBytes, width, height, band);
+      final segments = _segmentBand(
+        rgbaBytes,
+        width,
+        height,
+        band,
+        gridLeft: gridLeft,
+        colW: colW,
+      );
 
       for (final seg in segments) {
         final expectedDay = (seg.colStart == seg.colEnd &&
@@ -175,27 +257,81 @@ class StarluxGridParser {
                 seg.colStart < weekDates.length)
             ? weekDates[seg.colStart].day
             : null;
-        final code = _extractCodeForSegment(
+        final extracted = _extractCodeForSegment(
           band: band,
           segment: seg,
+          gridLeft: gridLeft,
           colW: colW,
           textBoxes: textBoxes,
+          codeLookup: codeLookup,
           expectedDay: expectedDay,
         );
-        if (code == null || code.isEmpty) continue;
 
+        final dateKeys = <String>[];
         for (var col = seg.colStart; col <= seg.colEnd; col++) {
           if (col < 0 || col >= weekDates.length) continue;
-          final dateKey = CalendarEvent.formatDateKey(weekDates[col]);
-          outputLines.add('$dateKey $code');
+          dateKeys.add(CalendarEvent.formatDateKey(weekDates[col]));
+        }
+        if (dateKeys.isEmpty) continue;
+
+        final cropRect = Rect.fromLTRB(
+          (gridLeft + seg.colStart * colW).clamp(0.0, width.toDouble()),
+          (band.y0 - 2).clamp(0, height - 1).toDouble(),
+          (gridLeft + (seg.colEnd + 1) * colW).clamp(0.0, width.toDouble()),
+          (band.y1 + 2).clamp(0, height - 1).toDouble(),
+        );
+
+        final finalCode = extracted.code ?? 'UNKNOWN';
+        for (final dateKey in dateKeys) {
+          outputLines.add('$dateKey $finalCode');
+        }
+
+        final unmatchedInDb = codeLookup != null &&
+            codeLookup.isNotEmpty &&
+            !codeLookup.containsKey(finalCode.toUpperCase());
+
+        if (extracted.usedBlindFallback ||
+            extracted.code == null ||
+            unmatchedInDb) {
+          uncertainCells.add(
+            StarluxUncertainCell(
+              dateKeys: dateKeys,
+              cropRect: cropRect,
+              colorName: seg.color.name,
+              currentCode: finalCode,
+              isMissingText: extracted.code == null || extracted.usedBlindFallback,
+            ),
+          );
         }
       }
+
+      // Scan directly below the main week band for secondary single-cell duty
+      // bars (e.g., dark-gray "PT5" below red "JX741|BKK" on 10/16).
+      final subRowEntries = _detectSubRowEntries(
+        rgba: rgbaBytes,
+        width: width,
+        height: height,
+        band: band,
+        weekDates: weekDates,
+        gridLeft: gridLeft,
+        colW: colW,
+        textBoxes: textBoxes,
+        codeLookup: codeLookup,
+      );
+      outputLines.addAll(subRowEntries);
     }
 
     if (outputLines.isEmpty) {
       return null;
     }
-    return outputLines.join('\n');
+    return StarluxGridParseResult(
+      rosterText: outputLines.join('\n'),
+      uncertainCells: uncertainCells,
+      detectedYear: year,
+      detectedMonth: month,
+      gridLeft: gridLeft,
+      gridRight: gridRight,
+    );
   }
 
   /// Builds Sunday-start weeks covering [year]/[month] (including leading
@@ -320,9 +456,9 @@ class StarluxGridParser {
   static List<List<int?>> _extractBandDayNumbers({
     required List<_BarBand> bands,
     required List<OcrTextBox> textBoxes,
-    required int width,
+    required double gridLeft,
+    required double colW,
   }) {
-    final colW = width / 7.0;
     final result = <List<int?>>[];
     for (final band in bands) {
       final numTop = band.y0 - band.height * 2.6;
@@ -334,7 +470,9 @@ class StarluxGridParser {
         final cleaned = box.text.trim();
         final dayVal = int.tryParse(cleaned);
         if (dayVal == null || dayVal < 1 || dayVal > 31) continue;
-        final col = (box.boundingBox.center.dx / colW).floor().clamp(0, 6);
+        final col = ((box.boundingBox.center.dx - gridLeft) / colW)
+            .floor()
+            .clamp(0, 6);
         colDays[col] = dayVal;
       }
       result.add(colDays);
@@ -380,12 +518,14 @@ class StarluxGridParser {
     required DateTime fallbackDate,
     required List<_BarBand> bands,
     required List<OcrTextBox> textBoxes,
-    required int width,
+    required double gridLeft,
+    required double colW,
   }) {
     final bandDays = _extractBandDayNumbers(
       bands: bands,
       textBoxes: textBoxes,
-      width: width,
+      gridLeft: gridLeft,
+      colW: colW,
     );
     var totalObservedDays = 0;
     for (final row in bandDays) {
@@ -451,22 +591,98 @@ class StarluxGridParser {
     return headerYm ?? (anchorYear, fallbackDate.month);
   }
 
+  /// Auto-detects the horizontal `[gridLeft, gridRight]` bounds of the 7-column
+  /// calendar grid from the detected week bar bands, preventing column drift
+  /// when screenshots include side borders or margins.
+  static (double, double) _detectGridHorizontalBounds(
+    Uint8List rgba,
+    int width,
+    int height,
+    List<_BarBand> bands,
+  ) {
+    final fullBands = bands.length > 5 ? bands.sublist(0, 5) : bands;
+    var leftEdge = width;
+    var rightEdge = 0;
+
+    for (final band in fullBands) {
+      final midY = band.centerY.round().clamp(0, height - 1);
+      for (var x = 0; x < width; x++) {
+        if (_pixelColorAt(rgba, width, height, x, midY) != null) {
+          if (x < leftEdge) leftEdge = x;
+          break;
+        }
+      }
+      for (var x = width - 1; x >= 0; x--) {
+        if (_pixelColorAt(rgba, width, height, x, midY) != null) {
+          if (x > rightEdge) rightEdge = x;
+          break;
+        }
+      }
+    }
+
+    // Only apply custom side margins if bars span at least 60% of the image
+    // width and there is a genuine margin (> 2% on either side).
+    final span = rightEdge - leftEdge;
+    if (span >= width * 0.60 &&
+        (leftEdge > width * 0.02 || (width - 1 - rightEdge) > width * 0.02)) {
+      final pad = (span / 7.0 * 0.03).round();
+      final gl = (leftEdge - pad).clamp(0, width - 1).toDouble();
+      final gr = (rightEdge + pad).clamp(gl.round() + 7, width).toDouble();
+      return (gl, gr);
+    }
+
+    return (0.0, width.toDouble());
+  }
+
+  /// Classifies a pixel into one of the 5 STARLUX duty-bar colors using fast
+  /// RGB checks backed by HSV hue/saturation checks for compression & tint
+  /// tolerance (e.g., LINE image compression or Night Shift warmth).
   static _BarColor? _classifyPixel(int r, int g, int b) {
     // Ignore near-white and very light gray (calendar background & off-month cell tint ~230)
     if (r > 205 && g > 205 && b > 205) return null;
-    // Dark crimson red (flight pairing bar)
+
+    // Fast exact RGB path (clean STARLUX screenshots)
     if (r > 100 && g < 60 && b < 60) return _BarColor.red;
-    // Medium blue (AIC / training / office duty bar)
     if (b > 105 && r < 65 && g < 135) return _BarColor.blue;
-    // Sage green (SH06 / SH15 standby bar)
     if (g > 100 && r < 145 && b < 135 && (g - r) > 12) return _BarColor.green;
-    // Neutral gray bars: lightGray (DO / HDO ~165-185) and darkGray (CCD / MTM ~95-120)
+
     final maxC = math.max(r, math.max(g, b));
     final minC = math.min(r, math.min(g, b));
-    if (maxC - minC <= 18) {
-      if (r >= 135 && r <= 195) return _BarColor.lightGray;
-      if (r >= 75 && r < 135) return _BarColor.darkGray;
+    final delta = maxC - minC;
+
+    // Neutral gray bars (slightly tolerant to Night Shift warm tint)
+    if (delta <= 22) {
+      final avg = (r + g + b) ~/ 3;
+      if (avg >= 135 && avg <= 198) return _BarColor.lightGray;
+      if (avg >= 72 && avg < 135) return _BarColor.darkGray;
+      return null;
     }
+
+    // HSV fallback for compressed / tinted screenshots
+    if (maxC < 65) return null;
+    final sat = delta / maxC;
+    if (sat < 0.25) return null;
+
+    double hue;
+    if (maxC == r) {
+      hue = 60.0 * (((g - b) / delta) % 6.0);
+    } else if (maxC == g) {
+      hue = 60.0 * (((b - r) / delta) + 2.0);
+    } else {
+      hue = 60.0 * (((r - g) / delta) + 4.0);
+    }
+    if (hue < 0) hue += 360.0;
+
+    if ((hue <= 16.0 || hue >= 342.0) && sat >= 0.45 && maxC >= 95 && maxC <= 225) {
+      return _BarColor.red;
+    }
+    if (hue >= 190.0 && hue <= 235.0 && sat >= 0.40 && maxC >= 95) {
+      return _BarColor.blue;
+    }
+    if (hue >= 80.0 && hue <= 155.0 && sat >= 0.22 && maxC >= 90 && maxC <= 210) {
+      return _BarColor.green;
+    }
+
     return null;
   }
 
@@ -571,13 +787,13 @@ class StarluxGridParser {
     required List<_BarBand> bands,
     required List<List<DateTime>> weeks,
     required List<OcrTextBox> textBoxes,
-    required int width,
+    required double gridLeft,
+    required double colW,
   }) {
     if (bands.length == weeks.length) {
       return weeks;
     }
 
-    final colW = width / 7.0;
     final matched = <List<DateTime>>[];
     final usedWeekIndices = <int>{};
 
@@ -594,7 +810,9 @@ class StarluxGridParser {
         final cleaned = box.text.trim();
         final dayVal = int.tryParse(cleaned);
         if (dayVal == null || dayVal < 1 || dayVal > 31) continue;
-        final col = (box.boundingBox.center.dx / colW).floor().clamp(0, 6);
+        final col = ((box.boundingBox.center.dx - gridLeft) / colW)
+            .floor()
+            .clamp(0, 6);
         colDays[col] = dayVal;
       }
 
@@ -623,15 +841,19 @@ class StarluxGridParser {
     Uint8List rgba,
     int width,
     int height,
-    _BarBand band,
-  ) {
-    final colW = width / 7.0;
+    _BarBand band, {
+    required double gridLeft,
+    required double colW,
+  }) {
     final colColors = List<_BarColor?>.filled(7, null);
 
     // 1. Identify dominant bar color in each column (skipping outer margins)
     for (var c = 0; c < 7; c++) {
-      final xStart = (c * colW + colW * 0.08).round().clamp(0, width - 1);
-      final xEnd = ((c + 1) * colW - colW * 0.08).round().clamp(xStart, width - 1);
+      final xStart =
+          (gridLeft + c * colW + colW * 0.08).round().clamp(0, width - 1);
+      final xEnd = (gridLeft + (c + 1) * colW - colW * 0.08)
+          .round()
+          .clamp(xStart, width - 1);
       final counts = <_BarColor, int>{};
       var total = 0;
 
@@ -673,7 +895,7 @@ class StarluxGridParser {
       while (canSpanMultiDay &&
           endCol + 1 < 7 &&
           colColors[endCol + 1] == color) {
-        final boundaryX = ((endCol + 1) * colW).round();
+        final boundaryX = (gridLeft + (endCol + 1) * colW).round();
         if (_isContinuousAcrossBoundary(
           rgba,
           width,
@@ -692,6 +914,73 @@ class StarluxGridParser {
     }
 
     return segments;
+  }
+
+  /// Scans immediately below [band] for single-column secondary duty bars
+  /// (for example, dark-gray `PT5` printed under red `JX741|BKK`).
+  static List<String> _detectSubRowEntries({
+    required Uint8List rgba,
+    required int width,
+    required int height,
+    required _BarBand band,
+    required List<DateTime> weekDates,
+    required double gridLeft,
+    required double colW,
+    required List<OcrTextBox> textBoxes,
+    Map<String, FlightCode>? codeLookup,
+  }) {
+    final subTop = (band.y1 + 3).clamp(0, height - 1);
+    final subBottom = (band.y1 + (band.height * 1.45).round()).clamp(
+      subTop,
+      height - 1,
+    );
+    if (subBottom - subTop < 10) return const [];
+
+    final subBand = _BarBand(subTop, subBottom);
+    final results = <String>[];
+
+    for (var c = 0; c < 7 && c < weekDates.length; c++) {
+      final xStart =
+          (gridLeft + c * colW + colW * 0.12).round().clamp(0, width - 1);
+      final xEnd = (gridLeft + (c + 1) * colW - colW * 0.12)
+          .round()
+          .clamp(xStart, width - 1);
+      final counts = <_BarColor, int>{};
+      var total = 0;
+
+      final stepX = math.max(1, (xEnd - xStart) ~/ 14);
+      final stepY = math.max(1, subBand.height ~/ 8);
+      for (var y = subTop; y <= subBottom; y += stepY) {
+        for (var x = xStart; x <= xEnd; x += stepX) {
+          total++;
+          final color = _pixelColorAt(rgba, width, height, x, y);
+          if (color != null) {
+            counts[color] = (counts[color] ?? 0) + 1;
+          }
+        }
+      }
+
+      if (counts.isEmpty || total == 0) continue;
+      final top = counts.entries.reduce((a, b) => a.value >= b.value ? a : b);
+      if (top.value / total < 0.35) continue;
+
+      final extracted = _extractCodeForSegment(
+        band: subBand,
+        segment: _BarSegment(colStart: c, colEnd: c, color: top.key),
+        gridLeft: gridLeft,
+        colW: colW,
+        textBoxes: textBoxes,
+        codeLookup: codeLookup,
+        expectedDay: weekDates[c].day,
+        allowBlindGrayFallback: false,
+      );
+      if (extracted.code != null && extracted.code!.isNotEmpty) {
+        final dateKey = CalendarEvent.formatDateKey(weekDates[c]);
+        results.add('$dateKey ${extracted.code!}');
+      }
+    }
+
+    return results;
   }
 
   static bool _isContinuousAcrossBoundary(
@@ -734,15 +1023,18 @@ class StarluxGridParser {
     caseSensitive: false,
   );
 
-  static String? _extractCodeForSegment({
+  static ({String? code, bool usedBlindFallback}) _extractCodeForSegment({
     required _BarBand band,
     required _BarSegment segment,
+    required double gridLeft,
     required double colW,
     required List<OcrTextBox> textBoxes,
+    Map<String, FlightCode>? codeLookup,
     int? expectedDay,
+    bool allowBlindGrayFallback = true,
   }) {
-    final xMin = segment.colStart * colW - colW * 0.08;
-    final xMax = (segment.colEnd + 1) * colW + colW * 0.08;
+    final xMin = gridLeft + segment.colStart * colW - colW * 0.08;
+    final xMax = gridLeft + (segment.colEnd + 1) * colW + colW * 0.08;
     // Keep vertical sampling tight to the colored bar itself so the calendar
     // day number sitting just above band.y0 (e.g. "02" above "DO") is excluded.
     final yMin = band.y0 - band.height * 0.12;
@@ -765,30 +1057,61 @@ class StarluxGridParser {
         combined,
         color: segment.color,
         expectedDay: expectedDay,
+        codeLookup: codeLookup,
       );
-      if (normalized != null) return normalized;
+      if (normalized != null) {
+        return (code: normalized, usedBlindFallback: false);
+      }
     }
 
     // Fallback for faint gray DO bars where OCR might miss white-on-gray text.
-    if (segment.color == _BarColor.lightGray &&
+    if (allowBlindGrayFallback &&
+        segment.color == _BarColor.lightGray &&
         segment.colStart == segment.colEnd) {
-      return 'DO';
+      return (code: 'DO', usedBlindFallback: true);
     }
-    return null;
+    return (code: null, usedBlindFallback: false);
+  }
+
+  /// Parses text returned by Pass-2 high-contrast Crop OCR for a specific
+  /// uncertain cell.
+  static String? parseSingleCropText({
+    required String rawText,
+    required String colorName,
+    Map<String, FlightCode>? codeLookup,
+  }) {
+    final color = _BarColor.values.firstWhere(
+      (c) => c.name == colorName,
+      orElse: () => _BarColor.red,
+    );
+    return _normalizeBarCode(
+      rawText,
+      color: color,
+      codeLookup: codeLookup,
+    );
   }
 
   static String? _normalizeBarCode(
     String raw, {
     required _BarColor color,
     int? expectedDay,
+    Map<String, FlightCode>? codeLookup,
   }) {
     final upper = raw.toUpperCase().replaceAll(RegExp(r'\s+'), ' ').trim();
+    if (upper.isEmpty) return null;
 
     // Common OCR digit/letter confusions for duty codes
     final dutyNormalized = upper
         .replaceAll(RegExp(r'\bD0\b'), 'DO')
+        .replaceAll(RegExp(r'\b0O\b'), 'DO')
         .replaceAll(RegExp(r'\bHD0\b'), 'HDO')
-        .replaceAll(RegExp(r'\b0FF\b'), 'OFF');
+        .replaceAll(RegExp(r'\bH0O\b'), 'HDO')
+        .replaceAll(RegExp(r'\b0FF\b'), 'OFF')
+        .replaceAll(RegExp(r'\bA1C\b'), 'AIC')
+        .replaceAll(RegExp(r'\bCC0\b'), 'CCD')
+        .replaceAll(RegExp(r'\bC0D\b'), 'CCD')
+        .replaceAll(RegExp(r'\bSH0G\b'), 'SH06')
+        .replaceAll(RegExp(r'\bSHOG\b'), 'SH06');
 
     // Guard against ML Kit merging a duty code with the adjacent/above day
     // number into a single token like "DO02", "DO 03", or "HDO01".
@@ -804,7 +1127,7 @@ class StarluxGridParser {
       }
     }
 
-    // For non-flight colored bars (gray DO/HDO/CCD/MTM, blue AIC, green SHxx),
+    // For non-flight colored bars (gray DO/HDO/CCD/MTM/PT5, blue AIC, green SHxx),
     // always prioritize duty-code matching before flight-number patterns.
     if (color != _BarColor.red) {
       final dutyMatch = _dutyCodeRegex.firstMatch(dutyNormalized);
@@ -815,10 +1138,17 @@ class StarluxGridParser {
 
     final flightMatch = _flightCodeRegex.firstMatch(dutyNormalized);
     if (flightMatch != null) {
-      final candidate = flightMatch.group(1)!.replaceAll(RegExp(r'\s+'), '');
+      final rawFlight = flightMatch.group(1)!.replaceAll(RegExp(r'\s+'), '');
+      final airportHint = flightMatch.group(2)?.toUpperCase();
+      final repaired = _repairFlightDigits(rawFlight, color: color);
+
       // Never treat DO/AL/SL + 2-digit day number as a flight code.
-      if (!RegExp(r'^(DO|AL|SL)\d{1,2}$').hasMatch(candidate)) {
-        return candidate;
+      if (!RegExp(r'^(DO|AL|SL)\d{1,2}$').hasMatch(repaired)) {
+        return correctCodeWithDatabase(
+          rawCode: repaired,
+          airportHint: airportHint,
+          codeLookup: codeLookup,
+        );
       }
     }
 
@@ -831,6 +1161,196 @@ class StarluxGridParser {
     final tokenMatch = RegExp(r'\b([A-Z]{2,4}\d{0,4})\b').firstMatch(
       dutyNormalized.split('|').first,
     );
-    return tokenMatch?.group(1);
+    final fallbackToken = tokenMatch?.group(1);
+    if (fallbackToken == null) return null;
+    return correctCodeWithDatabase(
+      rawCode: fallbackToken,
+      codeLookup: codeLookup,
+    );
+  }
+
+  /// Repairs common OCR character confusions in airline prefixes & flight
+  /// number digits (e.g. `JK8O4` -> `JX804`, `JXB04` -> `JX804`).
+  static String _repairFlightDigits(String raw, {required _BarColor color}) {
+    if (raw.length < 4) return raw;
+    var prefix = raw.substring(0, 2);
+    var digits = raw.substring(2);
+
+    // Fix letter-like OCR errors in the numeric flight-number portion
+    digits = digits
+        .replaceAll('O', '0')
+        .replaceAll('D', '0')
+        .replaceAll('Q', '0')
+        .replaceAll('I', '1')
+        .replaceAll('L', '1')
+        .replaceAll('S', '5')
+        .replaceAll('B', '8')
+        .replaceAll('Z', '2');
+
+    if (color == _BarColor.red && RegExp(r'^\d{3,4}$').hasMatch(digits)) {
+      // Common ML Kit misreads of "JX" on narrow red bars
+      const jxConfusions = {'JK', 'IX', 'UX', '1X', 'J8', 'VX'};
+      if (jxConfusions.contains(prefix)) {
+        prefix = 'JX';
+      }
+    }
+
+    return '$prefix$digits';
+  }
+
+  /// Fuzzy-matches an OCR-read flight/duty code against [codeLookup], using
+  /// any 3-letter [airportHint] (e.g., `NRT`, `SEA`, `OKA` from `JX804|NRT`)
+  /// to disambiguate single-character OCR errors with near-100% precision.
+  static String correctCodeWithDatabase({
+    required String rawCode,
+    String? airportHint,
+    Map<String, FlightCode>? codeLookup,
+  }) {
+    final normalized = rawCode.trim().toUpperCase();
+    if (codeLookup == null || codeLookup.isEmpty) return normalized;
+    if (codeLookup.containsKey(normalized)) return normalized;
+
+    // 1. If we have a 3-letter airport hint (e.g. "NRT"), prioritize known
+    //    flight codes flying to/from that exact airport within edit distance <= 2.
+    if (airportHint != null && airportHint.length == 3) {
+      String? bestAirportCode;
+      var bestDist = 99;
+      for (final fc in codeLookup.values) {
+        final dest = fc.destination.trim().toUpperCase();
+        final orig = fc.origin.trim().toUpperCase();
+        if (dest != airportHint && orig != airportHint) continue;
+        final candidate = fc.normalizedCode;
+        final dist = _levenshtein(normalized, candidate);
+        if (dist < bestDist) {
+          bestDist = dist;
+          bestAirportCode = candidate;
+        }
+      }
+      if (bestAirportCode != null && bestDist <= 2) {
+        return bestAirportCode;
+      }
+    }
+
+    // 2. General edit-distance-1 repair for flight numbers (same length, >= 5 chars)
+    if (normalized.length >= 5 && RegExp(r'^[A-Z]{2}\d{3,4}$').hasMatch(normalized)) {
+      String? uniqueMatch;
+      var matchCount = 0;
+      for (final key in codeLookup.keys) {
+        if (key.length != normalized.length) continue;
+        if (_levenshtein(normalized, key) == 1) {
+          uniqueMatch = key;
+          matchCount++;
+        }
+      }
+      if (matchCount == 1 && uniqueMatch != null) {
+        return uniqueMatch;
+      }
+    }
+
+    return normalized;
+  }
+
+  static int _levenshtein(String a, String b) {
+    if (a == b) return 0;
+    if (a.isEmpty) return b.length;
+    if (b.isEmpty) return a.length;
+
+    var prev = List<int>.generate(b.length + 1, (i) => i);
+    var curr = List<int>.filled(b.length + 1, 0);
+
+    for (var i = 1; i <= a.length; i++) {
+      curr[0] = i;
+      for (var j = 1; j <= b.length; j++) {
+        final cost = a.codeUnitAt(i - 1) == b.codeUnitAt(j - 1) ? 0 : 1;
+        curr[j] = math.min(
+          math.min(curr[j - 1] + 1, prev[j] + 1),
+          prev[j - 1] + cost,
+        );
+      }
+      final tmp = prev;
+      prev = curr;
+      curr = tmp;
+    }
+    return prev[b.length];
+  }
+
+  /// Crops a colored bar rectangle from [rgbaBytes], upscales by [scale], and
+  /// converts white-on-colored-bar text into high-contrast black text on pure
+  /// white background with quiet padding so Pass-2 ML Kit reads faint `HDO`
+  /// and narrow `JXxxx` bars reliably.
+  static ({Uint8List rgba, int width, int height}) buildHighContrastCropRgba({
+    required Uint8List rgbaBytes,
+    required int imageWidth,
+    required int imageHeight,
+    required Rect cropRect,
+    int scale = 3,
+    int padding = 16,
+  }) {
+    final x0 = cropRect.left.floor().clamp(0, imageWidth - 1);
+    final y0 = cropRect.top.floor().clamp(0, imageHeight - 1);
+    final x1 = cropRect.right.ceil().clamp(x0 + 1, imageWidth);
+    final y1 = cropRect.bottom.ceil().clamp(y0 + 1, imageHeight);
+    final cw = x1 - x0;
+    final ch = y1 - y0;
+
+    // Estimate background luminance from the top/bottom 2px edges of the bar
+    var bgSum = 0;
+    var bgCount = 0;
+    for (var x = x0; x < x1; x++) {
+      for (final y in [y0, math.min(y0 + 1, y1 - 1), math.max(y0, y1 - 2), y1 - 1]) {
+        final idx = (y * imageWidth + x) * 4;
+        final lum = (rgbaBytes[idx] * 299 +
+                rgbaBytes[idx + 1] * 587 +
+                rgbaBytes[idx + 2] * 114) ~/
+            1000;
+        bgSum += lum;
+        bgCount++;
+      }
+    }
+    final bgLum = bgCount > 0 ? bgSum / bgCount : 128.0;
+    // White-on-colored bars have bright text (lum > bgLum + delta).
+    final threshold = (bgLum + 26.0).clamp(115.0, 225.0);
+
+    final outW = cw * scale + padding * 2;
+    final outH = ch * scale + padding * 2;
+    final out = Uint8List(outW * outH * 4);
+    // Fill quiet margin with pure white
+    out.fillRange(0, out.length, 255);
+
+    for (var sy = 0; sy < ch; sy++) {
+      for (var sx = 0; sx < cw; sx++) {
+        final srcIdx = ((y0 + sy) * imageWidth + (x0 + sx)) * 4;
+        final lum = (rgbaBytes[srcIdx] * 299 +
+                rgbaBytes[srcIdx + 1] * 587 +
+                rgbaBytes[srcIdx + 2] * 114) /
+            1000.0;
+
+        // Invert + stretch contrast: bright white glyphs become dark black;
+        // colored/gray bar background becomes pure white.
+        int v;
+        if (lum >= threshold) {
+          final norm = ((lum - threshold) / (255.0 - threshold + 1.0))
+              .clamp(0.0, 1.0);
+          v = ((1.0 - norm) * 65.0).round().clamp(0, 255);
+        } else {
+          v = 255;
+        }
+
+        final baseY = padding + sy * scale;
+        final baseX = padding + sx * scale;
+        for (var dy = 0; dy < scale; dy++) {
+          final rowOffset = (baseY + dy) * outW;
+          for (var dx = 0; dx < scale; dx++) {
+            final dstIdx = (rowOffset + baseX + dx) * 4;
+            out[dstIdx] = v;
+            out[dstIdx + 1] = v;
+            out[dstIdx + 2] = v;
+            out[dstIdx + 3] = 255;
+          }
+        }
+      }
+    }
+
+    return (rgba: out, width: outW, height: outH);
   }
 }

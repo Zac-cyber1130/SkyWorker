@@ -13,7 +13,7 @@ class LocalDatabase {
   static const _dbVersion = 4;
 
   /// Increment this whenever bundled default_flight_codes.json is updated in an App release.
-  static const bundledCodesVersion = '2026.12.4';
+  static const bundledCodesVersion = '2026.12.5';
 
   static const tableFlightCodes = 'flight_codes';
   static const tableCalendarEvents = 'calendar_events';

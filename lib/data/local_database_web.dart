@@ -20,7 +20,7 @@ extension type _WebStorage(JSObject _) implements JSObject {
 /// state so SkyWorker can run in iPhone Safari / desktop browsers without
 /// native sqflite.
 class LocalDatabase {
-  static const bundledCodesVersion = '2026.12.4';
+  static const bundledCodesVersion = '2026.12.5';
   static const _storageKey = 'skyworker_web_db_v1';
 
   final String? customDbPath;

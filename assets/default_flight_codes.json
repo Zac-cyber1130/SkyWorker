@@ -2021,5 +2021,22 @@
     "duration": "",
     "is_all_day": true,
     "notes": "會議／地面任務（可於代碼資料庫自訂時間）"
+  },
+  {
+    "code": "PT5",
+    "return_code": "",
+    "airline": "星宇航空",
+    "title": "地面／航後任務 (PT5)",
+    "origin": "TPE",
+    "origin_terminal": "",
+    "origin_gate": "",
+    "destination": "",
+    "destination_terminal": "",
+    "destination_gate": "",
+    "start_time": "",
+    "end_time": "",
+    "duration": "",
+    "is_all_day": true,
+    "notes": "星宇地面／航後附屬勤務（可於代碼資料庫自訂時間）"
   }
 ]

@@ -77,15 +77,29 @@ class MonthlyRosterStats {
 class AiAnalysisResult {
   final MonthlyRosterStats stats;
   final String delaySummary;
+  final String weatherClothingAdvice;
+  final int? completedFlightMinutes;
   final String summaryText;
   final bool usedGemini;
+  final bool usedGoogleSearch;
 
   const AiAnalysisResult({
     required this.stats,
     required this.delaySummary,
+    this.weatherClothingAdvice = '',
+    this.completedFlightMinutes,
     required this.summaryText,
     required this.usedGemini,
+    this.usedGoogleSearch = false,
   });
+
+  String get formattedCompletedFlightHours {
+    final mins = completedFlightMinutes;
+    if (mins == null || mins <= 0) return '0 小時 0 分鐘';
+    final h = mins ~/ 60;
+    final m = mins % 60;
+    return '$h 小時 $m 分鐘';
+  }
 }
 
 class AiAnalysisService {
@@ -139,6 +153,7 @@ class AiAnalysisService {
         if (code == 'AIC' ||
             code == 'CCD' ||
             code == 'MTM' ||
+            code.startsWith('PT') ||
             code.startsWith('SH') ||
             code == 'SBY') {
           dutyStandbyDays++;
@@ -205,15 +220,17 @@ class AiAnalysisService {
     'gemini-2.5-flash-lite',
   ];
 
-  /// Analyzes the monthly roster using Google Gemini API (structured JSON output)
-  /// to evaluate completed historical flights (actual duration, aircraft, DELAY)
-  /// and published schedule for upcoming flights.
+  /// Analyzes the monthly roster using Google Gemini API with Google Search
+  /// grounding (`tools: [{"google_search": {}}]`) to:
+  /// 1. Check completed flights' actual on-time performance & flown hours.
+  /// 2. Look up upcoming destinations' local weather & recommend clothing.
   static Future<AiAnalysisResult> analyzeMonth({
     required int year,
     required int month,
     required List<CalendarEvent> monthEvents,
     required String apiKey,
     http.Client? httpClient,
+    DateTime? referenceDate,
   }) async {
     final offlineStats = computeStats(
       year: year,
@@ -231,24 +248,46 @@ class AiAnalysisService {
       );
     }
 
-    final todayKey = CalendarEvent.formatDateKey(DateTime.now());
-    final rosterLines = monthEvents
-        .map((e) =>
-            '${e.dateKey}: ${e.code} | ${e.title} | ${e.timeRangeLabel} | 表定時長:${e.duration} | ${e.notes}')
-        .join('\n');
+    final todayKey = CalendarEvent.formatDateKey(referenceDate ?? DateTime.now());
+    final completedEvents = monthEvents
+        .where((e) => e.dateKey.compareTo(todayKey) <= 0)
+        .toList();
+    final upcomingEvents = monthEvents
+        .where((e) => e.dateKey.compareTo(todayKey) > 0)
+        .toList();
+
+    String formatEventLine(CalendarEvent e) =>
+        '${e.dateKey}: ${e.code} | ${e.title} | 航線:${e.origin}->${e.destination} | ${e.timeRangeLabel} | 表定時長:${e.duration} | ${e.notes}';
+
+    final completedLines = completedEvents.isEmpty
+        ? '（本月截至今日尚無已執飛航班）'
+        : completedEvents.map(formatEventLine).join('\n');
+    final upcomingLines = upcomingEvents.isEmpty
+        ? '（本月後續已無尚未執飛航班）'
+        : upcomingEvents.map(formatEventLine).join('\n');
 
     final prompt = '''
-你是一位專業航空組員班表與歷史飛航分析助理。今天日期為 $todayKey。
-請針對以下 $year 年 $month 月的班表進行分析：
-- 對於日期在 $todayKey 之前（含當日已完成）的航班：分析該航班的歷史實際飛行時數、實際執飛機型種類與 DELAY（準點／延誤）狀況。
-- 對於日期在 $todayKey 之後（尚未起飛）的未來航班：以航空公司當下公布的表定時間與機型計算。
+你是一位專業航空組員班表與飛航資訊分析助理，已開啟 Google Search 聯網功能。今天日期為 $todayKey。
+請務必使用 Google Search 聯網查核以下 $year 年 $month 月班表的即時與歷史資訊：
 
-請嚴格只回傳一個合法 JSON 物件，格式如下（不可包含多餘文字）：
+【任務 1：已執飛航班（日期 <= $todayKey）】
+- 請透過 Google Search 查核每班已執飛航班的實際航班紀錄（準點／延誤時間、實際飛時與機型）。
+- 統計並分析：
+  1. 本月已執飛航班的**準點率**（列出準點班次、延誤班次與明顯 DELAY 紀錄；若查無即時紀錄請註明並以表定推估）。
+  2. 截至今日**已實際飛行時數**（累計小時與分鐘）。
+
+【任務 2：尚未執飛航班（日期 > $todayKey）】
+- 請透過 Google Search 查詢尚未執飛航班各**目的地城市**在該日期（或最新氣象預報／當月氣候）的**當地天氣狀況**（氣溫區間、降雨機率、日夜溫差）。
+- 針對每個即將前往的外站目的地，提供具體實用的**穿著與攜帶衣物建議**（例如洋蔥式穿搭、防風防水外套、薄長袖、雨具等）。
+
+請只回傳一個合法 JSON 物件（不要加上多餘前言或結尾說明），格式如下：
 {
-  "totalFlightMinutes": <本月累計總飛行分鐘數整數>,
-  "delaySummary": "<簡潔摘要本月已完成航班的準點與 DELAY 狀況；若皆為未來航班請註明皆尚未執飛>",
+  "totalFlightMinutes": <本月累計總飛行分鐘數整數（已執飛實際飛時＋未執飛表定飛時）>,
+  "completedFlightMinutes": <截至今日已執飛累計飛行分鐘數整數>,
+  "delaySummary": "<簡潔摘要已執飛航班的準點率、已飛行時數與延誤狀況；若尚無已執飛航班請註明>",
+  "weatherClothingAdvice": "<依各尚未執飛外站目的地條列 Google Search 查得的當地天氣狀況與穿著建議；若無未執飛航班請註明>",
   "aircraftMinutes": { "<機型名稱>": <累積飛行分鐘數整數> },
-  "summaryText": "<繁體中文條列說明：1.飛行狀況 2.實際/表定飛時 3.執飛機型分布 4.DELAY狀況與體力建議>"
+  "summaryText": "<繁體中文完整條列報告：\n1. 已執飛航班準點率與已飛行時數\n2. 尚未執飛航班目的地天氣狀況與穿著建議\n3. 本月累計飛時與機型分布\n4. 組員體力與備勤提醒>"
 }
 
 離線資料庫初步統計（表定基準）：
@@ -256,36 +295,44 @@ class AiAnalysisService {
 - 外站時數：${offlineStats.formattedLayoverHours}
 - 機型分鐘數：${jsonEncode(offlineStats.aircraftMinutes)}
 
-班表明細：
-$rosterLines
+【已執飛航班明細（日期 <= $todayKey）】
+$completedLines
+
+【尚未執飛航班明細（日期 > $todayKey）】
+$upcomingLines
 ''';
 
     final client = httpClient ?? http.Client();
     final ownsClient = httpClient == null;
     try {
-      final response = await _generateWithFallback(
+      final result = await _generateWithFallback(
         client: client,
         apiKey: trimmedKey,
         prompt: prompt,
       );
 
-      final decoded = jsonDecode(response.body) as Map<String, dynamic>;
+      final decoded = jsonDecode(result.response.body) as Map<String, dynamic>;
       final candidates = decoded['candidates'] as List<dynamic>?;
-      final rawText = candidates?.isNotEmpty == true
-          ? ((candidates!.first['content']?['parts'] as List<dynamic>?)
-                  ?.first?['text'] as String?) ??
-              ''
-          : '';
+      final parts = candidates?.isNotEmpty == true
+          ? (candidates!.first['content']?['parts'] as List<dynamic>?)
+          : null;
+      final rawText = parts == null
+          ? ''
+          : parts
+              .whereType<Map<String, dynamic>>()
+              .map((p) => (p['text'] as String?) ?? '')
+              .where((t) => t.isNotEmpty)
+              .join('\n')
+              .trim();
 
-      final cleanedJson = rawText
-          .replaceAll(RegExp(r'^```json\s*', multiLine: true), '')
-          .replaceAll(RegExp(r'^```\s*', multiLine: true), '')
-          .trim();
-
-      try {
-        final parsed = jsonDecode(cleanedJson) as Map<String, dynamic>;
+      final parsed = _extractJsonObject(rawText);
+      if (parsed != null) {
         final aiTotalMins = (parsed['totalFlightMinutes'] as num?)?.toInt();
-        final aiDelay = (parsed['delaySummary'] as String?)?.trim() ?? '無異常延誤紀錄';
+        final aiCompletedMins =
+            (parsed['completedFlightMinutes'] as num?)?.toInt();
+        final aiDelay = (parsed['delaySummary'] as String?)?.trim() ?? '';
+        final aiWeather =
+            (parsed['weatherClothingAdvice'] as String?)?.trim() ?? '';
         final aiSummary = (parsed['summaryText'] as String?)?.trim() ?? rawText;
         final rawAcMap = parsed['aircraftMinutes'] as Map<String, dynamic>?;
         final aiAcMinutes = <String, int>{};
@@ -305,17 +352,24 @@ $rosterLines
         return AiAnalysisResult(
           stats: updatedStats,
           delaySummary: aiDelay,
+          weatherClothingAdvice: aiWeather,
+          completedFlightMinutes:
+              (aiCompletedMins != null && aiCompletedMins >= 0)
+                  ? aiCompletedMins
+                  : null,
           summaryText: aiSummary,
           usedGemini: true,
-        );
-      } catch (_) {
-        return AiAnalysisResult(
-          stats: offlineStats,
-          delaySummary: '請參閱下方 AI 分析內容',
-          summaryText: rawText.trim(),
-          usedGemini: true,
+          usedGoogleSearch: result.usedGoogleSearch,
         );
       }
+
+      return AiAnalysisResult(
+        stats: offlineStats,
+        delaySummary: '請參閱下方 AI 分析內容',
+        summaryText: rawText,
+        usedGemini: true,
+        usedGoogleSearch: result.usedGoogleSearch,
+      );
     } finally {
       if (ownsClient) {
         client.close();
@@ -323,12 +377,53 @@ $rosterLines
     }
   }
 
-  static Future<http.Response> _generateWithFallback({
+  /// Extracts a JSON object from Gemini output even when Google Search
+  /// grounding wraps it in markdown fences or surrounding prose.
+  static Map<String, dynamic>? _extractJsonObject(String rawText) {
+    final cleaned = rawText
+        .replaceAll(RegExp(r'^```json\s*', multiLine: true), '')
+        .replaceAll(RegExp(r'^```\s*', multiLine: true), '')
+        .trim();
+    if (cleaned.isEmpty) return null;
+
+    try {
+      final direct = jsonDecode(cleaned);
+      if (direct is Map<String, dynamic>) return direct;
+    } catch (_) {}
+
+    final start = cleaned.indexOf('{');
+    final end = cleaned.lastIndexOf('}');
+    if (start != -1 && end > start) {
+      try {
+        final slice = jsonDecode(cleaned.substring(start, end + 1));
+        if (slice is Map<String, dynamic>) return slice;
+      } catch (_) {}
+    }
+    return null;
+  }
+
+  static Future<({http.Response response, bool usedGoogleSearch})>
+      _generateWithFallback({
     required http.Client client,
     required String apiKey,
     required String prompt,
   }) async {
-    final payload = jsonEncode({
+    // Enable Google Search grounding tool without forcing responseMimeType so
+    // it works cleanly across Gemini 2.5, 3.x, Helium, and 4.x models.
+    final groundedPayload = jsonEncode({
+      'contents': [
+        {
+          'parts': [
+            {'text': prompt}
+          ]
+        }
+      ],
+      'tools': [
+        {'google_search': <String, dynamic>{}}
+      ],
+    });
+
+    final fallbackJsonPayload = jsonEncode({
       'contents': [
         {
           'parts': [
@@ -344,20 +439,48 @@ $rosterLines
     final tried = <String>{};
     http.Response? lastResponse;
 
-    for (final model in defaultCandidateModels) {
-      tried.add(model);
+    Future<({http.Response response, bool usedGoogleSearch})?> tryModel(
+      String model,
+    ) async {
       final resp = await _postGenerateContent(
         client: client,
         apiKey: apiKey,
         model: model,
-        payload: payload,
+        payload: groundedPayload,
       );
-      if (resp.statusCode == 200) return resp;
-      lastResponse = resp;
-      // Only fall through to another model if this model is not found / retired.
-      if (resp.statusCode != 404) {
-        throw Exception(formatApiError(resp.statusCode, resp.body));
+      if (resp.statusCode == 200) {
+        return (response: resp, usedGoogleSearch: true);
       }
+      lastResponse = resp;
+      if (resp.statusCode == 404) return null;
+
+      // If a model/plan rejects google_search tool with HTTP 400, gracefully
+      // retry the same model without tools so analysis still succeeds.
+      if (resp.statusCode == 400 &&
+          (resp.body.toLowerCase().contains('google_search') ||
+              resp.body.toLowerCase().contains('search') ||
+              resp.body.toLowerCase().contains('tool'))) {
+        final plainResp = await _postGenerateContent(
+          client: client,
+          apiKey: apiKey,
+          model: model,
+          payload: fallbackJsonPayload,
+        );
+        if (plainResp.statusCode == 200) {
+          return (response: plainResp, usedGoogleSearch: false);
+        }
+        lastResponse = plainResp;
+        if (plainResp.statusCode == 404) return null;
+        throw Exception(formatApiError(plainResp.statusCode, plainResp.body));
+      }
+
+      throw Exception(formatApiError(resp.statusCode, resp.body));
+    }
+
+    for (final model in defaultCandidateModels) {
+      tried.add(model);
+      final hit = await tryModel(model);
+      if (hit != null) return hit;
     }
 
     // All static candidate models returned 404: query /v1beta/models to find
@@ -369,17 +492,8 @@ $rosterLines
     for (final model in discovered) {
       if (tried.contains(model)) continue;
       tried.add(model);
-      final resp = await _postGenerateContent(
-        client: client,
-        apiKey: apiKey,
-        model: model,
-        payload: payload,
-      );
-      if (resp.statusCode == 200) return resp;
-      lastResponse = resp;
-      if (resp.statusCode != 404) {
-        throw Exception(formatApiError(resp.statusCode, resp.body));
-      }
+      final hit = await tryModel(model);
+      if (hit != null) return hit;
     }
 
     final status = lastResponse?.statusCode ?? 404;

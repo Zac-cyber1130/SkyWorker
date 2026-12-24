@@ -13,8 +13,10 @@ import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 import 'package:flight_roster_sync/data/local_database.dart';
 import 'package:flight_roster_sync/main.dart';
 import 'package:flight_roster_sync/models/calendar_event.dart';
+import 'package:flight_roster_sync/models/flight_code.dart';
 import 'package:flight_roster_sync/services/ai_analysis_service.dart';
 import 'package:flight_roster_sync/services/cloud_sync_service.dart';
+import 'package:flight_roster_sync/services/gemini_vision_ocr_service.dart';
 import 'package:flight_roster_sync/services/ocr_recognition_result.dart';
 import 'package:flight_roster_sync/services/roster_parser.dart';
 import 'package:flight_roster_sync/services/starlux_grid_parser.dart';
@@ -707,12 +709,33 @@ void main() {
     });
 
     test(
-        'automatically falls back via /v1beta/models discovery when static models return HTTP 404',
+        'enables Google Search grounding, splits completed vs upcoming flights, parses weather/clothing advice, and falls back via /v1beta/models on HTTP 404',
         () async {
       final requestedPaths = <String>[];
+      var sawGoogleSearchTool = false;
+      var sawSplitPromptSections = false;
+
       final mockClient = MockClient((request) async {
         requestedPaths.add('${request.method} ${request.url.path}');
         expect(request.headers['x-goog-api-key'], 'test-api-key');
+
+        if (request.method == 'POST') {
+          final bodyMap = jsonDecode(request.body) as Map<String, dynamic>;
+          final tools = bodyMap['tools'] as List<dynamic>?;
+          if (tools != null &&
+              tools.any((t) => t is Map && t.containsKey('google_search'))) {
+            sawGoogleSearchTool = true;
+          }
+          final promptText = (((bodyMap['contents'] as List).first
+                  as Map)['parts'] as List)
+              .first['text'] as String;
+          if (promptText.contains('【已執飛航班明細') &&
+              promptText.contains('【尚未執飛航班明細') &&
+              promptText.contains('當地天氣狀況') &&
+              promptText.contains('穿著')) {
+            sawSplitPromptSections = true;
+          }
+        }
 
         if (request.method == 'GET' && request.url.path == '/v1beta/models') {
           return http.Response(
@@ -740,12 +763,14 @@ void main() {
                   'content': {
                     'parts': [
                       {
-                        'text': jsonEncode({
+                        'text': '```json\n${jsonEncode({
                           'totalFlightMinutes': 420,
-                          'delaySummary': '本月已完成航班準點率佳',
+                          'completedFlightMinutes': 195,
+                          'delaySummary': '已執飛 1 班，準點率 100%，累計已飛 3 小時 15 分鐘',
+                          'weatherClothingAdvice': '東京 (NRT)：約 5°C–11°C 晴時多雲，建議攜帶保暖防風外套與發熱衣。',
                           'aircraftMinutes': {'A350-900': 420},
-                          'summaryText': '1. 飛行狀況良好',
-                        }),
+                          'summaryText': '1. 已執飛準點率 100%（3 小時 15 分）\n2. 東京偏冷建議洋蔥式穿搭',
+                        })}\n```',
                       }
                     ],
                   },
@@ -768,21 +793,38 @@ void main() {
       final result = await AiAnalysisService.analyzeMonth(
         year: 2027,
         month: 1,
+        referenceDate: DateTime(2027, 1, 10),
         monthEvents: const [
           CalendarEvent(
             dateKey: '2027-01-07',
             code: 'JX804',
             title: '星宇航空 JX 804',
+            origin: 'TPE',
+            destination: 'NRT',
             duration: '3 小時 15 分鐘',
+          ),
+          CalendarEvent(
+            dateKey: '2027-01-22',
+            code: 'JX032',
+            title: '星宇航空 JX 032',
+            origin: 'TPE',
+            destination: 'SEA',
+            duration: '10 小時 45 分鐘',
           ),
         ],
         apiKey: 'test-api-key',
         httpClient: mockClient,
       );
 
+      expect(sawGoogleSearchTool, isTrue);
+      expect(sawSplitPromptSections, isTrue);
       expect(result.usedGemini, isTrue);
+      expect(result.usedGoogleSearch, isTrue);
       expect(result.stats.totalFlightMinutes, 420);
-      expect(result.delaySummary, contains('準點'));
+      expect(result.completedFlightMinutes, 195);
+      expect(result.formattedCompletedFlightHours, '3 小時 15 分鐘');
+      expect(result.delaySummary, contains('準點率'));
+      expect(result.weatherClothingAdvice, contains('東京'));
       expect(
         requestedPaths,
         contains('GET /v1beta/models'),
@@ -803,6 +845,207 @@ void main() {
         AiAnalysisService.formatApiError(429, '{"error":{"message":"Quota exceeded"}}'),
         contains('免費額度'),
       );
+    });
+  });
+
+  group('Plan C: High-Speed Hybrid OCR (Offline Two-Pass + Gemini Vision)', () {
+    test(
+        'repairs OCR flight typos using airport hints & DB fuzzy matching (JK8O4|NRT -> JX804)',
+        () async {
+      final db = LocalDatabase(customDbPath: inMemoryDatabasePath);
+      addTearDown(() async => db.close());
+      final allCodes = await db.getAllFlightCodes();
+      final lookup = {for (final c in allCodes) c.normalizedCode: c};
+
+      expect(lookup.containsKey('PT5'), isTrue);
+
+      // Direct OCR typo + airport hint disambiguation
+      expect(
+        StarluxGridParser.parseSingleCropText(
+          rawText: 'JK8O4|NRT',
+          colorName: 'red',
+          codeLookup: lookup,
+        ),
+        'JX804',
+      );
+      expect(
+        StarluxGridParser.parseSingleCropText(
+          rawText: 'JX894|NRT',
+          colorName: 'red',
+          codeLookup: lookup,
+        ),
+        'JX804',
+      );
+      expect(
+        StarluxGridParser.parseSingleCropText(
+          rawText: 'HD0',
+          colorName: 'lightGray',
+          codeLookup: lookup,
+        ),
+        'HDO',
+      );
+      expect(
+        StarluxGridParser.parseSingleCropText(
+          rawText: 'SH0G',
+          colorName: 'green',
+          codeLookup: lookup,
+        ),
+        'SH06',
+      );
+    });
+
+    test(
+        'emits UNKNOWN + uncertainCells for missed red bars, auto-detects side margins, and generates crisp inverted Pass-2 crop',
+        () {
+      // 800x450 image with 50px white side borders (grid occupies x=50..750)
+      const w = 800;
+      const h = 450;
+      const gridLeft = 50;
+      const colW = 100;
+      final rgba = Uint8List(w * h * 4);
+      rgba.fillRange(0, rgba.length, 255);
+
+      final boxes = <OcrTextBox>[
+        const OcrTextBox(
+            text: '2027.JAN', boundingBox: Rect.fromLTWH(350, 40, 100, 24)),
+      ];
+
+      // Draw 3 week bands inside x=50..750
+      const ys = [170, 270, 370];
+      for (var wi = 0; wi < 3; wi++) {
+        final y = ys[wi];
+        for (var c = 0; c < 7; c++) {
+          final x0 = gridLeft + c * colW + 4;
+          final x1 = gridLeft + (c + 1) * colW - 5;
+          final isRed = wi == 0 && c == 3;
+          _fillRect(
+            rgba,
+            w,
+            h,
+            x0,
+            y,
+            x1,
+            y + 26,
+            isRed ? 146 : 168,
+            isRed ? 12 : 168,
+            isRed ? 13 : 168,
+          );
+          if (isRed) {
+            // Draw white text stroke pixels inside the red bar for Pass-2 crop test
+            _fillRect(rgba, w, h, x0 + 25, y + 9, x0 + 60, y + 17, 250, 250, 250);
+          } else {
+            boxes.add(OcrTextBox(
+              text: 'DO',
+              boundingBox: Rect.fromLTWH(x0 + 30, y + 5, 34, 16),
+            ));
+          }
+        }
+      }
+
+      final detailed = StarluxGridParser.tryParseDetailed(
+        rgbaBytes: rgba,
+        width: w,
+        height: h,
+        rawText: '2027.JAN',
+        textBoxes: boxes,
+      );
+
+      expect(detailed, isNotNull);
+      // Auto-detected side margins (~50..750, not 0..800)
+      expect(detailed!.gridLeft, greaterThan(30));
+      expect(detailed.gridRight, lessThan(770));
+      // Red bar without text is NOT silently dropped: emitted as UNKNOWN + recorded in uncertainCells
+      expect(detailed.rosterText, contains('2026-12-30 UNKNOWN'));
+      expect(detailed.uncertainCells.length, 1);
+      expect(detailed.uncertainCells.first.colorName, 'red');
+
+      // High-contrast Pass-2 crop inverts white glyph pixels into dark pixels (< 80) on white background (255)
+      final crop = StarluxGridParser.buildHighContrastCropRgba(
+        rgbaBytes: rgba,
+        imageWidth: w,
+        imageHeight: h,
+        cropRect: detailed.uncertainCells.first.cropRect,
+      );
+      expect(crop.width, greaterThan(200));
+      var darkPixels = 0;
+      var whitePixels = 0;
+      for (var i = 0; i < crop.rgba.length; i += 4) {
+        if (crop.rgba[i] < 80) darkPixels++;
+        if (crop.rgba[i] == 255) whitePixels++;
+      }
+      expect(darkPixels, greaterThan(200));
+      expect(whitePixels, greaterThan(darkPixels));
+    });
+
+    test(
+        'GeminiVisionOcrService parses compact JSON, repairs codes via DB, and falls back on HTTP 404',
+        () async {
+      final lookup = <String, FlightCode>{
+        'JX804': const FlightCode(
+          code: 'JX804',
+          returnCode: 'JX805',
+          title: '星宇航空 JX 804 (TPE → NRT)',
+          origin: 'TPE',
+          destination: 'NRT',
+        ),
+        'PT5': const FlightCode(
+          code: 'PT5',
+          title: '地面／航後任務 (PT5)',
+          isAllDay: true,
+        ),
+        'HDO': const FlightCode(
+          code: 'HDO',
+          title: '國定／指定休假 (HDO)',
+          isAllDay: true,
+        ),
+      };
+
+      var calls = 0;
+      final mockClient = MockClient((request) async {
+        calls++;
+        expect(request.headers['x-goog-api-key'], 'vision-key');
+        if (calls == 1) {
+          return http.Response('{"error":{"message":"Model not found"}}', 404);
+        }
+        return http.Response(
+          jsonEncode({
+            'candidates': [
+              {
+                'content': {
+                  'parts': [
+                    {
+                      'text': jsonEncode({
+                        'items': [
+                          {'d': '2026-10-15', 'c': 'JX894|NRT'},
+                          {'d': '2026-10-16', 'c': 'PT5'},
+                          {'d': '2026-10-17', 'c': 'HDO'},
+                        ],
+                      }),
+                    }
+                  ],
+                },
+              }
+            ],
+          }),
+          200,
+          headers: {'content-type': 'application/json; charset=utf-8'},
+        );
+      });
+
+      final res = await GeminiVisionOcrService.recognizeRosterImage(
+        imageBytes: Uint8List.fromList([0xFF, 0xD8, 0xFF, 0xE0, 0x00, 0x10]),
+        apiKey: 'vision-key',
+        codeLookup: lookup,
+        httpClient: mockClient,
+        skipImageResize: true,
+      );
+
+      expect(res.usedGeminiVision, isTrue);
+      expect(res.hasText, isTrue);
+      expect(res.rawText, contains('2026-10-15 JX804'));
+      expect(res.rawText, contains('2026-10-16 PT5'));
+      expect(res.rawText, contains('2026-10-17 HDO'));
+      expect(calls, 2);
     });
   });
 }
