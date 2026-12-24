@@ -2,7 +2,9 @@ import 'package:material_ui/material_ui.dart';
 
 import '../models/calendar_event.dart';
 import '../state/roster_controller.dart';
+import '../theme/app_theme.dart';
 import '../widgets/event_editor_sheet.dart';
+import '../widgets/sky/sky_widgets.dart';
 
 class CalendarScreen extends StatefulWidget {
   final RosterController controller;
@@ -94,12 +96,12 @@ class _CalendarScreenState extends State<CalendarScreen> {
     showDialog<void>(
       context: context,
       barrierDismissible: false,
-      builder: (_) => const AlertDialog(
+      builder: (_) => AlertDialog(
         content: Row(
           children: [
-            CircularProgressIndicator(),
-            SizedBox(width: 16),
-            Expanded(child: Text('正在分析當月飛行狀況與時數...')),
+            SkyMascotSticker.random(seed: 23, size: 48),
+            const SizedBox(width: 14),
+            const Expanded(child: Text('正在分析當月飛行狀況與時數...')),
           ],
         ),
       ),
@@ -191,6 +193,7 @@ class _CalendarScreenState extends State<CalendarScreen> {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final sky = context.sky;
     final now = DateTime.now();
     final today = DateTime(now.year, now.month, now.day);
 
@@ -206,8 +209,20 @@ class _CalendarScreenState extends State<CalendarScreen> {
         final isFamily = widget.controller.isFamilyMode;
 
         return Scaffold(
+          backgroundColor: sky.canvasBg,
           appBar: AppBar(
-            title: const Text('飛行行事曆'),
+            title: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Icon(
+                  Icons.flight_takeoff_rounded,
+                  size: 20,
+                  color: sky.accentBrand,
+                ),
+                const SizedBox(width: 8),
+                const Text('飛行行事曆'),
+              ],
+            ),
             actions: [
               if (widget.controller.subscriptions.isNotEmpty)
                 IconButton(
@@ -216,24 +231,46 @@ class _CalendarScreenState extends State<CalendarScreen> {
                       ? null
                       : _manualSyncSubscriptions,
                   icon: widget.controller.isSyncingSubscriptions
-                      ? const SizedBox(
+                      ? SizedBox(
                           width: 18,
                           height: 18,
-                          child: CircularProgressIndicator(strokeWidth: 2),
+                          child: CircularProgressIndicator(
+                            strokeWidth: 2,
+                            color: sky.accentBrand,
+                          ),
                         )
-                      : const Icon(Icons.cloud_sync_outlined),
+                      : Icon(
+                          Icons.cloud_sync_outlined,
+                          color: sky.accentBrand,
+                        ),
                 ),
               IconButton(
                 tooltip: 'AI 當月班表分析',
                 onPressed: _openAiAnalysis,
-                icon: const Icon(Icons.auto_awesome),
+                icon: Icon(
+                  Icons.auto_awesome_rounded,
+                  color: sky.accentBrand,
+                ),
               ),
-              TextButton.icon(
-                onPressed: _goToToday,
-                icon: const Icon(Icons.today, size: 18),
-                label: const Text('今天'),
-                style: TextButton.styleFrom(
-                  foregroundColor: theme.appBarTheme.foregroundColor,
+              Padding(
+                padding: const EdgeInsets.only(right: 12),
+                child: OutlinedButton(
+                  onPressed: _goToToday,
+                  style: OutlinedButton.styleFrom(
+                    backgroundColor: sky.surfaceCard,
+                    foregroundColor: sky.accentBrand,
+                    side: BorderSide(color: sky.borderSubtle),
+                    shape: const StadiumBorder(),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 12,
+                      vertical: 4,
+                    ),
+                    minimumSize: const Size(0, 32),
+                  ),
+                  child: const Text(
+                    '今天',
+                    style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700),
+                  ),
                 ),
               ),
             ],
@@ -242,40 +279,68 @@ class _CalendarScreenState extends State<CalendarScreen> {
               ? null
               : FloatingActionButton.extended(
                   onPressed: () => _openEventEditor(),
-                  icon: const Icon(Icons.add),
-                  label: const Text('新增行程'),
+                  backgroundColor: theme.colorScheme.primary,
+                  foregroundColor: Colors.white,
+                  elevation: 3,
+                  shape: const StadiumBorder(),
+                  icon: Icon(Icons.add_rounded, color: sky.accentSoft),
+                  label: const Text(
+                    '新增行程',
+                    style: TextStyle(fontWeight: FontWeight.w600),
+                  ),
                 ),
           body: CustomScrollView(
             slivers: [
               if (widget.controller.subscriptions.isNotEmpty)
-                SliverToBoxAdapter(child: _buildOwnerSwitcher(theme))
+                SliverToBoxAdapter(child: _buildOwnerSwitcher(theme, sky))
               else if (isFamily)
-                SliverToBoxAdapter(child: _buildFamilyEmptyBanner(theme)),
-              SliverToBoxAdapter(child: _buildMonthHeader(theme, monthTotal)),
-              SliverToBoxAdapter(child: _buildWeekdayRow(theme)),
-              SliverToBoxAdapter(child: _buildCalendarGrid(theme, today)),
-              const SliverToBoxAdapter(child: Divider(height: 1)),
+                SliverToBoxAdapter(child: _buildFamilyEmptyBanner(theme, sky)),
               SliverToBoxAdapter(
-                child: _buildSelectedDayHeader(theme, dayEvents),
+                child: Padding(
+                  padding: const EdgeInsets.fromLTRB(14, 4, 14, 8),
+                  child: SkySurfaceCard(
+                    padding: const EdgeInsets.fromLTRB(8, 8, 8, 12),
+                    child: Column(
+                      children: [
+                        _buildMonthHeader(theme, sky, monthTotal),
+                        const SizedBox(height: 4),
+                        _buildWeekdayRow(theme, sky),
+                        const SizedBox(height: 4),
+                        _buildCalendarGrid(theme, sky, today),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+              SliverToBoxAdapter(
+                child: _buildSelectedDayHeader(theme, sky, dayEvents),
               ),
               if (dayEvents.isEmpty)
                 SliverFillRemaining(
                   hasScrollBody: false,
                   child: Padding(
-                    padding: const EdgeInsets.symmetric(vertical: 24),
-                    child: _buildNoEventsPlaceholder(theme),
+                    padding: const EdgeInsets.fromLTRB(16, 12, 16, 88),
+                    child: _buildNoEventsPlaceholder(theme, sky),
                   ),
                 )
               else
                 SliverPadding(
-                  padding: const EdgeInsets.fromLTRB(16, 4, 16, 88),
+                  padding: const EdgeInsets.fromLTRB(14, 4, 14, 92),
                   sliver: SliverList.builder(
                     itemCount: dayEvents.length,
                     itemBuilder: (context, index) {
-                      return _buildEventCard(
-                        theme,
-                        dayEvents[index],
-                        readOnly: isShared || isFamily,
+                      return Padding(
+                        padding: const EdgeInsets.symmetric(vertical: 5),
+                        child: _buildEventCard(
+                          theme,
+                          sky,
+                          dayEvents[index],
+                          readOnly: isShared || isFamily,
+                          showMascotStub: index == 0,
+                          mascotSeed: _selectedDate.day +
+                              _selectedDate.month * 31 +
+                              index,
+                        ),
                       );
                     },
                   ),
@@ -287,61 +352,57 @@ class _CalendarScreenState extends State<CalendarScreen> {
     );
   }
 
-  Widget _buildFamilyEmptyBanner(ThemeData theme) {
-    return Container(
-      margin: const EdgeInsets.fromLTRB(12, 10, 12, 2),
-      padding: const EdgeInsets.all(14),
-      decoration: BoxDecoration(
-        color: theme.colorScheme.secondaryContainer.withValues(alpha: 0.45),
-        borderRadius: BorderRadius.circular(14),
-        border: Border.all(
-          color: theme.colorScheme.outlineVariant.withValues(alpha: 0.7),
-        ),
-      ),
-      child: Row(
-        children: [
-          Icon(Icons.cloud_download_outlined, color: theme.colorScheme.primary),
-          const SizedBox(width: 12),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  '尚未訂閱雲端班表',
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: theme.textTheme.titleSmall?.copyWith(
-                    fontWeight: FontWeight.bold,
+  Widget _buildFamilyEmptyBanner(ThemeData theme, SkyThemeExtension sky) {
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(14, 6, 14, 6),
+      child: SkySurfaceCard(
+        padding: const EdgeInsets.all(14),
+        color: sky.surfaceTint,
+        child: Row(
+          children: [
+            SkyMascotSticker.random(seed: 7, size: 52),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    '尚未訂閱雲端班表',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: theme.textTheme.titleSmall?.copyWith(
+                      fontWeight: FontWeight.bold,
+                    ),
                   ),
-                ),
-                const SizedBox(height: 2),
-                Text(
-                  '請至「設定 → 共享行事曆」輸入組員邀請碼（SKY-XXXXXX），每次開啟 App 將自動同步一次，亦可隨時手動更新。',
-                  style: theme.textTheme.bodySmall,
-                ),
-              ],
-            ),
-          ),
-          if (widget.onOpenSettings != null) ...[
-            const SizedBox(width: 8),
-            FilledButton(
-              onPressed: widget.onOpenSettings,
-              style: FilledButton.styleFrom(
-                visualDensity: VisualDensity.compact,
+                  const SizedBox(height: 2),
+                  Text(
+                    '請至「設定 → 共享行事曆」輸入組員邀請碼（SKY-XXXXXX），每次開啟 App 將自動同步一次，亦可隨時手動更新。',
+                    style: theme.textTheme.bodySmall,
+                  ),
+                ],
               ),
-              child: const Text('前往設定'),
             ),
+            if (widget.onOpenSettings != null) ...[
+              const SizedBox(width: 8),
+              FilledButton(
+                onPressed: widget.onOpenSettings,
+                style: FilledButton.styleFrom(
+                  visualDensity: VisualDensity.compact,
+                ),
+                child: const Text('前往設定'),
+              ),
+            ],
           ],
-        ],
+        ),
       ),
     );
   }
 
-  Widget _buildOwnerSwitcher(ThemeData theme) {
+  Widget _buildOwnerSwitcher(ThemeData theme, SkyThemeExtension sky) {
     final activeCode = widget.controller.activeSubscriptionCode;
     final isSyncing = widget.controller.isSyncingSubscriptions;
     return Padding(
-      padding: const EdgeInsets.fromLTRB(12, 10, 12, 2),
+      padding: const EdgeInsets.fromLTRB(14, 6, 14, 4),
       child: Row(
         children: [
           Expanded(
@@ -353,6 +414,8 @@ class _CalendarScreenState extends State<CalendarScreen> {
                     ChoiceChip(
                       label: const Text('我的班表'),
                       selected: activeCode == null,
+                      selectedColor: sky.accentSoft,
+                      side: BorderSide(color: sky.borderSubtle),
                       onSelected: (_) =>
                           widget.controller.selectCalendarOwner(null),
                     ),
@@ -362,6 +425,8 @@ class _CalendarScreenState extends State<CalendarScreen> {
                     ChoiceChip(
                       label: Text(sub.ownerName),
                       selected: activeCode == sub.inviteCode,
+                      selectedColor: sky.accentSoft,
+                      side: BorderSide(color: sky.borderSubtle),
                       onSelected: (_) => widget.controller
                           .selectCalendarOwner(sub.inviteCode),
                     ),
@@ -375,16 +440,21 @@ class _CalendarScreenState extends State<CalendarScreen> {
           OutlinedButton.icon(
             onPressed: isSyncing ? null : _manualSyncSubscriptions,
             icon: isSyncing
-                ? const SizedBox(
+                ? SizedBox(
                     width: 14,
                     height: 14,
-                    child: CircularProgressIndicator(strokeWidth: 2),
+                    child: CircularProgressIndicator(
+                      strokeWidth: 2,
+                      color: sky.accentBrand,
+                    ),
                   )
-                : const Icon(Icons.sync, size: 16),
+                : Icon(Icons.sync_rounded, size: 16, color: sky.accentBrand),
             label: const Text('手動同步'),
             style: OutlinedButton.styleFrom(
+              backgroundColor: sky.surfaceCard,
               visualDensity: VisualDensity.compact,
-              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+              shape: const StadiumBorder(),
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
             ),
           ),
         ],
@@ -392,17 +462,21 @@ class _CalendarScreenState extends State<CalendarScreen> {
     );
   }
 
-  Widget _buildMonthHeader(ThemeData theme, int monthTotal) {
+  Widget _buildMonthHeader(
+    ThemeData theme,
+    SkyThemeExtension sky,
+    int monthTotal,
+  ) {
     final label =
         '${_focusedMonth.year} 年 ${_focusedMonth.month.toString().padLeft(2, '0')} 月';
     return Padding(
-      padding: const EdgeInsets.fromLTRB(12, 6, 12, 4),
+      padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 2),
       child: Row(
         children: [
           IconButton(
             tooltip: '上個月',
             onPressed: () => _changeMonth(-1),
-            icon: const Icon(Icons.chevron_left),
+            icon: Icon(Icons.chevron_left_rounded, color: sky.mutedText),
           ),
           Expanded(
             child: Column(
@@ -412,18 +486,19 @@ class _CalendarScreenState extends State<CalendarScreen> {
                   child: Text(
                     label,
                     maxLines: 1,
-                    style: theme.textTheme.titleMedium?.copyWith(
-                      fontWeight: FontWeight.bold,
+                    style: theme.textTheme.titleLarge?.copyWith(
+                      fontWeight: FontWeight.w700,
                       fontFeatures: const [FontFeature.tabularFigures()],
                     ),
                   ),
                 ),
+                const SizedBox(height: 1),
                 Text(
                   '本月已排 $monthTotal 筆行程',
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: theme.textTheme.bodySmall?.copyWith(
-                    color: theme.colorScheme.onSurfaceVariant,
+                    color: sky.mutedText,
                   ),
                 ),
               ],
@@ -432,16 +507,16 @@ class _CalendarScreenState extends State<CalendarScreen> {
           IconButton(
             tooltip: '下個月',
             onPressed: () => _changeMonth(1),
-            icon: const Icon(Icons.chevron_right),
+            icon: Icon(Icons.chevron_right_rounded, color: sky.mutedText),
           ),
         ],
       ),
     );
   }
 
-  Widget _buildWeekdayRow(ThemeData theme) {
+  Widget _buildWeekdayRow(ThemeData theme, SkyThemeExtension sky) {
     return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+      padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 2),
       child: Row(
         children: List.generate(7, (i) {
           final isWeekend = i == 0 || i == 6;
@@ -450,10 +525,8 @@ class _CalendarScreenState extends State<CalendarScreen> {
               child: Text(
                 _weekLabels[i],
                 style: theme.textTheme.labelMedium?.copyWith(
-                  fontWeight: FontWeight.bold,
-                  color: isWeekend
-                      ? theme.colorScheme.error.withValues(alpha: 0.85)
-                      : theme.colorScheme.onSurfaceVariant,
+                  fontWeight: FontWeight.w700,
+                  color: isWeekend ? sky.accentBrand : sky.mutedText,
                 ),
               ),
             ),
@@ -463,9 +536,12 @@ class _CalendarScreenState extends State<CalendarScreen> {
     );
   }
 
-  Widget _buildCalendarGrid(ThemeData theme, DateTime today) {
+  Widget _buildCalendarGrid(
+    ThemeData theme,
+    SkyThemeExtension sky,
+    DateTime today,
+  ) {
     final firstDayOfMonth = DateTime(_focusedMonth.year, _focusedMonth.month, 1);
-    // Sunday = 0, Monday = 1, ..., Saturday = 6
     final leadingBlanks = firstDayOfMonth.weekday % 7;
     final daysInMonth =
         DateTime(_focusedMonth.year, _focusedMonth.month + 1, 0).day;
@@ -476,117 +552,125 @@ class _CalendarScreenState extends State<CalendarScreen> {
         .where((id) => id.isNotEmpty)
         .toSet();
 
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(10, 0, 10, 8),
-      child: GridView.builder(
-        shrinkWrap: true,
-        physics: const NeverScrollableScrollPhysics(),
-        itemCount: totalCells,
-        gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-          crossAxisCount: 7,
-          mainAxisExtent: 64,
-          mainAxisSpacing: 4,
-          crossAxisSpacing: 4,
-        ),
-        itemBuilder: (context, index) {
-          final dayNumber = index - leadingBlanks + 1;
-          if (dayNumber < 1 || dayNumber > daysInMonth) {
-            return const SizedBox.shrink();
-          }
+    return GridView.builder(
+      shrinkWrap: true,
+      physics: const NeverScrollableScrollPhysics(),
+      itemCount: totalCells,
+      gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+        crossAxisCount: 7,
+        mainAxisExtent: 64,
+        mainAxisSpacing: 4,
+        crossAxisSpacing: 4,
+      ),
+      itemBuilder: (context, index) {
+        final dayNumber = index - leadingBlanks + 1;
+        if (dayNumber < 1 || dayNumber > daysInMonth) {
+          return const SizedBox.shrink();
+        }
 
-          final date =
-              DateTime(_focusedMonth.year, _focusedMonth.month, dayNumber);
-          final events = widget.controller.eventsForDate(date);
-          final isSelected = _isSameDay(date, _selectedDate);
-          final isToday = _isSameDay(date, today);
-          final isInSelectedPairing = !isSelected &&
-              selectedPairingIds.isNotEmpty &&
-              events.any((e) => selectedPairingIds.contains(e.pairingId));
+        final date =
+            DateTime(_focusedMonth.year, _focusedMonth.month, dayNumber);
+        final events = widget.controller.eventsForDate(date);
+        final isSelected = _isSameDay(date, _selectedDate);
+        final isToday = _isSameDay(date, today);
+        final isInSelectedPairing = !isSelected &&
+            selectedPairingIds.isNotEmpty &&
+            events.any((e) => selectedPairingIds.contains(e.pairingId));
 
-          return InkWell(
-            onTap: () => setState(() => _selectedDate = date),
-            borderRadius: BorderRadius.circular(10),
-            child: Container(
-              padding: const EdgeInsets.symmetric(horizontal: 2, vertical: 3),
-              decoration: BoxDecoration(
+        return InkWell(
+          onTap: () => setState(() => _selectedDate = date),
+          borderRadius: BorderRadius.circular(12),
+          child: AnimatedContainer(
+            duration: const Duration(milliseconds: 160),
+            padding: const EdgeInsets.symmetric(horizontal: 2, vertical: 3),
+            decoration: BoxDecoration(
+              color: isSelected
+                  ? sky.accentSoft
+                  : isInSelectedPairing
+                      ? sky.accentSoft.withValues(alpha: 0.45)
+                      : isToday
+                          ? sky.surfaceTint
+                          : Colors.transparent,
+              borderRadius: BorderRadius.circular(12),
+              border: Border.all(
                 color: isSelected
-                    ? theme.colorScheme.primaryContainer.withValues(alpha: 0.85)
+                    ? sky.accentBrand
                     : isInSelectedPairing
-                        ? theme.colorScheme.primaryContainer
-                            .withValues(alpha: 0.35)
+                        ? sky.accentBrand.withValues(alpha: 0.45)
                         : isToday
-                            ? theme.colorScheme.secondary
-                                .withValues(alpha: 0.16)
-                            : theme.colorScheme.surface,
-                borderRadius: BorderRadius.circular(10),
-                border: Border.all(
-                  color: isSelected
-                      ? theme.colorScheme.primary
-                      : isInSelectedPairing
-                          ? theme.colorScheme.primary.withValues(alpha: 0.55)
-                          : theme.colorScheme.outlineVariant
-                              .withValues(alpha: 0.4),
-                  width: isSelected ? 1.5 : 1,
-                ),
-              ),
-              child: Column(
-                children: [
-                  Text(
-                    '$dayNumber',
-                    style: theme.textTheme.labelMedium?.copyWith(
-                      fontWeight: isSelected || isToday
-                          ? FontWeight.bold
-                          : FontWeight.w500,
-                      color: isSelected
-                          ? theme.colorScheme.onPrimaryContainer
-                          : theme.colorScheme.onSurface,
-                    ),
-                  ),
-                  const SizedBox(height: 2),
-                  if (events.isNotEmpty)
-                    Expanded(
-                      child: Align(
-                        alignment: Alignment.topCenter,
-                        child: _buildDayBadge(theme, events),
-                      ),
-                    ),
-                ],
+                            ? sky.accentBrand.withValues(alpha: 0.5)
+                            : sky.borderSubtle.withValues(alpha: 0.45),
+                width: isSelected ? 1.5 : 1,
               ),
             ),
-          );
-        },
-      ),
+            child: Column(
+              children: [
+                Text(
+                  '$dayNumber',
+                  style: theme.textTheme.labelMedium?.copyWith(
+                    fontWeight:
+                        isSelected || isToday ? FontWeight.w700 : FontWeight.w500,
+                    fontFeatures: const [FontFeature.tabularFigures()],
+                    color: isSelected
+                        ? theme.colorScheme.primary
+                        : isToday
+                            ? sky.accentBrand
+                            : theme.colorScheme.onSurface,
+                  ),
+                ),
+                const SizedBox(height: 2),
+                if (events.isNotEmpty)
+                  Expanded(
+                    child: Align(
+                      alignment: Alignment.topCenter,
+                      child: _buildDayBadge(sky, events),
+                    ),
+                  ),
+              ],
+            ),
+          ),
+        );
+      },
     );
   }
 
-  Widget _buildDayBadge(ThemeData theme, List<CalendarEvent> events) {
+  Widget _buildDayBadge(SkyThemeExtension sky, List<CalendarEvent> events) {
     final primary = events.first;
-    final isLayover = primary.code.toUpperCase() == 'LAYOVER';
-    final bgColor = primary.isOffDay
-        ? Colors.green.shade100
-        : isLayover
-            ? theme.colorScheme.secondaryContainer
-            : primary.code.toUpperCase() == 'SBY'
-                ? Colors.amber.shade100
-                : theme.colorScheme.primary;
-    final fgColor = primary.isOffDay
-        ? Colors.green.shade900
-        : isLayover
-            ? theme.colorScheme.onSecondaryContainer
-            : primary.code.toUpperCase() == 'SBY'
-                ? Colors.amber.shade900
-                : theme.colorScheme.onPrimary;
+    final codeUpper = primary.code.toUpperCase();
+    final isLayover = codeUpper == 'LAYOVER';
+    final isDuty = codeUpper == 'SBY' ||
+        codeUpper == 'AIC' ||
+        codeUpper == 'CCD' ||
+        codeUpper == 'MTM' ||
+        codeUpper == 'PT5' ||
+        codeUpper.startsWith('SH');
+
+    final Color bgColor;
+    final Color fgColor;
+    if (primary.isOffDay) {
+      bgColor = sky.dayOffBg;
+      fgColor = sky.dayOffFg;
+    } else if (isLayover) {
+      bgColor = sky.layoverBg;
+      fgColor = sky.layoverFg;
+    } else if (isDuty) {
+      bgColor = sky.dutyBg;
+      fgColor = sky.dutyFg;
+    } else {
+      bgColor = sky.flightBarBg;
+      fgColor = sky.flightBarFg;
+    }
 
     final String label;
     if (events.length == 1) {
       label = isLayover
-          ? (primary.destination.isNotEmpty ? '外站 ${primary.destination}' : '外站')
+          ? (primary.destination.isNotEmpty
+              ? '外站 ${primary.destination}'
+              : '外站')
           : primary.code;
     } else {
       final line1 = events[0].code;
-      final line2 = events.length > 2
-          ? '${events[1].code}+'
-          : events[1].code;
+      final line2 = events.length > 2 ? '${events[1].code}+' : events[1].code;
       label = '$line1\n$line2';
     }
 
@@ -595,7 +679,7 @@ class _CalendarScreenState extends State<CalendarScreen> {
       padding: const EdgeInsets.symmetric(horizontal: 2, vertical: 1.5),
       decoration: BoxDecoration(
         color: bgColor,
-        borderRadius: BorderRadius.circular(4),
+        borderRadius: BorderRadius.circular(6),
       ),
       child: Text(
         label,
@@ -605,7 +689,7 @@ class _CalendarScreenState extends State<CalendarScreen> {
         style: TextStyle(
           fontSize: events.length >= 2 ? 8.5 : 9,
           height: 1.15,
-          fontWeight: FontWeight.bold,
+          fontWeight: FontWeight.w700,
           color: fgColor,
         ),
       ),
@@ -614,6 +698,7 @@ class _CalendarScreenState extends State<CalendarScreen> {
 
   Widget _buildSelectedDayHeader(
     ThemeData theme,
+    SkyThemeExtension sky,
     List<CalendarEvent> dayEvents,
   ) {
     final weekday = _weekLabels[_selectedDate.weekday % 7];
@@ -626,24 +711,27 @@ class _CalendarScreenState extends State<CalendarScreen> {
       if (ev.pairingStartDate.isNotEmpty &&
           ev.pairingEndDate.isNotEmpty &&
           ev.pairingStartDate != ev.pairingEndDate) {
-        final startShort =
-            ev.pairingStartDate.length >= 10 ? ev.pairingStartDate.substring(5).replaceAll('-', '/') : ev.pairingStartDate;
-        final endShort =
-            ev.pairingEndDate.length >= 10 ? ev.pairingEndDate.substring(5).replaceAll('-', '/') : ev.pairingEndDate;
+        final startShort = ev.pairingStartDate.length >= 10
+            ? ev.pairingStartDate.substring(5).replaceAll('-', '/')
+            : ev.pairingStartDate;
+        final endShort = ev.pairingEndDate.length >= 10
+            ? ev.pairingEndDate.substring(5).replaceAll('-', '/')
+            : ev.pairingEndDate;
         pairingSpan = '$startShort ➔ $endShort';
         break;
       }
     }
 
     return Padding(
-      padding: const EdgeInsets.fromLTRB(16, 12, 16, 6),
+      padding: const EdgeInsets.fromLTRB(18, 8, 18, 6),
       child: Row(
         children: [
           Text(
             dateTitle,
             maxLines: 1,
             style: theme.textTheme.titleMedium?.copyWith(
-              fontWeight: FontWeight.bold,
+              fontWeight: FontWeight.w700,
+              fontFeatures: const [FontFeature.tabularFigures()],
             ),
           ),
           const SizedBox(width: 8),
@@ -657,7 +745,7 @@ class _CalendarScreenState extends State<CalendarScreen> {
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
               style: theme.textTheme.bodySmall?.copyWith(
-                color: theme.colorScheme.onSurfaceVariant,
+                color: sky.mutedText,
               ),
             ),
           ),
@@ -666,24 +754,28 @@ class _CalendarScreenState extends State<CalendarScreen> {
     );
   }
 
-  Widget _buildNoEventsPlaceholder(ThemeData theme) {
+  Widget _buildNoEventsPlaceholder(ThemeData theme, SkyThemeExtension sky) {
     return Center(
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Icon(
-            Icons.event_note_outlined,
-            size: 40,
-            color: theme.colorScheme.onSurfaceVariant.withValues(alpha: 0.4),
-          ),
-          const SizedBox(height: 8),
-          Text(
-            '這一天尚未安排行程',
-            style: theme.textTheme.bodyMedium?.copyWith(
-              color: theme.colorScheme.onSurfaceVariant,
+      child: SkySurfaceCard(
+        padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 20),
+        color: sky.surfaceTint,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            const SkyMascotSticker(
+              role: SkyMascotRole.dayOff,
+              size: 76,
             ),
-          ),
-        ],
+            const SizedBox(height: 8),
+            Text(
+              '這一天尚未安排行程',
+              style: theme.textTheme.bodyMedium?.copyWith(
+                color: sky.mutedText,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+          ],
+        ),
       ),
     );
   }
@@ -700,109 +792,141 @@ class _CalendarScreenState extends State<CalendarScreen> {
 
   Widget _buildEventCard(
     ThemeData theme,
+    SkyThemeExtension sky,
     CalendarEvent event, {
     bool readOnly = false,
+    bool showMascotStub = false,
+    int mascotSeed = 0,
   }) {
     final isOff = event.isOffDay;
-    final accentColor = isOff
-        ? Colors.green.shade700
-        : event.code.toUpperCase() == 'SBY'
-            ? Colors.amber.shade800
-            : theme.colorScheme.primary;
+    final codeUpper = event.code.toUpperCase();
+    final isLayover = codeUpper == 'LAYOVER';
+    final isDuty = codeUpper == 'SBY' ||
+        codeUpper == 'AIC' ||
+        codeUpper == 'CCD' ||
+        codeUpper == 'MTM' ||
+        codeUpper == 'PT5' ||
+        codeUpper.startsWith('SH');
 
-    return Card(
-      margin: const EdgeInsets.symmetric(vertical: 6),
-      elevation: 0,
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(14),
-        side: BorderSide(
-          color: theme.colorScheme.outlineVariant.withValues(alpha: 0.7),
-        ),
-      ),
-      child: Padding(
-        padding: const EdgeInsets.all(14),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Row(
-              crossAxisAlignment: CrossAxisAlignment.center,
-              children: [
-                Container(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 8,
-                    vertical: 4,
-                  ),
-                  decoration: BoxDecoration(
-                    color: accentColor.withValues(alpha: 0.14),
-                    borderRadius: BorderRadius.circular(8),
-                  ),
-                  child: Text(
-                    event.code,
-                    style: theme.textTheme.labelMedium?.copyWith(
-                      fontWeight: FontWeight.bold,
-                      color: accentColor,
-                    ),
-                  ),
-                ),
-                const SizedBox(width: 10),
-                Expanded(
-                  child: Text(
-                    _compactEventTitle(event),
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: theme.textTheme.titleMedium?.copyWith(
-                      fontWeight: FontWeight.bold,
-                    ),
-                  ),
-                ),
-                if (!readOnly) ...[
-                  IconButton(
-                    tooltip: '編輯',
-                    visualDensity: VisualDensity.compact,
-                    icon: const Icon(Icons.edit_outlined, size: 20),
-                    onPressed: () => _openEventEditor(event: event),
-                  ),
-                  IconButton(
-                    tooltip: '刪除',
-                    visualDensity: VisualDensity.compact,
-                    icon: const Icon(Icons.delete_outline, size: 20),
-                    onPressed: () => _confirmDeleteEvent(event),
-                  ),
+    final Color pillBg;
+    final Color pillFg;
+    final IconData pillIcon;
+    if (isOff) {
+      pillBg = sky.dayOffBg;
+      pillFg = sky.dayOffFg;
+      pillIcon = Icons.nightlight_round;
+    } else if (isLayover) {
+      pillBg = sky.layoverBg;
+      pillFg = sky.layoverFg;
+      pillIcon = Icons.luggage_rounded;
+    } else if (isDuty) {
+      pillBg = sky.dutyBg;
+      pillFg = sky.dutyFg;
+      pillIcon = Icons.work_outline_rounded;
+    } else {
+      pillBg = sky.accentSoft;
+      pillFg = sky.accentBrand;
+      pillIcon = Icons.flight_takeoff_rounded;
+    }
+
+    final Widget? stub = showMascotStub
+        ? (isOff
+            ? const SkyMascotSticker(role: SkyMascotRole.dayOff, size: 68)
+            : SkyMascotSticker.random(
+                seed: mascotSeed,
+                size: 68,
+                pool: const [
+                  SkyMascotRole.captain,
+                  SkyMascotRole.cabinCrew,
+                  SkyMascotRole.engineer,
                 ],
-              ],
-            ),
-            const SizedBox(height: 10),
-            Wrap(
-              spacing: 16,
-              runSpacing: 6,
-              children: [
-                _InfoPill(
-                  icon: Icons.schedule,
-                  label: event.timeRangeLabel,
-                ),
-                if (event.duration.isNotEmpty)
-                  _InfoPill(
-                    icon: Icons.timelapse,
-                    label: event.duration,
+              ))
+        : null;
+
+    return SkyBoardingPassCard(
+      accentColor: isOff ? sky.dayOffFg.withValues(alpha: 0.7) : sky.accentBrand,
+      stubWidth: 86,
+      stubContent: stub,
+      mainContent: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.center,
+            children: [
+              SkyStatusPill(
+                label: event.code,
+                backgroundColor: pillBg,
+                foregroundColor: pillFg,
+                icon: pillIcon,
+                padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
+                fontSize: 11.5,
+              ),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Text(
+                  _compactEventTitle(event),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: theme.textTheme.titleMedium?.copyWith(
+                    fontWeight: FontWeight.w700,
                   ),
+                ),
+              ),
+              if (!readOnly) ...[
+                IconButton(
+                  tooltip: '編輯',
+                  visualDensity: VisualDensity.compact,
+                  padding: EdgeInsets.zero,
+                  constraints: const BoxConstraints(minWidth: 32, minHeight: 32),
+                  icon: Icon(Icons.edit_outlined, size: 18, color: sky.mutedText),
+                  onPressed: () => _openEventEditor(event: event),
+                ),
+                IconButton(
+                  tooltip: '刪除',
+                  visualDensity: VisualDensity.compact,
+                  padding: EdgeInsets.zero,
+                  constraints: const BoxConstraints(minWidth: 32, minHeight: 32),
+                  icon: Icon(
+                    Icons.delete_outline_rounded,
+                    size: 18,
+                    color: sky.mutedText,
+                  ),
+                  onPressed: () => _confirmDeleteEvent(event),
+                ),
               ],
+            ],
+          ),
+          const SizedBox(height: 10),
+          Wrap(
+            spacing: 14,
+            runSpacing: 6,
+            children: [
+              _InfoPill(
+                icon: Icons.schedule_rounded,
+                label: event.timeRangeLabel,
+              ),
+              if (event.duration.isNotEmpty)
+                _InfoPill(
+                  icon: Icons.timelapse_rounded,
+                  label: event.duration,
+                ),
+            ],
+          ),
+          if (event.terminalGateSummary.isNotEmpty) ...[
+            const SizedBox(height: 7),
+            _InfoPill(
+              icon: Icons.connecting_airports_rounded,
+              label: event.terminalGateSummary,
             ),
-            if (event.terminalGateSummary.isNotEmpty) ...[
-              const SizedBox(height: 8),
-              _InfoPill(
-                icon: Icons.connecting_airports,
-                label: event.terminalGateSummary,
-              ),
-            ],
-            if (event.notes.isNotEmpty) ...[
-              const SizedBox(height: 8),
-              _InfoPill(
-                icon: Icons.notes,
-                label: event.notes,
-              ),
-            ],
           ],
-        ),
+          if (event.notes.isNotEmpty) ...[
+            const SizedBox(height: 7),
+            _InfoPill(
+              icon: Icons.notes_rounded,
+              label: event.notes,
+            ),
+          ],
+        ],
       ),
     );
   }
@@ -820,16 +944,17 @@ class _InfoPill extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final sky = context.sky;
     return Row(
       mainAxisSize: MainAxisSize.min,
       children: [
-        Icon(icon, size: 15, color: theme.colorScheme.onSurfaceVariant),
+        Icon(icon, size: 14.5, color: sky.accentBrand),
         const SizedBox(width: 5),
         Flexible(
           child: Text(
             label,
             style: theme.textTheme.bodyMedium?.copyWith(
-              color: theme.colorScheme.onSurfaceVariant,
+              color: sky.mutedText,
             ),
           ),
         ),

@@ -5,6 +5,7 @@ import '../data/local_database.dart';
 import '../services/cloud_sync_service.dart';
 import '../state/roster_controller.dart';
 import '../theme/app_theme.dart';
+import '../widgets/sky/sky_widgets.dart';
 import 'code_database_screen.dart';
 import 'import_roster_screen.dart';
 
@@ -21,91 +22,230 @@ class SettingsScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final sky = context.sky;
 
     return ListenableBuilder(
       listenable: controller,
       builder: (context, _) {
         return Scaffold(
+          backgroundColor: sky.canvasBg,
           appBar: AppBar(
-            title: const Text('設定'),
+            title: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Icon(
+                  Icons.tune_rounded,
+                  size: 20,
+                  color: sky.accentBrand,
+                ),
+                const SizedBox(width: 8),
+                const Text('設定'),
+              ],
+            ),
           ),
           body: ListView(
-            padding: const EdgeInsets.fromLTRB(16, 16, 16, 32),
+            padding: const EdgeInsets.fromLTRB(16, 8, 16, 36),
             children: [
-              _SettingsMenuCard(
-                icon: Icons.document_scanner_outlined,
-                title: '匯入當月班表',
-                subtitle: '上傳班表截圖進行 OCR 辨識、自動配對去回程並存入行事曆',
-                onTap: () {
-                  Navigator.of(context).push(
-                    MaterialPageRoute(
-                      builder: (_) => ImportRosterScreen(
-                        controller: controller,
-                        onImportCompleted: () {
-                          Navigator.of(context).pop();
-                          onSwitchToCalendar?.call();
-                        },
+              // Top Boarding-Pass Profile Card with randomly scattered SkyStar Crew mascot
+              SkyBoardingPassCard(
+                stubWidth: 96,
+                stubContent: SkyMascotSticker.random(seed: 73, size: 74),
+                mainContent: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    SkyStatusPill(
+                      label: controller.isFamilyMode ? '親友同步' : 'SkyWorker 組員',
+                      backgroundColor: sky.accentSoft,
+                      foregroundColor: sky.accentBrand,
+                      icon: controller.isFamilyMode
+                          ? Icons.favorite_rounded
+                          : Icons.flight_takeoff_rounded,
+                    ),
+                    const SizedBox(height: 10),
+                    Text(
+                      controller.isFamilyMode
+                          ? '已訂閱 ${controller.subscriptions.length} 位組員班表'
+                          : controller.isEmailVerified
+                              ? controller.ownerEmail
+                              : '離線／匿名使用中',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: theme.textTheme.titleMedium?.copyWith(
+                        fontWeight: FontWeight.w700,
                       ),
                     ),
-                  );
-                },
+                    const SizedBox(height: 6),
+                    if (!controller.isFamilyMode)
+                      InkWell(
+                        onTap: () {
+                          Clipboard.setData(
+                            ClipboardData(text: controller.ownerShareCode),
+                          );
+                          ScaffoldMessenger.of(context).showSnackBar(
+                            SnackBar(
+                              content: Text(
+                                '已複製專屬邀請碼：${controller.ownerShareCode}',
+                              ),
+                            ),
+                          );
+                        },
+                        borderRadius: BorderRadius.circular(8),
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Text(
+                              '邀請碼 ',
+                              style: theme.textTheme.bodySmall?.copyWith(
+                                color: sky.mutedText,
+                              ),
+                            ),
+                            Text(
+                              controller.ownerShareCode,
+                              style: theme.textTheme.bodySmall?.copyWith(
+                                color: sky.accentBrand,
+                                fontWeight: FontWeight.w700,
+                                fontFeatures: const [
+                                  FontFeature.tabularFigures(),
+                                ],
+                              ),
+                            ),
+                            const SizedBox(width: 4),
+                            Icon(
+                              Icons.copy_rounded,
+                              size: 13.5,
+                              color: sky.accentBrand,
+                            ),
+                          ],
+                        ),
+                      )
+                    else
+                      Text(
+                        '支援自動與手動同步雲端班表',
+                        style: theme.textTheme.bodySmall?.copyWith(
+                          color: sky.mutedText,
+                        ),
+                      ),
+                  ],
+                ),
               ),
-              _SettingsMenuCard(
-                icon: Icons.flight_class_outlined,
-                title: '代碼資料庫',
-                subtitle: '管理地端航班與勤務代碼（共 ${controller.flightCodes.length} 筆）',
-                onTap: () {
-                  Navigator.of(context).push(
-                    MaterialPageRoute(
-                      builder: (_) =>
-                          CodeDatabaseScreen(controller: controller),
+              const SizedBox(height: 14),
+
+              // Grouped Boutique Menu Card
+              SkySurfaceCard(
+                padding: EdgeInsets.zero,
+                child: Column(
+                  children: [
+                    _SettingsMenuRow(
+                      icon: Icons.document_scanner_outlined,
+                      title: '匯入當月班表',
+                      subtitle: 'OCR 辨識截圖、自動配對去回程並存入行事曆',
+                      onTap: () {
+                        Navigator.of(context).push(
+                          MaterialPageRoute(
+                            builder: (_) => ImportRosterScreen(
+                              controller: controller,
+                              onImportCompleted: () {
+                                Navigator.of(context).pop();
+                                onSwitchToCalendar?.call();
+                              },
+                            ),
+                          ),
+                        );
+                      },
                     ),
-                  );
-                },
-              ),
-              _SettingsMenuCard(
-                icon: Icons.palette_outlined,
-                title: '介面風格',
-                subtitle: '目前主題：${controller.themeStyle.displayName}',
-                onTap: () => _openThemePicker(context),
-              ),
-              _SettingsMenuCard(
-                icon: controller.isFamilyMode
-                    ? Icons.favorite_outline
-                    : Icons.flight_takeoff,
-                title: '使用模式',
-                subtitle: controller.isFamilyMode
-                    ? '目前：親友模式（免登入訂閱，開啟 App 自動同步＋手動同步）'
-                    : controller.isEmailVerified
-                        ? '目前：組員模式 · 已綁定 ${controller.ownerEmail}'
-                        : '目前：組員模式（匿名／離線使用，建議綁定 Email）',
-                onTap: () => _openModeSwitchSheet(context),
-              ),
-              _SettingsMenuCard(
-                icon: Icons.people_outline,
-                title: '共享行事曆',
-                subtitle: controller.isFamilyMode
-                    ? controller.subscriptions.isEmpty
-                        ? '尚未訂閱組員班表（點擊輸入 SKY-XXXXXX 邀請碼）'
-                        : '已訂閱 ${controller.subscriptions.length} 位組員 · 開啟 App 自動同步一次'
-                    : controller.subscriptions.isEmpty
-                        ? '我的邀請碼：${controller.ownerShareCode}（Firebase 雲端訂閱同步）'
-                        : '已訂閱 ${controller.subscriptions.length} 位親友 · 邀請碼 ${controller.ownerShareCode}',
-                onTap: () => _openShareSheet(context),
-              ),
-              _SettingsMenuCard(
-                icon: Icons.auto_awesome_outlined,
-                title: '連接 AI (API KEY)',
-                subtitle: controller.geminiApiKey.isEmpty
-                    ? '加密儲存 Google Gemini API Key 以分析當月飛行狀況'
-                    : '已安全儲存 Google Gemini API Key（點擊管理或清除）',
-                onTap: () => _openAiSettingsSheet(context),
-              ),
-              _SettingsMenuCard(
-                icon: Icons.info_outline,
-                title: '關於',
-                subtitle: '飛行班表小幫手 v1.7.0 · 內建代碼版本 ${LocalDatabase.bundledCodesVersion}',
-                onTap: () => _openAboutDialog(context, theme),
+                    const Divider(indent: 58, endIndent: 16),
+                    _SettingsMenuRow(
+                      icon: Icons.flight_class_outlined,
+                      title: '代碼資料庫',
+                      subtitle: '地端航班與勤務代碼（共 ${controller.flightCodes.length} 筆）',
+                      onTap: () {
+                        Navigator.of(context).push(
+                          MaterialPageRoute(
+                            builder: (_) =>
+                                CodeDatabaseScreen(controller: controller),
+                          ),
+                        );
+                      },
+                    ),
+                    const Divider(indent: 58, endIndent: 16),
+                    _SettingsMenuRow(
+                      icon: Icons.palette_outlined,
+                      title: '介面風格',
+                      subtitle: controller.themeStyle.displayName,
+                      trailing: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          for (final s in AppThemeStyle.values)
+                            Container(
+                              width: 11,
+                              height: 11,
+                              margin: const EdgeInsets.only(right: 4),
+                              decoration: BoxDecoration(
+                                color: s.previewAccent,
+                                shape: BoxShape.circle,
+                                border: Border.all(
+                                  color: controller.themeStyle == s
+                                      ? theme.colorScheme.primary
+                                      : Colors.transparent,
+                                  width: 1.5,
+                                ),
+                              ),
+                            ),
+                          const SizedBox(width: 2),
+                          Icon(
+                            Icons.chevron_right_rounded,
+                            color: sky.mutedText,
+                            size: 20,
+                          ),
+                        ],
+                      ),
+                      onTap: () => _openThemePicker(context),
+                    ),
+                    const Divider(indent: 58, endIndent: 16),
+                    _SettingsMenuRow(
+                      icon: controller.isFamilyMode
+                          ? Icons.favorite_outline_rounded
+                          : Icons.flight_takeoff_rounded,
+                      title: '使用模式',
+                      subtitle: controller.isFamilyMode
+                          ? '親友模式（免登入訂閱，開啟 App 自動同步＋手動同步）'
+                          : controller.isEmailVerified
+                              ? '組員模式 · 已綁定 ${controller.ownerEmail}'
+                              : '組員模式（匿名／離線使用，可綁定 Email）',
+                      onTap: () => _openModeSwitchSheet(context),
+                    ),
+                    const Divider(indent: 58, endIndent: 16),
+                    _SettingsMenuRow(
+                      icon: Icons.people_outline_rounded,
+                      title: '共享行事曆',
+                      subtitle: controller.isFamilyMode
+                          ? controller.subscriptions.isEmpty
+                              ? '尚未訂閱組員班表（輸入 SKY-XXXXXX）'
+                              : '已訂閱 ${controller.subscriptions.length} 位組員 · 開啟 App 自動同步一次'
+                          : controller.subscriptions.isEmpty
+                              ? '我的邀請碼：${controller.ownerShareCode}'
+                              : '已訂閱 ${controller.subscriptions.length} 位親友 · ${controller.ownerShareCode}',
+                      onTap: () => _openShareSheet(context),
+                    ),
+                    const Divider(indent: 58, endIndent: 16),
+                    _SettingsMenuRow(
+                      icon: Icons.auto_awesome_outlined,
+                      title: '連接 AI (API KEY)',
+                      subtitle: controller.geminiApiKey.isEmpty
+                          ? '加密儲存 Google Gemini API Key 以分析當月飛行狀況'
+                          : '已安全儲存 Google Gemini API Key（點擊管理或清除）',
+                      onTap: () => _openAiSettingsSheet(context),
+                    ),
+                    const Divider(indent: 58, endIndent: 16),
+                    _SettingsMenuRow(
+                      icon: Icons.info_outline_rounded,
+                      title: '關於',
+                      subtitle:
+                          'SkyWorker v1.7.0 · 代碼庫 ${LocalDatabase.bundledCodesVersion}',
+                      onTap: () => _openAboutDialog(context, theme),
+                    ),
+                  ],
+                ),
               ),
             ],
           ),
@@ -1173,57 +1313,74 @@ class SettingsScreen extends StatelessWidget {
   }
 }
 
-class _SettingsMenuCard extends StatelessWidget {
+class _SettingsMenuRow extends StatelessWidget {
   final IconData icon;
   final String title;
   final String subtitle;
+  final Widget? trailing;
   final VoidCallback onTap;
 
-  const _SettingsMenuCard({
+  const _SettingsMenuRow({
     required this.icon,
     required this.title,
     required this.subtitle,
+    this.trailing,
     required this.onTap,
   });
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    return Card(
-      margin: const EdgeInsets.only(bottom: 12),
-      elevation: 0,
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(16),
-        side: BorderSide(
-          color: theme.colorScheme.outlineVariant.withValues(alpha: 0.7),
+    final sky = context.sky;
+    return InkWell(
+      onTap: onTap,
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 13),
+        child: Row(
+          children: [
+            Container(
+              width: 38,
+              height: 38,
+              decoration: BoxDecoration(
+                color: sky.accentSoft,
+                borderRadius: BorderRadius.circular(11),
+              ),
+              child: Icon(icon, color: sky.accentBrand, size: 20),
+            ),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    title,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: theme.textTheme.titleSmall?.copyWith(
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                  const SizedBox(height: 2),
+                  Text(
+                    subtitle,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: theme.textTheme.bodySmall?.copyWith(
+                      color: sky.mutedText,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(width: 8),
+            trailing ??
+                Icon(
+                  Icons.chevron_right_rounded,
+                  color: sky.mutedText,
+                  size: 20,
+                ),
+          ],
         ),
-      ),
-      child: ListTile(
-        contentPadding:
-            const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
-        leading: Container(
-          width: 48,
-          height: 48,
-          decoration: BoxDecoration(
-            color: theme.colorScheme.secondary.withValues(alpha: 0.14),
-            borderRadius: BorderRadius.circular(14),
-          ),
-          child: Icon(icon, color: theme.colorScheme.primary, size: 26),
-        ),
-        title: Text(
-          title,
-          maxLines: 1,
-          overflow: TextOverflow.ellipsis,
-          style: theme.textTheme.titleMedium?.copyWith(
-            fontWeight: FontWeight.bold,
-          ),
-        ),
-        subtitle: Padding(
-          padding: const EdgeInsets.only(top: 3),
-          child: Text(subtitle),
-        ),
-        trailing: const Icon(Icons.chevron_right),
-        onTap: onTap,
       ),
     );
   }

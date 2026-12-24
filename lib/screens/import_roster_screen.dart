@@ -11,7 +11,9 @@ import '../models/ocr_roster_entry.dart';
 import '../services/ocr_service.dart';
 import '../services/roster_parser.dart';
 import '../state/roster_controller.dart';
+import '../theme/app_theme.dart';
 import '../widgets/flight_code_editor_sheet.dart';
+import '../widgets/sky/sky_widgets.dart';
 
 class ImportRosterScreen extends StatefulWidget {
   final RosterController controller;
@@ -565,18 +567,19 @@ class _ImportRosterScreenState extends State<ImportRosterScreen> {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final sky = context.sky;
     final selectedMatchedCount =
         _entries.where((e) => e.selected && e.isMatched).length;
 
     return Scaffold(
+      backgroundColor: sky.canvasBg,
       appBar: AppBar(
         title: const Text('班表匯入與辨識'),
         actions: [
           if (_entries.isNotEmpty)
             TextButton.icon(
               style: TextButton.styleFrom(
-                foregroundColor:
-                    theme.appBarTheme.foregroundColor ?? Colors.white,
+                foregroundColor: sky.accentBrand,
               ),
               onPressed: () {
                 setState(() {
@@ -589,64 +592,79 @@ class _ImportRosterScreenState extends State<ImportRosterScreen> {
                   _isAiRefining = false;
                 });
               },
-              icon: const Icon(Icons.clear_all, size: 18),
+              icon: const Icon(Icons.clear_all_rounded, size: 18),
               label: const Text('清除'),
             ),
         ],
       ),
       body: Column(
         children: [
-          _buildUploadHeader(theme),
-          if (_isAiRefining) _buildAiRefiningBanner(theme),
-          _buildBottomActionBar(theme, selectedMatchedCount),
+          _buildUploadHeader(theme, sky),
+          if (_isAiRefining) _buildAiRefiningBanner(theme, sky),
           if (_isRecognizing)
             Expanded(
               child: Center(
                 child: Column(
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    const CircularProgressIndicator(),
+                    SkyMascotSticker.random(seed: 61, size: 84),
+                    const SizedBox(height: 14),
+                    SizedBox(
+                      width: 22,
+                      height: 22,
+                      child: CircularProgressIndicator(
+                        strokeWidth: 2.4,
+                        color: sky.accentBrand,
+                      ),
+                    ),
                     const SizedBox(height: 12),
                     Text(
                       _engineMode == OcrEngineMode.geminiVision
                           ? '正在使用 Gemini AI 視覺極速辨識班表...'
                           : '正在極速辨識班表日期與代碼...',
+                      style: theme.textTheme.bodyMedium?.copyWith(
+                        color: sky.mutedText,
+                      ),
                     ),
                   ],
                 ),
               ),
             )
           else if (_entries.isEmpty)
-            Expanded(child: _buildEmptyState(theme))
+            Expanded(child: _buildEmptyState(theme, sky))
           else
             Expanded(
               child: ListView.builder(
                 padding: const EdgeInsets.fromLTRB(16, 4, 16, 16),
                 itemCount: _entries.length,
                 itemBuilder: (context, index) {
-                  return _buildEntryCard(theme, index, _entries[index]);
+                  return _buildEntryCard(theme, sky, index, _entries[index]);
                 },
               ),
             ),
+          _buildBottomActionBar(theme, sky, selectedMatchedCount),
         ],
       ),
     );
   }
 
-  Widget _buildAiRefiningBanner(ThemeData theme) {
+  Widget _buildAiRefiningBanner(ThemeData theme, SkyThemeExtension sky) {
     return Container(
-      margin: const EdgeInsets.fromLTRB(16, 0, 16, 6),
-      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+      margin: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 9),
       decoration: BoxDecoration(
-        color: theme.colorScheme.secondaryContainer.withValues(alpha: 0.65),
-        borderRadius: BorderRadius.circular(10),
+        color: sky.accentSoft,
+        borderRadius: BorderRadius.circular(12),
       ),
       child: Row(
         children: [
-          const SizedBox(
+          SizedBox(
             width: 14,
             height: 14,
-            child: CircularProgressIndicator(strokeWidth: 2),
+            child: CircularProgressIndicator(
+              strokeWidth: 2,
+              color: sky.accentBrand,
+            ),
           ),
           const SizedBox(width: 10),
           Expanded(
@@ -655,7 +673,7 @@ class _ImportRosterScreenState extends State<ImportRosterScreen> {
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
               style: theme.textTheme.labelMedium?.copyWith(
-                color: theme.colorScheme.onSecondaryContainer,
+                color: theme.colorScheme.primary,
                 fontWeight: FontWeight.w600,
               ),
             ),
@@ -678,104 +696,16 @@ class _ImportRosterScreenState extends State<ImportRosterScreen> {
     return '⚡ 離線極速辨識完成$secs';
   }
 
-  Widget _buildUploadHeader(ThemeData theme) {
+  Widget _buildUploadHeader(ThemeData theme, SkyThemeExtension sky) {
     final canAiRefine = _selectedImageBytes != null &&
         !_isRecognizing &&
         !_isAiRefining &&
         _hasGeminiKey;
 
-    return Container(
-      margin: const EdgeInsets.fromLTRB(16, 12, 16, 8),
-      padding: const EdgeInsets.all(14),
-      decoration: BoxDecoration(
-        color: theme.colorScheme.surface,
-        borderRadius: BorderRadius.circular(16),
-        border: Border.all(
-          color: theme.colorScheme.outlineVariant.withValues(alpha: 0.7),
-        ),
-      ),
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 8, 16, 10),
       child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Row(
-            children: [
-              ClipRRect(
-                borderRadius: BorderRadius.circular(10),
-                child: Container(
-                  width: 60,
-                  height: 60,
-                  color:
-                      theme.colorScheme.primaryContainer.withValues(alpha: 0.45),
-                  child: _selectedImageBytes != null
-                      ? Image.memory(
-                          _selectedImageBytes!,
-                          fit: BoxFit.cover,
-                          errorBuilder: (_, _, _) =>
-                              const Icon(Icons.broken_image),
-                        )
-                      : Icon(
-                          Icons.image_outlined,
-                          size: 26,
-                          color: theme.colorScheme.primary,
-                        ),
-                ),
-              ),
-              const SizedBox(width: 12),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      _selectedImagePath != null ? '已選取班表截圖' : '尚未選取班表截圖',
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: theme.textTheme.titleMedium?.copyWith(
-                        fontWeight: FontWeight.w600,
-                      ),
-                    ),
-                    const SizedBox(height: 6),
-                    Wrap(
-                      spacing: 8,
-                      runSpacing: 6,
-                      children: [
-                        FilledButton.icon(
-                          onPressed: _isRecognizing ? null : _pickScreenshot,
-                          icon: const Icon(
-                            Icons.photo_library_outlined,
-                            size: 16,
-                          ),
-                          label: const Text(
-                            '選擇截圖',
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                          ),
-                          style: FilledButton.styleFrom(
-                            visualDensity: VisualDensity.compact,
-                          ),
-                        ),
-                        if (canAiRefine &&
-                            !(_lastResult?.usedGeminiVision ?? false))
-                          OutlinedButton.icon(
-                            onPressed: () =>
-                                _runGeminiVisionRefinement(isAuto: false),
-                            icon: const Icon(Icons.auto_awesome, size: 15),
-                            label: const Text(
-                              'AI 校對',
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                            ),
-                            style: OutlinedButton.styleFrom(
-                              visualDensity: VisualDensity.compact,
-                            ),
-                          ),
-                      ],
-                    ),
-                  ],
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 10),
           SizedBox(
             width: double.infinity,
             child: SegmentedButton<OcrEngineMode>(
@@ -805,7 +735,8 @@ class _ImportRosterScreenState extends State<ImportRosterScreen> {
                   ? null
                   : (selected) {
                       final next = selected.first;
-                      if (next == OcrEngineMode.geminiVision && !_hasGeminiKey) {
+                      if (next == OcrEngineMode.geminiVision &&
+                          !_hasGeminiKey) {
                         ScaffoldMessenger.of(context).showSnackBar(
                           const SnackBar(
                             content: Text(
@@ -827,49 +758,139 @@ class _ImportRosterScreenState extends State<ImportRosterScreen> {
                     },
             ),
           ),
-          if (_lastResult != null && _lastResult!.hasText) ...[
-            const SizedBox(height: 6),
-            Text(
-              _formatEngineStatus(_lastResult!),
-              style: theme.textTheme.labelSmall?.copyWith(
-                color: theme.colorScheme.secondary,
-                fontWeight: FontWeight.w600,
-              ),
+          const SizedBox(height: 10),
+          SkyDashedCard(
+            padding: const EdgeInsets.all(14),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  children: [
+                    if (_selectedImageBytes != null)
+                      ClipRRect(
+                        borderRadius: BorderRadius.circular(12),
+                        child: SizedBox(
+                          width: 62,
+                          height: 62,
+                          child: Image.memory(
+                            _selectedImageBytes!,
+                            fit: BoxFit.cover,
+                            errorBuilder: (_, _, _) =>
+                                const Icon(Icons.broken_image),
+                          ),
+                        ),
+                      )
+                    else
+                      SkyMascotSticker.random(seed: 37, size: 66),
+                    const SizedBox(width: 14),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            _selectedImagePath != null
+                                ? '已選取班表截圖'
+                                : '選擇班表截圖進行辨識',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: theme.textTheme.titleMedium?.copyWith(
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
+                          const SizedBox(height: 8),
+                          Wrap(
+                            spacing: 8,
+                            runSpacing: 6,
+                            children: [
+                              FilledButton.icon(
+                                onPressed:
+                                    _isRecognizing ? null : _pickScreenshot,
+                                icon: Icon(
+                                  Icons.photo_library_outlined,
+                                  size: 16,
+                                  color: sky.accentSoft,
+                                ),
+                                label: const Text(
+                                  '選擇截圖',
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                ),
+                                style: FilledButton.styleFrom(
+                                  visualDensity: VisualDensity.compact,
+                                  shape: const StadiumBorder(),
+                                ),
+                              ),
+                              if (canAiRefine &&
+                                  !(_lastResult?.usedGeminiVision ?? false))
+                                OutlinedButton.icon(
+                                  onPressed: () =>
+                                      _runGeminiVisionRefinement(isAuto: false),
+                                  icon: Icon(
+                                    Icons.auto_awesome_rounded,
+                                    size: 15,
+                                    color: sky.accentBrand,
+                                  ),
+                                  label: const Text(
+                                    'AI 校對',
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                  ),
+                                  style: OutlinedButton.styleFrom(
+                                    visualDensity: VisualDensity.compact,
+                                    shape: const StadiumBorder(),
+                                  ),
+                                ),
+                            ],
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
+                if (_lastResult != null && _lastResult!.hasText) ...[
+                  const SizedBox(height: 8),
+                  SkyStatusPill(
+                    label: _formatEngineStatus(_lastResult!),
+                    backgroundColor: sky.accentSoft,
+                    foregroundColor: sky.accentBrand,
+                  ),
+                ],
+              ],
             ),
-          ],
+          ),
         ],
       ),
     );
   }
 
-  Widget _buildEmptyState(ThemeData theme) {
+  Widget _buildEmptyState(ThemeData theme, SkyThemeExtension sky) {
     return Center(
       child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 32),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Icon(
-              Icons.document_scanner_outlined,
-              size: 56,
-              color: theme.colorScheme.primary.withValues(alpha: 0.45),
-            ),
-            const SizedBox(height: 14),
-            Text(
-              '上傳每月飛行班表截圖',
-              style: theme.textTheme.titleMedium?.copyWith(
-                fontWeight: FontWeight.bold,
+        padding: const EdgeInsets.symmetric(horizontal: 28),
+        child: SkySurfaceCard(
+          padding: const EdgeInsets.symmetric(horizontal: 22, vertical: 24),
+          color: sky.surfaceTint,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              SkyMascotSticker.random(seed: 53, size: 84),
+              const SizedBox(height: 12),
+              Text(
+                '上傳每月飛行班表截圖',
+                style: theme.textTheme.titleMedium?.copyWith(
+                  fontWeight: FontWeight.w700,
+                ),
               ),
-            ),
-            const SizedBox(height: 6),
-            Text(
-              '系統會自動辨識「日期」與「航班/勤務代碼」，並比對本機代碼資料庫帶出完整航線與起降時間。',
-              textAlign: TextAlign.center,
-              style: theme.textTheme.bodyMedium?.copyWith(
-                color: theme.colorScheme.onSurfaceVariant,
+              const SizedBox(height: 6),
+              Text(
+                '系統會自動辨識「日期」與「航班/勤務代碼」，並比對本機代碼資料庫帶出完整航線與起降時間。',
+                textAlign: TextAlign.center,
+                style: theme.textTheme.bodyMedium?.copyWith(
+                  color: sky.mutedText,
+                ),
               ),
-            ),
-          ],
+            ],
+          ),
         ),
       ),
     );
@@ -877,6 +898,7 @@ class _ImportRosterScreenState extends State<ImportRosterScreen> {
 
   Widget _buildEntryCard(
     ThemeData theme,
+    SkyThemeExtension sky,
     int index,
     OcrRosterEntry entry,
   ) {
@@ -884,28 +906,46 @@ class _ImportRosterScreenState extends State<ImportRosterScreen> {
     final isLayover = entry.rawCode.toUpperCase() == 'LAYOVER';
     final isOff = matched?.isAllDay == true && !isLayover;
 
-    return Card(
-      margin: const EdgeInsets.symmetric(vertical: 5),
-      elevation: 0,
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(14),
-        side: BorderSide(
-          color: entry.isMatched
-              ? theme.colorScheme.outlineVariant.withValues(alpha: 0.65)
-              : Colors.amber.shade600,
+    final Color codeBg;
+    final Color codeFg;
+    if (!entry.isMatched) {
+      codeBg = Colors.amber.shade100;
+      codeFg = Colors.amber.shade900;
+    } else if (isLayover) {
+      codeBg = sky.layoverBg;
+      codeFg = sky.layoverFg;
+    } else if (isOff) {
+      codeBg = sky.dayOffBg;
+      codeFg = sky.dayOffFg;
+    } else {
+      codeBg = sky.accentSoft;
+      codeFg = sky.accentBrand;
+    }
+
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 5),
+      child: Container(
+        decoration: BoxDecoration(
+          color: sky.surfaceCard,
+          borderRadius: BorderRadius.circular(16),
+          border: Border.all(
+            color: entry.isMatched ? sky.borderSubtle : Colors.amber.shade600,
+            width: entry.isMatched ? 1 : 1.3,
+          ),
+          boxShadow: sky.cardShadow,
         ),
-      ),
-      child: Padding(
         padding: const EdgeInsets.fromLTRB(6, 10, 12, 10),
         child: Row(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Checkbox(
               value: entry.selected,
+              activeColor: theme.colorScheme.primary,
               onChanged: entry.isMatched
                   ? (val) {
                       setState(() {
-                        _entries[index] = entry.copyWith(selected: val ?? false);
+                        _entries[index] =
+                            entry.copyWith(selected: val ?? false);
                       });
                     }
                   : null,
@@ -918,15 +958,16 @@ class _ImportRosterScreenState extends State<ImportRosterScreen> {
                     children: [
                       InkWell(
                         onTap: () => _editEntryDate(index),
-                        borderRadius: BorderRadius.circular(8),
+                        borderRadius: BorderRadius.circular(999),
                         child: Container(
                           padding: const EdgeInsets.symmetric(
-                            horizontal: 8,
+                            horizontal: 9,
                             vertical: 4,
                           ),
                           decoration: BoxDecoration(
-                            color: theme.colorScheme.secondaryContainer,
-                            borderRadius: BorderRadius.circular(8),
+                            color: sky.surfaceTint,
+                            borderRadius: BorderRadius.circular(999),
+                            border: Border.all(color: sky.borderSubtle),
                           ),
                           child: Row(
                             mainAxisSize: MainAxisSize.min,
@@ -934,77 +975,58 @@ class _ImportRosterScreenState extends State<ImportRosterScreen> {
                               Text(
                                 entry.displayDate,
                                 style: theme.textTheme.labelMedium?.copyWith(
-                                  fontWeight: FontWeight.bold,
-                                  color: theme.colorScheme.onSecondaryContainer,
+                                  fontWeight: FontWeight.w700,
+                                  fontFeatures: const [
+                                    FontFeature.tabularFigures(),
+                                  ],
                                 ),
                               ),
                               const SizedBox(width: 4),
                               Icon(
-                                Icons.edit_calendar,
+                                Icons.edit_calendar_rounded,
                                 size: 13,
-                                color: theme.colorScheme.onSecondaryContainer,
+                                color: sky.accentBrand,
                               ),
                             ],
                           ),
                         ),
                       ),
                       const SizedBox(width: 8),
-                      Container(
+                      SkyStatusPill(
+                        label: entry.rawCode == 'UNKNOWN'
+                            ? '未辨識'
+                            : entry.rawCode,
+                        backgroundColor: codeBg,
+                        foregroundColor: codeFg,
+                        icon: isOff
+                            ? Icons.nightlight_round
+                            : isLayover
+                                ? Icons.luggage_rounded
+                                : null,
                         padding: const EdgeInsets.symmetric(
-                          horizontal: 8,
+                          horizontal: 9,
                           vertical: 4,
-                        ),
-                        decoration: BoxDecoration(
-                          color: !entry.isMatched
-                              ? Colors.amber.shade100
-                              : isLayover
-                                  ? theme.colorScheme.tertiaryContainer
-                                  : isOff
-                                      ? Colors.green.shade100
-                                      : theme.colorScheme.primaryContainer,
-                          borderRadius: BorderRadius.circular(8),
-                        ),
-                        child: Text(
-                          entry.rawCode == 'UNKNOWN' ? '未辨識' : entry.rawCode,
-                          style: theme.textTheme.labelMedium?.copyWith(
-                            fontWeight: FontWeight.bold,
-                            color: !entry.isMatched
-                                ? Colors.amber.shade900
-                                : isLayover
-                                    ? theme.colorScheme.onTertiaryContainer
-                                    : isOff
-                                        ? Colors.green.shade900
-                                        : theme.colorScheme.onPrimaryContainer,
-                          ),
                         ),
                       ),
                       const Spacer(),
                       IconButton(
                         tooltip: '更改代碼',
                         visualDensity: VisualDensity.compact,
-                        icon: const Icon(Icons.swap_horiz, size: 20),
+                        icon: Icon(
+                          Icons.swap_horiz_rounded,
+                          size: 20,
+                          color: sky.mutedText,
+                        ),
                         onPressed: () => _pickManualCode(index),
                       ),
                     ],
                   ),
                   if (entry.legTag.isNotEmpty) ...[
                     const SizedBox(height: 6),
-                    Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 7,
-                        vertical: 2,
-                      ),
-                      decoration: BoxDecoration(
-                        color: theme.colorScheme.primary.withValues(alpha: 0.1),
-                        borderRadius: BorderRadius.circular(6),
-                      ),
-                      child: Text(
-                        entry.legTag,
-                        style: theme.textTheme.labelSmall?.copyWith(
-                          color: theme.colorScheme.primary,
-                          fontWeight: FontWeight.w600,
-                        ),
-                      ),
+                    SkyStatusPill(
+                      label: entry.legTag,
+                      backgroundColor: sky.surfaceTint,
+                      foregroundColor: sky.accentBrand,
                     ),
                   ],
                   const SizedBox(height: 6),
@@ -1024,7 +1046,11 @@ class _ImportRosterScreenState extends State<ImportRosterScreen> {
                           Row(
                             mainAxisSize: MainAxisSize.min,
                             children: [
-                              const Icon(Icons.flight, size: 14),
+                              Icon(
+                                Icons.flight_rounded,
+                                size: 14,
+                                color: sky.accentBrand,
+                              ),
                               const SizedBox(width: 4),
                               Text(
                                 matched.routeSummary,
@@ -1035,7 +1061,11 @@ class _ImportRosterScreenState extends State<ImportRosterScreen> {
                         Row(
                           mainAxisSize: MainAxisSize.min,
                           children: [
-                            const Icon(Icons.schedule, size: 14),
+                            Icon(
+                              Icons.schedule_rounded,
+                              size: 14,
+                              color: sky.accentBrand,
+                            ),
                             const SizedBox(width: 4),
                             Text(
                               matched.timeRangeLabel,
@@ -1109,14 +1139,16 @@ class _ImportRosterScreenState extends State<ImportRosterScreen> {
     );
   }
 
-  Widget _buildBottomActionBar(ThemeData theme, int selectedMatchedCount) {
+  Widget _buildBottomActionBar(
+    ThemeData theme,
+    SkyThemeExtension sky,
+    int selectedMatchedCount,
+  ) {
     return Container(
       decoration: BoxDecoration(
-        color: theme.colorScheme.surface,
+        color: sky.surfaceCard,
         border: Border(
-          top: BorderSide(
-            color: theme.colorScheme.outlineVariant.withValues(alpha: 0.6),
-          ),
+          top: BorderSide(color: sky.borderSubtle),
         ),
       ),
       child: SafeArea(
@@ -1133,7 +1165,7 @@ class _ImportRosterScreenState extends State<ImportRosterScreen> {
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: theme.textTheme.titleMedium?.copyWith(
-                    fontWeight: FontWeight.w600,
+                    fontWeight: FontWeight.w700,
                   ),
                 ),
               ),
@@ -1146,13 +1178,23 @@ class _ImportRosterScreenState extends State<ImportRosterScreen> {
                     ? const SizedBox(
                         width: 16,
                         height: 16,
-                        child: CircularProgressIndicator(strokeWidth: 2),
+                        child: CircularProgressIndicator(
+                          strokeWidth: 2,
+                          color: Colors.white,
+                        ),
                       )
-                    : const Icon(Icons.event_available, size: 18),
+                    : Icon(
+                        Icons.event_available_rounded,
+                        size: 18,
+                        color: sky.accentSoft,
+                      ),
                 label: const Text(
                   '存入行事曆',
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
+                ),
+                style: FilledButton.styleFrom(
+                  shape: const StadiumBorder(),
                 ),
               ),
             ],
