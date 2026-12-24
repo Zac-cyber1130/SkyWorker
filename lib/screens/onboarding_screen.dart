@@ -132,11 +132,15 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
           ),
         ),
         const SizedBox(height: 18),
-        Text(
-          '歡迎使用飛行班表小幫手',
-          textAlign: TextAlign.center,
-          style: theme.textTheme.headlineSmall?.copyWith(
-            fontWeight: FontWeight.bold,
+        FittedBox(
+          fit: BoxFit.scaleDown,
+          child: Text(
+            '飛行班表小幫手',
+            maxLines: 1,
+            textAlign: TextAlign.center,
+            style: theme.textTheme.headlineSmall?.copyWith(
+              fontWeight: FontWeight.bold,
+            ),
           ),
         ),
         const SizedBox(height: 8),
@@ -186,10 +190,15 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
           ),
         ),
         const SizedBox(height: 8),
-        Text(
-          '組員模式 · Firebase 身分設定',
-          style: theme.textTheme.headlineSmall?.copyWith(
-            fontWeight: FontWeight.bold,
+        FittedBox(
+          fit: BoxFit.scaleDown,
+          alignment: Alignment.centerLeft,
+          child: Text(
+            '組員身分設定',
+            maxLines: 1,
+            style: theme.textTheme.headlineSmall?.copyWith(
+              fontWeight: FontWeight.bold,
+            ),
           ),
         ),
         const SizedBox(height: 8),
@@ -203,7 +212,11 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
         FilledButton.icon(
           onPressed: _isBusy ? null : _startCrewAnonymously,
           icon: const Icon(Icons.flight_takeoff),
-          label: const Text('直接開始（Firebase 匿名登入）'),
+          label: const Text(
+            '匿名快速開始',
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+          ),
           style: FilledButton.styleFrom(
             minimumSize: const Size.fromHeight(48),
           ),
@@ -215,7 +228,8 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
             Padding(
               padding: const EdgeInsets.symmetric(horizontal: 10),
               child: Text(
-                '或直接使用 Email 註冊／登入',
+                '或使用 Email 註冊／登入',
+                maxLines: 1,
                 style: theme.textTheme.labelMedium?.copyWith(
                   color: theme.colorScheme.onSurfaceVariant,
                 ),
@@ -226,16 +240,23 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
         ),
         const SizedBox(height: 14),
         SegmentedButton<bool>(
+          showSelectedIcon: false,
           segments: const [
             ButtonSegment<bool>(
               value: true,
-              icon: Icon(Icons.person_add_alt_1_outlined, size: 18),
-              label: Text('註冊新 Email'),
+              label: Text(
+                '註冊 Email',
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+              ),
             ),
             ButtonSegment<bool>(
               value: false,
-              icon: Icon(Icons.login, size: 18),
-              label: Text('登入既有帳號'),
+              label: Text(
+                '登入帳號',
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+              ),
             ),
           ],
           selected: {_isRegisterMode},
@@ -290,9 +311,9 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                       : Icons.restore,
                 ),
           label: Text(
-            _isRegisterMode
-                ? '直接註冊並綁定 Email'
-                : '登入 Email 還原原邀請碼',
+            _isRegisterMode ? '註冊並綁定 Email' : '登入還原邀請碼',
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
           ),
           style: OutlinedButton.styleFrom(
             minimumSize: const Size.fromHeight(46),

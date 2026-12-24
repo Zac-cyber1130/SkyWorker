@@ -144,13 +144,16 @@ class _FlightCodeEditorSheetState extends State<FlightCodeEditorSheet> {
                 padding: const EdgeInsets.fromLTRB(20, 12, 12, 8),
                 child: Row(
                   children: [
-                    Text(
-                      isEdit ? '編輯航班 / 勤務代碼' : '新增航班 / 勤務代碼',
-                      style: Theme.of(context).textTheme.titleLarge?.copyWith(
-                            fontWeight: FontWeight.bold,
-                          ),
+                    Expanded(
+                      child: Text(
+                        isEdit ? '編輯代碼' : '新增代碼',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: Theme.of(context).textTheme.titleLarge?.copyWith(
+                              fontWeight: FontWeight.bold,
+                            ),
+                      ),
                     ),
-                    const Spacer(),
                     IconButton(
                       onPressed: () => Navigator.of(context).pop(),
                       icon: const Icon(Icons.close),
@@ -210,7 +213,11 @@ class _FlightCodeEditorSheetState extends State<FlightCodeEditorSheet> {
                       const SizedBox(height: 10),
                       SwitchListTile(
                         contentPadding: EdgeInsets.zero,
-                        title: const Text('全天行程（例如休假 OFF）'),
+                        title: const Text(
+                          '全天行程',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                        ),
                         value: _isAllDay,
                         onChanged: (val) => setState(() => _isAllDay = val),
                       ),

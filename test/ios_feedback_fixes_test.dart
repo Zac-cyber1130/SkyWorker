@@ -141,18 +141,18 @@ void main() {
       expect(controller.isEmailVerified, isFalse);
       expect(controller.ownerEmail, isEmpty);
       expect(controller.events.length, 1);
-      expect(find.text('歡迎使用飛行班表小幫手'), findsOneWidget);
+      expect(find.text('飛行班表小幫手'), findsOneWidget);
 
       // Fix #2: Direct Email register/login toggle available on OnboardingScreen
       await tester.tap(find.text('組員模式'));
       await tester.pumpAndSettle();
-      expect(find.text('註冊新 Email'), findsOneWidget);
-      expect(find.text('登入既有帳號'), findsOneWidget);
-      expect(find.text('直接註冊並綁定 Email'), findsOneWidget);
+      expect(find.text('註冊 Email'), findsOneWidget);
+      expect(find.text('登入帳號'), findsOneWidget);
+      expect(find.text('註冊並綁定 Email'), findsOneWidget);
 
-      await tester.tap(find.text('登入既有帳號'));
+      await tester.tap(find.text('登入帳號'));
       await tester.pumpAndSettle();
-      expect(find.text('登入 Email 還原原邀請碼'), findsOneWidget);
+      expect(find.text('登入還原邀請碼'), findsOneWidget);
     });
   });
 

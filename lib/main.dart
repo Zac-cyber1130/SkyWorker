@@ -88,6 +88,13 @@ class _FlightRosterSyncAppState extends State<FlightRosterSyncApp> {
           title: '飛行班表小幫手',
           debugShowCheckedModeBanner: false,
           theme: AppTheme.build(_controller.themeStyle),
+          builder: (context, child) {
+            return MediaQuery.withClampedTextScaling(
+              minScaleFactor: 0.90,
+              maxScaleFactor: 1.12,
+              child: child ?? const SizedBox.shrink(),
+            );
+          },
           home: HomeShell(controller: _controller),
         );
       },

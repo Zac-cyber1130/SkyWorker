@@ -104,7 +104,7 @@ class SettingsScreen extends StatelessWidget {
               _SettingsMenuCard(
                 icon: Icons.info_outline,
                 title: '關於',
-                subtitle: '飛行班表小幫手 v1.4.0 · 內建代碼版本 ${LocalDatabase.bundledCodesVersion}',
+                subtitle: '飛行班表小幫手 v1.7.0 · 內建代碼版本 ${LocalDatabase.bundledCodesVersion}',
                 onTap: () => _openAboutDialog(context, theme),
               ),
             ],
@@ -135,6 +135,8 @@ class SettingsScreen extends StatelessWidget {
                 children: [
                   Text(
                     '選擇介面風格',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
                     style: Theme.of(context)
                         .textTheme
                         .titleLarge
@@ -212,6 +214,8 @@ class SettingsScreen extends StatelessWidget {
                 children: [
                   Text(
                     '切換使用模式',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
                     style: Theme.of(context)
                         .textTheme
                         .titleLarge
@@ -226,6 +230,8 @@ class SettingsScreen extends StatelessWidget {
                         ),
                         title: const Text(
                           '組員模式',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
                           style: TextStyle(fontWeight: FontWeight.bold),
                         ),
                         subtitle: Text(
@@ -278,6 +284,8 @@ class SettingsScreen extends StatelessWidget {
                         ),
                         title: const Text(
                           '親友模式',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
                           style: TextStyle(fontWeight: FontWeight.bold),
                         ),
                         subtitle: const Text(
@@ -300,7 +308,11 @@ class SettingsScreen extends StatelessWidget {
                           _openEmailBindingSheet(context);
                         },
                         icon: const Icon(Icons.mark_email_read_outlined),
-                        label: const Text('立即綁定 Email（換機保留原邀請碼）'),
+                        label: const Text(
+                          '立即綁定 Email',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                        ),
                         style: FilledButton.styleFrom(
                           minimumSize: const Size.fromHeight(44),
                         ),
@@ -319,7 +331,7 @@ class SettingsScreen extends StatelessWidget {
     return showDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
-        title: const Text('登出 Email 帳號'),
+        title: const Text('登出 Email 帳號', maxLines: 1, overflow: TextOverflow.ellipsis),
         content: Text(
           '確定要登出「${controller.ownerEmail}」嗎？\n\n本機已匯入的行事曆資料會保留，登出後您可以重新登入其他 Email 或改用匿名／親友模式。',
         ),
@@ -364,12 +376,17 @@ class SettingsScreen extends StatelessWidget {
                 mainAxisSize: MainAxisSize.min,
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text(
-                    'Firebase 綁定 Email ／ 換機還原',
-                    style: Theme.of(context)
-                        .textTheme
-                        .titleLarge
-                        ?.copyWith(fontWeight: FontWeight.bold),
+                  FittedBox(
+                    fit: BoxFit.scaleDown,
+                    alignment: Alignment.centerLeft,
+                    child: Text(
+                      '綁定 Email 帳號',
+                      maxLines: 1,
+                      style: Theme.of(context)
+                          .textTheme
+                          .titleLarge
+                          ?.copyWith(fontWeight: FontWeight.bold),
+                    ),
                   ),
                   const SizedBox(height: 6),
                   Text(
@@ -380,14 +397,23 @@ class SettingsScreen extends StatelessWidget {
                   SizedBox(
                     width: double.infinity,
                     child: SegmentedButton<bool>(
+                      showSelectedIcon: false,
                       segments: const [
                         ButtonSegment<bool>(
                           value: true,
-                          label: Text('註冊並綁定新 Email'),
+                          label: Text(
+                            '註冊新帳號',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                          ),
                         ),
                         ButtonSegment<bool>(
                           value: false,
-                          label: Text('登入既有帳號還原'),
+                          label: Text(
+                            '登入還原',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                          ),
                         ),
                       ],
                       selected: {isRegisterMode},
@@ -479,7 +505,9 @@ class SettingsScreen extends StatelessWidget {
                           ? '處理中...'
                           : isRegisterMode
                               ? '註冊並綁定 Email'
-                              : '登入還原原邀請碼',
+                              : '登入還原邀請碼',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
                     ),
                     style: FilledButton.styleFrom(
                       minimumSize: const Size.fromHeight(44),
@@ -522,12 +550,17 @@ class SettingsScreen extends StatelessWidget {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    Text(
-                      '共享行事曆（Firebase 雲端即時訂閱）',
-                      style: Theme.of(context)
-                          .textTheme
-                          .titleLarge
-                          ?.copyWith(fontWeight: FontWeight.bold),
+                    FittedBox(
+                      fit: BoxFit.scaleDown,
+                      alignment: Alignment.centerLeft,
+                      child: Text(
+                        '共享行事曆',
+                        maxLines: 1,
+                        style: Theme.of(context)
+                            .textTheme
+                            .titleLarge
+                            ?.copyWith(fontWeight: FontWeight.bold),
+                      ),
                     ),
                     const SizedBox(height: 6),
                     Text(
@@ -547,7 +580,9 @@ class SettingsScreen extends StatelessWidget {
                                 children: [
                                   const Expanded(
                                     child: Text(
-                                      '我的專屬固定邀請碼',
+                                      '我的邀請碼',
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
                                       style: TextStyle(
                                         fontWeight: FontWeight.bold,
                                       ),
@@ -662,7 +697,11 @@ class SettingsScreen extends StatelessWidget {
                               ),
                               SwitchListTile(
                                 contentPadding: EdgeInsets.zero,
-                                title: const Text('單筆編輯班表時自動雲端同步'),
+                                title: const Text(
+                                  '編輯後自動同步',
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                ),
                                 value: autoSync,
                                 onChanged: (v) =>
                                     setModalState(() => autoSync = v),
@@ -704,9 +743,9 @@ class SettingsScreen extends StatelessWidget {
                                       )
                                     : const Icon(Icons.cloud_upload_outlined),
                                 label: Text(
-                                  isPublishing
-                                      ? '上傳並與雲端比對中...'
-                                      : '立即發佈並與雲端比對驗證',
+                                  isPublishing ? '上傳驗證中...' : '發佈並驗證雲端',
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
                                 ),
                                 style: FilledButton.styleFrom(
                                   minimumSize: const Size.fromHeight(44),
@@ -720,6 +759,8 @@ class SettingsScreen extends StatelessWidget {
                     ],
                     const Text(
                       '訂閱親友／組員班表',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
                       style: TextStyle(fontWeight: FontWeight.bold),
                     ),
                     const SizedBox(height: 8),
@@ -811,7 +852,9 @@ class SettingsScreen extends StatelessWidget {
                               )
                             : const Icon(Icons.cloud_sync_outlined, size: 18),
                         label: Text(
-                          isSyncingSubs ? '同步雲端資料中...' : '手動同步所有雲端班表',
+                          isSyncingSubs ? '同步雲端資料中...' : '手動同步雲端班表',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
                         ),
                         style: OutlinedButton.styleFrom(
                           minimumSize: const Size.fromHeight(42),
@@ -886,12 +929,17 @@ class SettingsScreen extends StatelessWidget {
                 mainAxisSize: MainAxisSize.min,
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text(
-                    '連接 AI (Google Gemini API KEY)',
-                    style: Theme.of(context)
-                        .textTheme
-                        .titleLarge
-                        ?.copyWith(fontWeight: FontWeight.bold),
+                  FittedBox(
+                    fit: BoxFit.scaleDown,
+                    alignment: Alignment.centerLeft,
+                    child: Text(
+                      '連接 Gemini AI',
+                      maxLines: 1,
+                      style: Theme.of(context)
+                          .textTheme
+                          .titleLarge
+                          ?.copyWith(fontWeight: FontWeight.bold),
+                    ),
                   ),
                   const SizedBox(height: 6),
                   Text(
@@ -974,14 +1022,20 @@ class SettingsScreen extends StatelessWidget {
               ),
             ),
             const SizedBox(width: 10),
-            const Expanded(child: Text('飛行班表小幫手')),
+            const Expanded(
+              child: Text(
+                '飛行班表小幫手',
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+              ),
+            ),
           ],
         ),
         content: const Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text('FlightRoster Sync · v1.4.0'),
+            Text('FlightRoster Sync · v1.7.0'),
             SizedBox(height: 8),
             Text('• 離線本機代碼資料庫版本：${LocalDatabase.bundledCodesVersion}'),
             Text('• 支援星宇月曆截圖 OCR 與內建行事曆管理'),
@@ -995,7 +1049,7 @@ class SettingsScreen extends StatelessWidget {
               showLicensePage(
                 context: context,
                 applicationName: '飛行班表小幫手',
-                applicationVersion: 'v1.4.0',
+                applicationVersion: 'v1.7.0',
                 applicationLegalese: 'Tesseract OCR: Apache License 2.0 (see licenses/THIRD_PARTY_LICENSES.txt)',
               );
             },
@@ -1050,6 +1104,8 @@ class _SettingsMenuCard extends StatelessWidget {
         ),
         title: Text(
           title,
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
           style: theme.textTheme.titleMedium?.copyWith(
             fontWeight: FontWeight.bold,
           ),

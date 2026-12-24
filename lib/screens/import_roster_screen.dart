@@ -452,7 +452,11 @@ class _ImportRosterScreenState extends State<ImportRosterScreen> {
         context: context,
         barrierDismissible: false,
         builder: (context) => AlertDialog(
-          title: const Text('已儲存至本機資料庫'),
+          title: const Text(
+            '已存入本機',
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+          ),
           content: Text(
             '已成功將 $savedCount 筆班表行程存入本機行事曆。\n\n是否要將最新班表（文字資料）上傳至雲端共享給親友？',
           ),
@@ -647,7 +651,9 @@ class _ImportRosterScreenState extends State<ImportRosterScreen> {
           const SizedBox(width: 10),
           Expanded(
             child: Text(
-              '已先顯示離線結果，正在背景以 Gemini AI 極速精準校對...',
+              '背景 AI 精準校對中...',
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
               style: theme.textTheme.labelMedium?.copyWith(
                 color: theme.colorScheme.onSecondaryContainer,
                 fontWeight: FontWeight.w600,
@@ -696,8 +702,8 @@ class _ImportRosterScreenState extends State<ImportRosterScreen> {
               ClipRRect(
                 borderRadius: BorderRadius.circular(10),
                 child: Container(
-                  width: 64,
-                  height: 64,
+                  width: 60,
+                  height: 60,
                   color:
                       theme.colorScheme.primaryContainer.withValues(alpha: 0.45),
                   child: _selectedImageBytes != null
@@ -709,20 +715,22 @@ class _ImportRosterScreenState extends State<ImportRosterScreen> {
                         )
                       : Icon(
                           Icons.image_outlined,
-                          size: 28,
+                          size: 26,
                           color: theme.colorScheme.primary,
                         ),
                 ),
               ),
-              const SizedBox(width: 14),
+              const SizedBox(width: 12),
               Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
                       _selectedImagePath != null ? '已選取班表截圖' : '尚未選取班表截圖',
-                      style: theme.textTheme.titleSmall?.copyWith(
-                        fontWeight: FontWeight.bold,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: theme.textTheme.titleMedium?.copyWith(
+                        fontWeight: FontWeight.w600,
                       ),
                     ),
                     const SizedBox(height: 6),
@@ -734,9 +742,13 @@ class _ImportRosterScreenState extends State<ImportRosterScreen> {
                           onPressed: _isRecognizing ? null : _pickScreenshot,
                           icon: const Icon(
                             Icons.photo_library_outlined,
-                            size: 18,
+                            size: 16,
                           ),
-                          label: const Text('選擇班表截圖'),
+                          label: const Text(
+                            '選擇截圖',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                          ),
                           style: FilledButton.styleFrom(
                             visualDensity: VisualDensity.compact,
                           ),
@@ -746,8 +758,12 @@ class _ImportRosterScreenState extends State<ImportRosterScreen> {
                           OutlinedButton.icon(
                             onPressed: () =>
                                 _runGeminiVisionRefinement(isAuto: false),
-                            icon: const Icon(Icons.auto_awesome, size: 16),
-                            label: const Text('AI 精準校對'),
+                            icon: const Icon(Icons.auto_awesome, size: 15),
+                            label: const Text(
+                              'AI 校對',
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                            ),
                             style: OutlinedButton.styleFrom(
                               visualDensity: VisualDensity.compact,
                             ),
@@ -1041,8 +1057,10 @@ class _ImportRosterScreenState extends State<ImportRosterScreen> {
                         Expanded(
                           child: Text(
                             entry.rawCode == 'UNKNOWN'
-                                ? '偵測到色條但未能讀出文字（請手動選碼或使用 AI 精準校對）'
-                                : '未定義代碼（資料庫查無此項目）',
+                                ? '未能讀出代碼'
+                                : '資料庫無此代碼',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
                             style: theme.textTheme.bodySmall?.copyWith(
                               color: Colors.amber.shade900,
                               fontWeight: FontWeight.w600,
@@ -1061,14 +1079,14 @@ class _ImportRosterScreenState extends State<ImportRosterScreen> {
                           style: OutlinedButton.styleFrom(
                             visualDensity: VisualDensity.compact,
                           ),
-                          child: const Text('手動選擇代碼'),
+                          child: const Text('手動選碼'),
                         ),
                         OutlinedButton(
                           onPressed: () => _createCodeForUndefined(index),
                           style: OutlinedButton.styleFrom(
                             visualDensity: VisualDensity.compact,
                           ),
-                          child: const Text('新增至資料庫'),
+                          child: const Text('新增代碼'),
                         ),
                         TextButton(
                           onPressed: () {
@@ -1104,19 +1122,22 @@ class _ImportRosterScreenState extends State<ImportRosterScreen> {
       child: SafeArea(
         top: false,
         child: Padding(
-          padding: const EdgeInsets.fromLTRB(16, 10, 16, 14),
+          padding: const EdgeInsets.fromLTRB(16, 10, 16, 12),
           child: Row(
             children: [
               Expanded(
                 child: Text(
                   selectedMatchedCount > 0
-                      ? '已勾選 $selectedMatchedCount 筆可存入行程'
-                      : '尚未勾選可存入行程',
-                  style: theme.textTheme.bodyMedium?.copyWith(
+                      ? '已選 $selectedMatchedCount 筆'
+                      : '尚未勾選',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: theme.textTheme.titleMedium?.copyWith(
                     fontWeight: FontWeight.w600,
                   ),
                 ),
               ),
+              const SizedBox(width: 8),
               FilledButton.icon(
                 onPressed: (_isSaving || selectedMatchedCount == 0)
                     ? null
@@ -1127,8 +1148,12 @@ class _ImportRosterScreenState extends State<ImportRosterScreen> {
                         height: 16,
                         child: CircularProgressIndicator(strokeWidth: 2),
                       )
-                    : const Icon(Icons.event_available),
-                label: const Text('存入內建行事曆'),
+                    : const Icon(Icons.event_available, size: 18),
+                label: const Text(
+                  '存入行事曆',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                ),
               ),
             ],
           ),

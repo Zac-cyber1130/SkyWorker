@@ -182,19 +182,19 @@ void main() {
       await tester.pumpAndSettle();
 
       // First launch shows onboarding with 組員模式 & 親友模式
-      expect(find.text('歡迎使用飛行班表小幫手'), findsOneWidget);
+      expect(find.text('飛行班表小幫手'), findsOneWidget);
       expect(find.text('組員模式'), findsOneWidget);
       expect(find.text('親友模式'), findsOneWidget);
 
       // Choose 組員模式 -> Firebase Anonymous + direct Email register/login step
       await tester.tap(find.text('組員模式'));
       await tester.pumpAndSettle();
-      expect(find.text('組員模式 · Firebase 身分設定'), findsOneWidget);
-      expect(find.text('直接開始（Firebase 匿名登入）'), findsOneWidget);
-      expect(find.text('直接註冊並綁定 Email'), findsOneWidget);
+      expect(find.text('組員身分設定'), findsOneWidget);
+      expect(find.text('匿名快速開始'), findsOneWidget);
+      expect(find.text('註冊並綁定 Email'), findsOneWidget);
 
       // Start via Firebase Anonymous Auth (offline-safe)
-      await tester.tap(find.text('直接開始（Firebase 匿名登入）'));
+      await tester.tap(find.text('匿名快速開始'));
       await waitForCondition(tester, () => controller.isCrewMode);
 
       expect(controller.isCrewMode, isTrue);
@@ -212,17 +212,17 @@ void main() {
       // Middle tab: 飛行統計 (with AI analysis)
       await tester.tap(find.text('飛行統計'));
       await tester.pumpAndSettle();
-      expect(find.text('累積飛行時數'), findsOneWidget);
+      expect(find.text('累積飛時'), findsOneWidget);
       await tester.drag(
         find.descendant(
           of: find.byType(ListView),
-          matching: find.text('累積飛行時數'),
+          matching: find.text('累積飛時'),
         ),
         const Offset(0, -300),
       );
       await tester.pumpAndSettle();
-      expect(find.text('執飛機型時數統計'), findsOneWidget);
-      expect(find.text('AI 分析當月班表'), findsOneWidget);
+      expect(find.text('執飛機型時數'), findsOneWidget);
+      expect(find.text('AI 班表分析'), findsOneWidget);
 
       // Right tab: 設定
       await tester.tap(find.text('設定'));
@@ -249,7 +249,7 @@ void main() {
       await tester.tap(find.text('匯入當月班表'));
       await tester.pumpAndSettle();
       expect(find.text('班表匯入與辨識'), findsOneWidget);
-      expect(find.text('選擇班表截圖'), findsOneWidget);
+      expect(find.text('選擇截圖'), findsOneWidget);
       expect(find.text('極速混合'), findsOneWidget);
       expect(find.text('純離線'), findsOneWidget);
       expect(find.text('AI 視覺'), findsOneWidget);
@@ -316,7 +316,7 @@ void main() {
       await tester.tap(find.text('親友模式'));
       await waitForCondition(tester, () => controller.isFamilyMode);
       expect(controller.isFamilyMode, isTrue);
-      expect(find.text('親友模式 · 尚未訂閱雲端班表'), findsOneWidget);
+      expect(find.text('尚未訂閱雲端班表'), findsOneWidget);
 
       // Subscribe to crew invite code
       await tester.runAsync(
@@ -337,6 +337,45 @@ void main() {
             find.textContaining('已手動同步雲端班表').evaluate().isNotEmpty,
       );
       expect(find.textContaining('已手動同步雲端班表'), findsOneWidget);
+    });
+
+    testWidgets(
+        'applies CJK golden-ratio typography scale and clamps extreme system text scaling to 1.12',
+        (WidgetTester tester) async {
+      final db = LocalDatabase(customDbPath: inMemoryDatabasePath);
+      final controller = RosterController(database: db);
+      addTearDown(() async {
+        await tester.runAsync(() => db.close());
+        controller.dispose();
+      });
+
+      await tester.runAsync(() => controller.initialize());
+
+      await tester.pumpWidget(
+        MediaQuery(
+          data: const MediaQueryData(
+            size: Size(375, 812),
+            textScaler: TextScaler.linear(1.6),
+          ),
+          child: FlightRosterSyncApp(controller: controller),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      final titleFinder = find.text('飛行班表小幫手');
+      expect(titleFinder, findsOneWidget);
+      final ctx = tester.element(titleFinder);
+      final theme = Theme.of(ctx);
+      expect(theme.appBarTheme.titleTextStyle?.fontSize, 18);
+      expect(theme.textTheme.titleLarge?.fontSize, 17.5);
+      expect(theme.textTheme.titleMedium?.fontSize, 15);
+      expect(theme.textTheme.titleSmall?.fontSize, 14);
+      expect(theme.textTheme.bodyMedium?.fontSize, 13);
+      expect(theme.textTheme.bodySmall?.fontSize, 12);
+
+      // Extreme 1.6x OS accessibility font size is clamped cleanly to 1.12x
+      final effectiveScale = MediaQuery.textScalerOf(ctx).scale(100);
+      expect(effectiveScale, closeTo(112.0, 0.01));
     });
   });
 }

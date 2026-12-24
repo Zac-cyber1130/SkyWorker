@@ -117,7 +117,9 @@ class _CalendarScreenState extends State<CalendarScreen> {
         context: context,
         builder: (context) => AlertDialog(
           title: Text(
-            '${_focusedMonth.year}/${_focusedMonth.month.toString().padLeft(2, '0')} ${result.usedGemini ? 'Gemini AI 班表分析' : '當月班表基礎統計'}',
+            '${_focusedMonth.month}月 ${result.usedGemini ? 'AI 分析' : '班表統計'}',
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
           ),
           content: SingleChildScrollView(
             child: Column(
@@ -305,7 +307,9 @@ class _CalendarScreenState extends State<CalendarScreen> {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
-                  '親友模式 · 尚未訂閱雲端班表',
+                  '尚未訂閱雲端班表',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
                   style: theme.textTheme.titleSmall?.copyWith(
                     fontWeight: FontWeight.bold,
                   ),
@@ -403,14 +407,21 @@ class _CalendarScreenState extends State<CalendarScreen> {
           Expanded(
             child: Column(
               children: [
-                Text(
-                  label,
-                  style: theme.textTheme.titleMedium?.copyWith(
-                    fontWeight: FontWeight.bold,
+                FittedBox(
+                  fit: BoxFit.scaleDown,
+                  child: Text(
+                    label,
+                    maxLines: 1,
+                    style: theme.textTheme.titleMedium?.copyWith(
+                      fontWeight: FontWeight.bold,
+                      fontFeatures: const [FontFeature.tabularFigures()],
+                    ),
                   ),
                 ),
                 Text(
                   '本月已排 $monthTotal 筆行程',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
                   style: theme.textTheme.bodySmall?.copyWith(
                     color: theme.colorScheme.onSurfaceVariant,
                   ),
@@ -630,6 +641,7 @@ class _CalendarScreenState extends State<CalendarScreen> {
         children: [
           Text(
             dateTitle,
+            maxLines: 1,
             style: theme.textTheme.titleMedium?.copyWith(
               fontWeight: FontWeight.bold,
             ),
@@ -676,6 +688,16 @@ class _CalendarScreenState extends State<CalendarScreen> {
     );
   }
 
+  String _compactEventTitle(CalendarEvent event) {
+    final title = event.title.trim();
+    final airline = event.airline.trim();
+    if (airline.isNotEmpty && title.startsWith('$airline ')) {
+      final stripped = title.substring(airline.length).trim();
+      if (stripped.isNotEmpty) return stripped;
+    }
+    return title;
+  }
+
   Widget _buildEventCard(
     ThemeData theme,
     CalendarEvent event, {
@@ -703,7 +725,7 @@ class _CalendarScreenState extends State<CalendarScreen> {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
+              crossAxisAlignment: CrossAxisAlignment.center,
               children: [
                 Container(
                   padding: const EdgeInsets.symmetric(
@@ -725,7 +747,9 @@ class _CalendarScreenState extends State<CalendarScreen> {
                 const SizedBox(width: 10),
                 Expanded(
                   child: Text(
-                    event.title,
+                    _compactEventTitle(event),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
                     style: theme.textTheme.titleMedium?.copyWith(
                       fontWeight: FontWeight.bold,
                     ),

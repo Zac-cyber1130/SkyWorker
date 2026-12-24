@@ -81,7 +81,7 @@ class _CodeDatabaseScreenState extends State<CodeDatabaseScreen> {
 
         return Scaffold(
           appBar: AppBar(
-            title: const Text('代碼資料庫管理'),
+            title: const Text('代碼資料庫'),
             actions: [
               IconButton(
                 tooltip: '重新匯入最新內建代碼',
@@ -156,6 +156,16 @@ class _CodeDatabaseScreenState extends State<CodeDatabaseScreen> {
     );
   }
 
+  String _compactCodeTitle(FlightCode item) {
+    final title = item.title.trim();
+    final airline = item.airline.trim();
+    if (airline.isNotEmpty && title.startsWith('$airline ')) {
+      final stripped = title.substring(airline.length).trim();
+      if (stripped.isNotEmpty) return stripped;
+    }
+    return title;
+  }
+
   Widget _buildCodeCard(ThemeData theme, FlightCode item) {
     final isOff = item.isAllDay;
     return Card(
@@ -201,7 +211,9 @@ class _CodeDatabaseScreenState extends State<CodeDatabaseScreen> {
                   const SizedBox(width: 10),
                   Expanded(
                     child: Text(
-                      item.title,
+                      _compactCodeTitle(item),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
                       style: theme.textTheme.titleSmall?.copyWith(
                         fontWeight: FontWeight.bold,
                       ),

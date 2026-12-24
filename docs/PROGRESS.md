@@ -1,22 +1,22 @@
 # SkyWorker（飛行班表小幫手）專案進度表
 
-> 盤點日期：2026-12-24（方案 C 極速混合雙引擎 OCR ＋ AI 聯網查核 Prompt 已推送 `main`，暫未打包 `.ipa`/`.apk`）｜版本：`v1.7.0-dev`｜分支：`main`
-> 實測結果：`flutter analyze` 0 issues、`flutter test` 28/28 通過（含 1 月／10 月真實截圖解析、雙引擎月份辨識、機場碼＋資料庫模糊糾錯、留白自動偵測、Pass-2 高對比裁切與 Gemini Vision 壓縮 JSON 辨識）、`flutter build web` 通過、`assets/default_flight_codes.json` 有效（120 筆，含 `HDO`/`CCD`/`MTM`/`PT5`）
+> 盤點日期：2026-12-24（v1.7.0：方案 C 極速混合雙引擎 OCR ＋ AI Google Search 聯網查核 ＋ 繁中黃金比例字級與全介面單行標題優化）｜版本：`v1.7.0`｜分支：`main`
+> 實測結果：`flutter analyze` 0 issues、`flutter test` 29/29 通過（含黃金比例字級與 `1.12×` 縮放鎖定測試、1 月／10 月真實截圖解析、雙引擎月份辨識、機場碼＋資料庫模糊糾錯、Pass-2 高對比裁切與 Gemini Vision JSON 辨識）、`flutter build web` 通過、`assets/default_flight_codes.json` 有效（120 筆，含 `HDO`/`CCD`/`MTM`/`PT5`）
 
 ## 📊 總覽
 
 | 狀態 | 項目數 | 說明 |
 |---|---|---|
-| ✅ 已完成 | 31 | 核心功能、Firebase 三平台（Web / iOS / Android）實機設定、GitHub Actions 三平台建置（Pages / `.ipa` / `.apk`）、v1.5.0 去回程展開、**方案 C 極速混合雙引擎 OCR**（Two-Pass 高對比裁切＋機場碼糾錯＋Gemini Vision）、Gemini 404 自動模型探索與 iOS/Android 實機回饋修正 |
+| ✅ 已完成 | 32 | 核心功能、Firebase 三平台（Web / iOS / Android）實機設定、GitHub Actions 三平台建置（Pages / `.ipa` / `.apk`）、v1.5.0 去回程展開、**方案 C 極速混合雙引擎 OCR**、**AI Google Search 聯網查核**、**繁中行動端黃金比例字級與全介面單行標題優化** |
 | 🟡 進行中 | 0 | 原進行中項目（P1–P5）已全數落地 |
 | ⬜ 未完成 | 4 | 上架設定（N4）、資料備份匯出（N5）、多語系（N6）、錯誤追蹤（N8）（CI 已落地為 D31） |
 | 🔧 待改善 | 6 | 中文 ML Kit 辨識（I3）、外站時數精算（I4）、Gemini API Key 安全儲存（I5）、時區處理（I7）、套件升級（I8）、原型收斂（I9） |
 
-**整體完成度（實測評估）**：程式碼完成度約 **92–95%**｜實機端對端可用度約 **92–95%**（iOS / Android / Web 三平台皆已具備真實 Firebase 雲端共享、極速混合雙引擎 OCR 與自動容錯 Gemini AI 分析）
+**整體完成度（實測評估）**：程式碼完成度約 **94–96%**｜實機端對端可用度約 **94–96%**（iOS / Android / Web 三平台皆已具備真實 Firebase 雲端共享、極速混合雙引擎 OCR、Google Search 聯網 AI 分析與繁中黃金比例單行介面）
 
 ```mermaid
 flowchart LR
-    A["✅ 已完成 31"] --- B["🟡 進行中 0"] --- C["⬜ 未完成 4"] --- D["🔧 待改善 6"]
+    A["✅ 已完成 32"] --- B["🟡 進行中 0"] --- C["⬜ 未完成 4"] --- D["🔧 待改善 6"]
 ```
 
 圖例 — 優先級：🔴 P0 必須 / 🟠 P1 重要 / 🟢 P2 可延後
@@ -58,6 +58,7 @@ flowchart LR
 | D29 | Android 介面 | **Android 實測回饋修正**：簡化行事曆標題為「飛行行事曆」避免截斷 `...`；修正底部列頂部多餘狀態列留白並保留三鍵列安全區；全 App 底部彈窗與底部操作列補齊 `SafeArea(top: false)` / `MediaQuery.paddingOf(context).bottom` | `calendar_screen.dart`、`home_shell.dart`、`settings_screen.dart`、`import_roster_screen.dart`、`event_editor_sheet.dart` |
 | D30 | 跨平台 Web | **Flutter Web 支援與 GitHub Pages 部署**：新增 `web/` PWA 設定、瀏覽器 `localStorage` 資料庫層與條件匯入，現已透過 Gemini Vision 支援瀏覽器直接圖片辨識 | `web/`、`local_database_web.dart`、`ocr_service_web.dart` |
 | D31 | CI / 建置（原 N7） | **三平台 GitHub Actions 自動化建置**：`deploy-web.yml`（analyze + test + Web Pages）、`build-ios-ipa.yml`（macOS 26 / Xcode 26 打包 `.ipa` 含 ML Kit 資源）、`build-android-apk.yml`（JDK 21 + R8 規則產出 `.apk`） | `.github/workflows/*.yml`、`android/app/proguard-rules.pro` |
+| D32 | 介面排版 | **繁中行動端黃金比例字級系統與全介面單行標題優化**：建立 `18/17.5/15/14/13/12pt` 字級階層＋精簡按鈕主題、全域鎖定系統字體縮放 `0.90–1.12`、全面加裝 `maxLines: 1` / `FittedBox` 與 `tabularFigures`，並精煉 9 個 UI 檔案共 28 處標題與按鈕文案 | `app_theme.dart`、`main.dart`、`lib/screens/*.dart`、`lib/widgets/*.dart` |
 
 ---
 
@@ -98,12 +99,12 @@ flowchart LR
 | **v1.4.0 – Firebase 雲端共享落地** | D15–D19、D26（原 P5） | Firebase 匿名＋Email 綁定、`SKY-XXXXXX`、三平台設定與規則 | ✅ 已完成 |
 | **v1.5.0 – 配對功能與三平台建置落地** | D20–D25、D30–D31 | 去回程展開、跨週／跨月合併、月曆兩行顯示、Web/iOS/Android CI | ✅ 已完成 |
 | **v1.6.0 – 裝置端格線 OCR、雙平台修正與 Gemini 升級** | D11、D13、D16、D27–D29 | 裝置端星宇格線 OCR、多月份雙引擎辨識、Gemini 404 自動切換模型、iOS/Android 兩輪實機 UI 修正 | ✅ 已完成 |
-| **v1.7.0 – 方案 C 極速混合雙引擎 OCR 與安全優化** | D2、D6、D27（已完成本地驗證）；I3、I4、I5、I7 | 極速離線 Two-Pass 高對比裁切＋機場碼模糊糾錯＋Gemini Vision 視覺辨識（本地驗證通過，待推送）；後續補金鑰安全儲存與外站時區精算 | 🟡 進行中（OCR 引擎完成，待推送） |
+| **v1.7.0 – 方案 C 極速混合 OCR、AI 聯網查核與 UI 黃金比例優化** | D2、D6、D11、D27、D32 | 極速離線 Two-Pass 高對比裁切＋Gemini Vision、Google Search 聯網查核準點與外站天氣、繁中黃金比例字級與全介面單行標題優化 | ✅ 已完成 |
 | **v2.0.0 – 正式上架** | N4、N8、N5、N6 | 送審 App Store / Google Play | ⬜ 待進行 |
 
 ```mermaid
 flowchart LR
-    V14["✅ v1.4.0 Firebase 雲端共享"] --> V15["✅ v1.5.0 配對與三平台建置"] --> V16["✅ v1.6.0 格線 OCR 與雙平台修正"] --> V17["🟡 v1.7.0 極速混合 OCR 與安全強化"] --> V20["v2.0.0 正式上架"]
+    V14["✅ v1.4.0 Firebase 雲端共享"] --> V15["✅ v1.5.0 配對與三平台建置"] --> V16["✅ v1.6.0 格線 OCR 與雙平台修正"] --> V17["✅ v1.7.0 極速混合 OCR、聯網 AI 與黃金比例 UI"] --> V20["v2.0.0 正式上架"]
 ```
 
 ---
@@ -121,7 +122,7 @@ flowchart LR
 
 **實作分工**
 - [x] 使用者：於 Firebase Console（Spark 方案）建立專案 `skyworker-953f6`、啟用 Firestore（`asia-east1`）、匿名登入與 Email/Password 登入、發布 `firestore.rules`，並提供 Web / iOS（`GoogleService-Info.plist`）/ Android（`google-services.json`）設定檔
-- [x] 開發：完成三平台 Firebase 整合、安全邀請碼、直接 Email 註冊／登入與登出、方案 C 極速混合雙引擎 OCR、Gemini 404 自動模型探索、雙平台 UI 修正與 GitHub Actions 三平台自動化建置
+- [x] 開發：完成三平台 Firebase 整合、安全邀請碼、直接 Email 註冊／登入與登出、方案 C 極速混合雙引擎 OCR、Google Search 聯網 AI 分析、繁中黃金比例字級與全介面單行標題優化，以及 GitHub Actions 三平台自動化建置
 
 ---
 
@@ -130,14 +131,14 @@ flowchart LR
 ### 實測項目與結果
 | 檢查項目 | 實際執行指令／動作 | 結果 | 備註 |
 |---|---|---|---|
-| Flutter 靜態分析 | `flutter analyze` | ✅ 0 issues（2.8s） | 無警告、無錯誤 |
-| Flutter 自動化測試 | `flutter test --reporter expanded` | ✅ 28/28 通過（15s） | 含 `2027.JAN`／`2026.OCT` 實圖解析、`2026.0CT` 容錯與格內日期反推、機場碼模糊糾錯、Pass-2 高對比裁切、Gemini Vision 404 備援、59pt iOS 底部列高度驗證 |
-| Flutter Web 建置 | `flutter build web --release --base-href /SkyWorker/` | ✅ 建置成功（93.0s） | Wasm dry run 通過；Web 版亦支援 Gemini Vision 截圖辨識 |
-| iOS `.ipa` 雲端建置 | GitHub Actions `build-ios-ipa.yml`（`macos-26-intel`） | ✅ v1.6.1 建置通過（`51385492115`，38.3 MB） | v1.7.0 方案 C 混合 OCR 留待確認後再推送打包 |
-| Android `.apk` 雲端建置 | GitHub Actions `build-android-apk.yml`（`ubuntu-latest` + JDK 21） | ✅ v1.6.1 建置通過（`51385492123`，41.8 MB） | v1.7.0 方案 C 混合 OCR 留待確認後再推送打包 |
+| Flutter 靜態分析 | `flutter analyze` | ✅ 0 issues | 無警告、無錯誤 |
+| Flutter 自動化測試 | `flutter test --reporter expanded` | ✅ 29/29 通過 | 含黃金比例字級與 `1.12×` 縮放鎖定測試、`2027.JAN`／`2026.OCT` 實圖解析、雙引擎月份辨識、機場碼模糊糾錯、Pass-2 高對比裁切、Gemini Vision 404 備援、59pt iOS 底部列高度驗證 |
+| Flutter Web 建置 | `flutter build web --release --base-href /SkyWorker/` | ✅ 建置成功 | Wasm dry run 通過；Web 版亦支援 Gemini Vision 截圖辨識 |
+| iOS `.ipa` 雲端建置 | GitHub Actions `build-ios-ipa.yml`（`macos-26-intel`） | 🚀 隨 `v1.7.0` 推送觸發 | 前版 v1.6.1 建置通過（`51385492115`，38.3 MB） |
+| Android `.apk` 雲端建置 | GitHub Actions `build-android-apk.yml`（`ubuntu-latest` + JDK 21） | 🚀 隨 `v1.7.0` 推送觸發 | 前版 v1.6.1 建置通過（`51385492123`，41.8 MB） |
 
 ### 建議下一步（依優先順序）
-1. **確認 v1.7.0 方案 C 極速混合 OCR 後推送並產出新版安裝檔**：待確認無其他待修項目後推送 `main`，產出新版 `.ipa`、`.apk` 與 Web 版並於實機測試混合辨識速度與準確度。
+1. **於實機驗證 `v1.7.0`**：安裝新版 `.ipa` / `.apk` 或開啟 Web 版，確認黃金比例字級與單行標題排版、方案 C 極速混合 OCR 與 Google Search 聯網 AI 分析效果。
 2. **完成剩餘安全與統計強化**：Gemini API Key 改用 `flutter_secure_storage` 加密儲存（I5）、精算外站時數與外站時區（I4／I7）。
 3. **邁向 v2.0.0 正式上架**：補齊 Release 簽章、隱私權政策與商店素材（N4）。
 
@@ -155,6 +156,6 @@ flowchart LR
 | 2026-12-22 | **v1.5.0 與三平台建置落地（`191498c`–`64a63c9`）**：完成去回程展開、月曆兩行顯示、跨週／跨月合併、OCR 容錯、Flutter Web GitHub Pages、iOS `.ipa`（含 `GoogleService-Info.plist`）與 Android `.apk`（含 `google-services.json`）雲端自動化建置 |
 | 2026-12-22 | **v1.6.0 雙平台實機回饋修正 ＋ 裝置端星宇格線 OCR（`7c11595`）**：收斂 iOS 底部選單留白、支援首次直接註冊／登入 Email（修正 `invalid-credential`）、於「使用模式 → 組員模式」旁新增登出按鈕、實作純 Dart `StarluxGridParser`（支援真實星宇月曆截圖與 `HDO`/`CCD`/`MTM`）、簡化行事曆標題並修復 Android 15 底部三鍵導覽列遮擋彈窗問題；`flutter test` 19/19 通過 |
 | 2026-12-23 | **v1.6.1 第 2 輪實機修正 ＋ 多月份雙引擎 OCR（`0871a16`–`f138053`）**：修正底部列誤帶入 iOS 59pt／Android 狀態列上方多餘白框（`removeTop: true`、高度 `56`）、修正 `DO02`/`DO03` 日期沾黏、移除匯入頁測試按鈕並修復「清除」按鈕對比色、升級 Gemini API 模型並加入 HTTP 404 自動查詢 `/v1beta/models` 備援與 `x-goog-api-key` Header、新增雙引擎月份辨識（`2026.0CT` 容錯＋格內 7 欄日期數字反推，修正 10 月誤判 12 月）；三平台 CI 全部綠勾通過（`flutter test` 25/25） |
-| 2026-12-24 | **v1.7.0-dev 方案 C 極速混合雙引擎 OCR（本地驗證完成，尚未推送）**：強化離線引擎（自動偵測左右邊界、RGB+HSV 抗偏色條、機場三碼＋資料庫模糊糾錯、第二層副勤務 `PT5`、選擇性 Pass-2 3× 高對比反白裁切重辨識、漏格輸出 `UNKNOWN` 不靜默跳過）；新增極速 `GeminiVisionOcrService`（縮圖 ≤1280px ＋極簡 JSON ＋ 404 備援，含 Web 支援）；匯入頁新增「極速混合／純離線／AI 視覺」三模式與背景漸進校對；`flutter analyze` 0 issues、`flutter test` 28/28 通過、`flutter build web` 通過 |
+| 2026-12-24 | **v1.7.0 方案 C 極速混合雙引擎 OCR ＋ AI Google Search 聯網查核 ＋ UI 黃金比例字級與全介面單行標題優化**：強化離線引擎與新增極速 `GeminiVisionOcrService`；升級 AI 當月分析啟用 `google_search` 聯網查核已執飛準點率／已飛時數與未執飛目的地天氣／穿著建議；建立繁中行動端黃金比例字級階層、鎖定系統字體縮放 `0.90–1.12`，並精煉全 App 9 個 UI 檔案共 28 處標題與按鈕文案避免雙行折行；`flutter analyze` 0 issues、`flutter test` 29/29 通過、`flutter build web` 通過 |
 
 > 維護方式：每次功能提交時，同步更新對應項目狀態（⬜ → 🟡 → ✅）並在此新增一筆紀錄。

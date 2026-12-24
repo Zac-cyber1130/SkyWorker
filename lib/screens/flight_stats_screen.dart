@@ -112,18 +112,27 @@ class _FlightStatsScreenState extends State<FlightStatsScreen> {
                       Expanded(
                         child: Column(
                           children: [
-                            Text(
-                              '${_focusedMonth.year} 年 ${_focusedMonth.month.toString().padLeft(2, '0')} 月 飛行統計',
-                              textAlign: TextAlign.center,
-                              style: theme.textTheme.titleMedium?.copyWith(
-                                fontWeight: FontWeight.bold,
+                            FittedBox(
+                              fit: BoxFit.scaleDown,
+                              child: Text(
+                                '${_focusedMonth.year} 年 ${_focusedMonth.month.toString().padLeft(2, '0')} 月',
+                                maxLines: 1,
+                                textAlign: TextAlign.center,
+                                style: theme.textTheme.titleLarge?.copyWith(
+                                  fontWeight: FontWeight.bold,
+                                  fontFeatures: const [
+                                    FontFeature.tabularFigures(),
+                                  ],
+                                ),
                               ),
                             ),
                             if (hasAiApplied)
                               Text(
                                 _aiResult!.usedGoogleSearch
-                                    ? '✓ 已透過 Google Search 聯網查核完成'
+                                    ? '✓ Google Search 聯網查核完成'
                                     : '✓ 已完成 AI 分析',
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
                                 style: theme.textTheme.labelSmall?.copyWith(
                                   color: Colors.green.shade700,
                                   fontWeight: FontWeight.bold,
@@ -153,12 +162,12 @@ class _FlightStatsScreenState extends State<FlightStatsScreen> {
                 childAspectRatio: 1.9,
                 children: [
                   _StatTile(
-                    label: hasAiApplied ? '累積飛行時數 (AI)' : '累積飛行時數',
+                    label: hasAiApplied ? '累積飛時 (AI)' : '累積飛時',
                     value: displayStats.formattedFlightHours,
                     icon: Icons.schedule,
                   ),
                   _StatTile(
-                    label: '飛行航段 / 天數',
+                    label: '航段 / 天數',
                     value:
                         '${displayStats.flightLegs} 段 / ${displayStats.flightDays} 天',
                     icon: Icons.flight_takeoff,
@@ -169,7 +178,7 @@ class _FlightStatsScreenState extends State<FlightStatsScreen> {
                     icon: Icons.hotel_outlined,
                   ),
                   _StatTile(
-                    label: '休假 / 勤務天數',
+                    label: '休假 / 勤務',
                     value:
                         '${displayStats.offDays} 休 / ${displayStats.dutyStandbyDays} 勤',
                     icon: Icons.beach_access_outlined,
@@ -187,21 +196,63 @@ class _FlightStatsScreenState extends State<FlightStatsScreen> {
                     borderRadius: BorderRadius.circular(14),
                     side: BorderSide(color: theme.colorScheme.secondary),
                   ),
-                  child: ListTile(
-                    leading: Icon(
-                      Icons.av_timer,
-                      color: theme.colorScheme.secondary,
-                    ),
-                    title: Text(
-                      _aiResult!.completedFlightMinutes != null
-                          ? '已執飛準點率與時數（已飛 ${_aiResult!.formattedCompletedFlightHours}）'
-                          : '已執飛準點率與時數',
-                      style: const TextStyle(fontWeight: FontWeight.bold),
-                    ),
-                    subtitle: Text(
-                      _aiResult!.delaySummary.isNotEmpty
-                          ? _aiResult!.delaySummary
-                          : '已完成查核，詳見下方 AI 分析報告',
+                  child: Padding(
+                    padding: const EdgeInsets.all(14),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Row(
+                          children: [
+                            Icon(
+                              Icons.av_timer,
+                              size: 18,
+                              color: theme.colorScheme.secondary,
+                            ),
+                            const SizedBox(width: 6),
+                            Expanded(
+                              child: Text(
+                                '已執飛準點與飛時',
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: theme.textTheme.titleMedium?.copyWith(
+                                  fontWeight: FontWeight.w600,
+                                ),
+                              ),
+                            ),
+                            if (_aiResult!.completedFlightMinutes != null)
+                              Container(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 8,
+                                  vertical: 3,
+                                ),
+                                decoration: BoxDecoration(
+                                  color: theme.colorScheme.secondaryContainer,
+                                  borderRadius: BorderRadius.circular(999),
+                                ),
+                                child: Text(
+                                  '已飛 ${_aiResult!.formattedCompletedFlightHours}',
+                                  maxLines: 1,
+                                  style: theme.textTheme.labelSmall?.copyWith(
+                                    color:
+                                        theme.colorScheme.onSecondaryContainer,
+                                    fontFeatures: const [
+                                      FontFeature.tabularFigures(),
+                                    ],
+                                  ),
+                                ),
+                              ),
+                          ],
+                        ),
+                        const SizedBox(height: 6),
+                        Text(
+                          _aiResult!.delaySummary.isNotEmpty
+                              ? _aiResult!.delaySummary
+                              : '已完成查核，詳見下方 AI 分析報告',
+                          style: theme.textTheme.bodyMedium?.copyWith(
+                            color: theme.colorScheme.onSurfaceVariant,
+                          ),
+                        ),
+                      ],
                     ),
                   ),
                 ),
@@ -218,16 +269,40 @@ class _FlightStatsScreenState extends State<FlightStatsScreen> {
                       color: theme.colorScheme.primary.withValues(alpha: 0.45),
                     ),
                   ),
-                  child: ListTile(
-                    leading: Icon(
-                      Icons.wb_sunny_outlined,
-                      color: theme.colorScheme.secondary,
+                  child: Padding(
+                    padding: const EdgeInsets.all(14),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Row(
+                          children: [
+                            Icon(
+                              Icons.wb_sunny_outlined,
+                              size: 18,
+                              color: theme.colorScheme.secondary,
+                            ),
+                            const SizedBox(width: 6),
+                            Expanded(
+                              child: Text(
+                                '外站天氣與穿著',
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: theme.textTheme.titleMedium?.copyWith(
+                                  fontWeight: FontWeight.w600,
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 6),
+                        Text(
+                          _aiResult!.weatherClothingAdvice,
+                          style: theme.textTheme.bodyMedium?.copyWith(
+                            color: theme.colorScheme.onSurfaceVariant,
+                          ),
+                        ),
+                      ],
                     ),
-                    title: const Text(
-                      '尚未執飛目的地天氣與穿著建議',
-                      style: TextStyle(fontWeight: FontWeight.bold),
-                    ),
-                    subtitle: Text(_aiResult!.weatherClothingAdvice),
                   ),
                 ),
               ],
@@ -248,11 +323,27 @@ class _FlightStatsScreenState extends State<FlightStatsScreen> {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Text(
-                        hasAiApplied ? '執飛機型時數統計（AI 已更新）' : '執飛機型時數統計',
-                        style: theme.textTheme.titleSmall?.copyWith(
-                          fontWeight: FontWeight.bold,
-                        ),
+                      Row(
+                        children: [
+                          Expanded(
+                            child: Text(
+                              '執飛機型時數',
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: theme.textTheme.titleMedium?.copyWith(
+                                fontWeight: FontWeight.w600,
+                              ),
+                            ),
+                          ),
+                          if (hasAiApplied)
+                            Text(
+                              'AI 已更新',
+                              maxLines: 1,
+                              style: theme.textTheme.labelSmall?.copyWith(
+                                color: Colors.green.shade700,
+                              ),
+                            ),
+                        ],
                       ),
                       const SizedBox(height: 10),
                       if (displayStats.aircraftMinutes.isEmpty)
@@ -277,6 +368,8 @@ class _FlightStatsScreenState extends State<FlightStatsScreen> {
                                 Expanded(
                                   child: Text(
                                     e.key,
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
                                     style: const TextStyle(
                                       fontWeight: FontWeight.w600,
                                     ),
@@ -286,9 +379,13 @@ class _FlightStatsScreenState extends State<FlightStatsScreen> {
                                   MonthlyRosterStats.formatAircraftDuration(
                                     e.value,
                                   ),
-                                  style: theme.textTheme.bodyMedium?.copyWith(
+                                  maxLines: 1,
+                                  style: theme.textTheme.titleSmall?.copyWith(
                                     fontWeight: FontWeight.bold,
                                     color: theme.colorScheme.primary,
+                                    fontFeatures: const [
+                                      FontFeature.tabularFigures(),
+                                    ],
                                   ),
                                 ),
                               ],
@@ -319,26 +416,41 @@ class _FlightStatsScreenState extends State<FlightStatsScreen> {
                         children: [
                           Icon(
                             Icons.auto_awesome,
+                            size: 18,
                             color: theme.colorScheme.secondary,
                           ),
-                          const SizedBox(width: 8),
+                          const SizedBox(width: 6),
                           Expanded(
                             child: Text(
-                              'AI 分析當月班表',
+                              'AI 班表分析',
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
                               style: theme.textTheme.titleMedium?.copyWith(
-                                fontWeight: FontWeight.bold,
+                                fontWeight: FontWeight.w600,
                               ),
                             ),
                           ),
                           if (hasAiApplied)
-                            Chip(
-                              label: const Text('已完成 AI 分析'),
-                              visualDensity: VisualDensity.compact,
-                              backgroundColor: Colors.green.shade100,
+                            Container(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 8,
+                                vertical: 3,
+                              ),
+                              decoration: BoxDecoration(
+                                color: Colors.green.shade100,
+                                borderRadius: BorderRadius.circular(999),
+                              ),
+                              child: Text(
+                                '已完成',
+                                maxLines: 1,
+                                style: theme.textTheme.labelSmall?.copyWith(
+                                  color: Colors.green.shade900,
+                                ),
+                              ),
                             ),
                         ],
                       ),
-                      const SizedBox(height: 8),
+                      const SizedBox(height: 10),
                       FilledButton.icon(
                         onPressed: _isAnalyzing ? null : _runAiAnalysis,
                         icon: _isAnalyzing
@@ -348,11 +460,12 @@ class _FlightStatsScreenState extends State<FlightStatsScreen> {
                                 child:
                                     CircularProgressIndicator(strokeWidth: 2),
                               )
-                            : const Icon(Icons.auto_awesome),
+                            : const Icon(Icons.auto_awesome, size: 18),
                         label: Text(
-                            _isAnalyzing
-                                ? '正在透過 Google Search 聯網分析...'
-                                : '執行 AI 當月班表分析'),
+                          _isAnalyzing ? 'AI 聯網分析中...' : '執行 AI 班表分析',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                        ),
                         style: FilledButton.styleFrom(
                           minimumSize: const Size.fromHeight(44),
                         ),
@@ -444,12 +557,16 @@ class _StatTile extends StatelessWidget {
               ],
             ),
             const SizedBox(height: 6),
-            Text(
-              value,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: theme.textTheme.titleSmall?.copyWith(
-                fontWeight: FontWeight.bold,
+            FittedBox(
+              fit: BoxFit.scaleDown,
+              alignment: Alignment.centerLeft,
+              child: Text(
+                value,
+                maxLines: 1,
+                style: theme.textTheme.titleMedium?.copyWith(
+                  fontWeight: FontWeight.w700,
+                  fontFeatures: const [FontFeature.tabularFigures()],
+                ),
               ),
             ),
           ],
