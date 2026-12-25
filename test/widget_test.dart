@@ -13,6 +13,7 @@ import 'package:flight_roster_sync/services/roster_parser.dart';
 import 'package:flight_roster_sync/services/secure_storage_service.dart';
 import 'package:flight_roster_sync/state/roster_controller.dart';
 import 'package:flight_roster_sync/theme/app_theme.dart';
+import 'package:flight_roster_sync/utils/display_text.dart';
 
 void main() {
   setUpAll(() {
@@ -542,6 +543,68 @@ void main() {
 
       expect(find.text('AI API 使用注意事項'), findsOneWidget);
       expect(find.textContaining('訓練 AI 模型'), findsOneWidget);
+    });
+
+    test('compactRosterTitle removes redundant airline and duplicated badge codes',
+        () {
+      expect(
+        compactRosterTitle(
+          title: '星宇航空 JX 800 (TPE → NRT)',
+          code: 'JX800',
+          airline: '星宇航空',
+        ),
+        'TPE → NRT',
+      );
+      expect(
+        compactRosterTitle(
+          title: '休假 (DO)',
+          code: 'DO',
+        ),
+        '休假',
+      );
+      expect(
+        compactRosterTitle(
+          title: '外站停留 (SEA)',
+          code: 'LAYOVER',
+        ),
+        '外站停留 (SEA)',
+      );
+    });
+
+    testWidgets(
+        'OnboardingScreen renders prominent inline error message when email/password fails',
+        (WidgetTester tester) async {
+      final db = LocalDatabase(customDbPath: inMemoryDatabasePath);
+      final controller = RosterController(
+        database: db,
+        secureStorage: SecureStorageService.inMemory(),
+      );
+      addTearDown(() async {
+        await tester.runAsync(() => db.close());
+        controller.dispose();
+      });
+
+      await tester.runAsync(() => controller.initialize());
+      await tester.pumpWidget(FlightRosterSyncApp(controller: controller));
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.text('組員模式'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('登入帳號'));
+      await tester.pumpAndSettle();
+
+      // Enter valid email + short password -> inline validation error shown
+      await tester.enterText(find.byType(TextField).at(0), 'pilot@test.com');
+      await tester.enterText(find.byType(TextField).at(1), '123');
+      await tester.tap(find.text('登入還原邀請碼'));
+      await tester.pumpAndSettle();
+      expect(find.text('密碼長度至少需 6 個字元'), findsOneWidget);
+
+      // Valid length but unconfigured/failed auth -> inline error banner shown
+      await tester.enterText(find.byType(TextField).at(1), 'wrongpass');
+      await tester.tap(find.text('登入還原邀請碼'));
+      await tester.pumpAndSettle();
+      expect(find.byIcon(Icons.error_outline_rounded), findsOneWidget);
     });
   });
 }

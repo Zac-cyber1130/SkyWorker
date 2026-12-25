@@ -130,24 +130,55 @@ class CloudSyncService {
     return cred.user;
   }
 
-  /// Translates FirebaseAuthException into a concise, user-friendly Chinese message.
-  static String formatAuthError(Object error) {
+  /// Translates FirebaseAuthException (iOS / Android / Web) into a clear,
+  /// actionable Chinese message, ensuring wrong email/password always reports
+  /// an explicit password/credential error.
+  static String formatAuthError(Object error, {bool isRegistering = false}) {
     if (error is FormatException) return error.message;
     if (error is CloudSyncNotConfiguredException) return error.message;
     if (error is FirebaseAuthException) {
-      return switch (error.code) {
-        'invalid-credential' || 'wrong-password' || 'user-not-found' =>
-          'Email 或密碼錯誤；若為首次使用尚未註冊，請切換至「註冊新 Email」',
+      final code = error.code.trim().toLowerCase();
+      final msgUpper = (error.message ?? '').toUpperCase();
+
+      if (code == 'wrong-password' ||
+          code == 'invalid-credential' ||
+          code == 'invalid_login_credentials' ||
+          code == 'invalid-login-credentials' ||
+          code == 'user-not-found' ||
+          msgUpper.contains('INVALID_LOGIN_CREDENTIALS') ||
+          msgUpper.contains('INVALID_PASSWORD') ||
+          msgUpper.contains('WRONG_PASSWORD') ||
+          msgUpper.contains('CREDENTIAL IS INCORRECT') ||
+          msgUpper.contains('EMAIL_NOT_FOUND')) {
+        if (isRegistering) {
+          return '此 Email 已註冊，但密碼錯誤，請確認密碼後重試';
+        }
+        return '帳號或密碼錯誤，請重新確認；若尚未註冊請先切換至「註冊 Email」';
+      }
+
+      return switch (code) {
         'email-already-in-use' || 'credential-already-in-use' =>
-          '此 Email 已註冊過，請切換至「登入既有帳號」並輸入正確密碼',
+          '此 Email 已註冊，請切換至「登入帳號」並輸入正確密碼',
         'invalid-email' => 'Email 格式不正確，請重新確認',
-        'weak-password' => '密碼強度不足，請輸入至少 6 碼以上密碼',
+        'weak-password' => '密碼強度不足，請輸入至少 6 碼密碼',
         'network-request-failed' => '網路連線失敗，請確認網路後重試',
-        'too-many-requests' => '嘗試次數過多，請稍後再試',
+        'too-many-requests' => '密碼錯誤次數過多，請稍後再試',
+        'user-disabled' => '此帳號已被停用，請聯絡管理員',
         _ => error.message ?? 'Firebase 驗證失敗（${error.code}）',
       };
     }
-    return error.toString();
+
+    final raw = error.toString();
+    final upper = raw.toUpperCase();
+    if (upper.contains('INVALID_LOGIN_CREDENTIALS') ||
+        upper.contains('INVALID_PASSWORD') ||
+        upper.contains('WRONG_PASSWORD') ||
+        upper.contains('INVALID-CREDENTIAL')) {
+      return isRegistering
+          ? '此 Email 已註冊，但密碼錯誤，請確認密碼後重試'
+          : '帳號或密碼錯誤，請重新確認；若尚未註冊請先切換至「註冊 Email」';
+    }
+    return raw;
   }
 
   Future<void> _refreshAuthToken(User? user) async {

@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import '../models/calendar_event.dart';
 import '../state/roster_controller.dart';
 import '../theme/app_theme.dart';
+import '../utils/display_text.dart';
 import '../widgets/event_editor_sheet.dart';
 import '../widgets/sky/sky_widgets.dart';
 
@@ -120,8 +121,6 @@ class _CalendarScreenState extends State<CalendarScreen> {
         builder: (context) => AlertDialog(
           title: Text(
             '${_focusedMonth.month}月 ${result.usedGemini ? 'AI 分析' : '班表統計'}',
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
           ),
           content: SingleChildScrollView(
             child: Column(
@@ -368,15 +367,13 @@ class _CalendarScreenState extends State<CalendarScreen> {
                 children: [
                   Text(
                     '尚未訂閱雲端班表',
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
                     style: theme.textTheme.titleSmall?.copyWith(
                       fontWeight: FontWeight.bold,
                     ),
                   ),
                   const SizedBox(height: 2),
                   Text(
-                    '請至「設定 → 共享行事曆」輸入組員邀請碼（SKY-XXXXXX），每次開啟 App 將自動同步一次，亦可隨時手動更新。',
+                    '至「設定 → 共享行事曆」輸入組員邀請碼（SKY-XXXXXX），開啟 App 即自動同步。',
                     style: theme.textTheme.bodySmall,
                   ),
                 ],
@@ -494,9 +491,7 @@ class _CalendarScreenState extends State<CalendarScreen> {
                 ),
                 const SizedBox(height: 1),
                 Text(
-                  '本月已排 $monthTotal 筆行程',
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
+                  '本月 $monthTotal 筆行程',
                   style: theme.textTheme.bodySmall?.copyWith(
                     color: sky.mutedText,
                   ),
@@ -724,29 +719,26 @@ class _CalendarScreenState extends State<CalendarScreen> {
 
     return Padding(
       padding: const EdgeInsets.fromLTRB(18, 8, 18, 6),
-      child: Row(
+      child: Wrap(
+        spacing: 8,
+        runSpacing: 2,
+        crossAxisAlignment: WrapCrossAlignment.center,
         children: [
           Text(
             dateTitle,
-            maxLines: 1,
             style: theme.textTheme.titleMedium?.copyWith(
               fontWeight: FontWeight.w700,
               fontFeatures: const [FontFeature.tabularFigures()],
             ),
           ),
-          const SizedBox(width: 8),
-          Expanded(
-            child: Text(
-              count == 0
-                  ? '無排班'
-                  : pairingSpan != null
-                      ? '整趟 $pairingSpan（共 $count 筆）'
-                      : '$count 筆行程',
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: theme.textTheme.bodySmall?.copyWith(
-                color: sky.mutedText,
-              ),
+          Text(
+            count == 0
+                ? '無排班'
+                : pairingSpan != null
+                    ? '整趟 $pairingSpan（共 $count 筆）'
+                    : '$count 筆行程',
+            style: theme.textTheme.bodySmall?.copyWith(
+              color: sky.mutedText,
             ),
           ),
         ],
@@ -781,13 +773,11 @@ class _CalendarScreenState extends State<CalendarScreen> {
   }
 
   String _compactEventTitle(CalendarEvent event) {
-    final title = event.title.trim();
-    final airline = event.airline.trim();
-    if (airline.isNotEmpty && title.startsWith('$airline ')) {
-      final stripped = title.substring(airline.length).trim();
-      if (stripped.isNotEmpty) return stripped;
-    }
-    return title;
+    return compactRosterTitle(
+      title: event.title,
+      code: event.code,
+      airline: event.airline,
+    );
   }
 
   Widget _buildEventCard(
@@ -843,6 +833,8 @@ class _CalendarScreenState extends State<CalendarScreen> {
               ))
         : null;
 
+    final displayTitle = _compactEventTitle(event);
+
     return SkyBoardingPassCard(
       accentColor: isOff ? sky.dayOffFg.withValues(alpha: 0.7) : sky.accentBrand,
       stubWidth: 86,
@@ -853,31 +845,26 @@ class _CalendarScreenState extends State<CalendarScreen> {
           Row(
             crossAxisAlignment: CrossAxisAlignment.center,
             children: [
-              SkyStatusPill(
-                label: event.code,
-                backgroundColor: pillBg,
-                foregroundColor: pillFg,
-                icon: pillIcon,
-                padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
-                fontSize: 11.5,
-              ),
-              const SizedBox(width: 8),
-              Expanded(
-                child: Text(
-                  _compactEventTitle(event),
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: theme.textTheme.titleMedium?.copyWith(
-                    fontWeight: FontWeight.w700,
+              Flexible(
+                child: SkyStatusPill(
+                  label: event.code,
+                  backgroundColor: pillBg,
+                  foregroundColor: pillFg,
+                  icon: pillIcon,
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 9,
+                    vertical: 4,
                   ),
+                  fontSize: 11.5,
                 ),
               ),
+              const Spacer(),
               if (!readOnly) ...[
                 IconButton(
                   tooltip: '編輯',
                   visualDensity: VisualDensity.compact,
                   padding: EdgeInsets.zero,
-                  constraints: const BoxConstraints(minWidth: 32, minHeight: 32),
+                  constraints: const BoxConstraints(minWidth: 30, minHeight: 30),
                   icon: Icon(Icons.edit_outlined, size: 18, color: sky.mutedText),
                   onPressed: () => _openEventEditor(event: event),
                 ),
@@ -885,7 +872,7 @@ class _CalendarScreenState extends State<CalendarScreen> {
                   tooltip: '刪除',
                   visualDensity: VisualDensity.compact,
                   padding: EdgeInsets.zero,
-                  constraints: const BoxConstraints(minWidth: 32, minHeight: 32),
+                  constraints: const BoxConstraints(minWidth: 30, minHeight: 30),
                   icon: Icon(
                     Icons.delete_outline_rounded,
                     size: 18,
@@ -896,7 +883,17 @@ class _CalendarScreenState extends State<CalendarScreen> {
               ],
             ],
           ),
-          const SizedBox(height: 10),
+          if (displayTitle.isNotEmpty &&
+              displayTitle.toUpperCase() != event.code.toUpperCase()) ...[
+            const SizedBox(height: 6),
+            Text(
+              displayTitle,
+              style: theme.textTheme.titleMedium?.copyWith(
+                fontWeight: FontWeight.w700,
+              ),
+            ),
+          ],
+          const SizedBox(height: 8),
           Wrap(
             spacing: 14,
             runSpacing: 6,

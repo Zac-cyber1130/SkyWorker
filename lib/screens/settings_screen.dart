@@ -64,12 +64,10 @@ class SettingsScreen extends StatelessWidget {
                     const SizedBox(height: 10),
                     Text(
                       controller.isFamilyMode
-                          ? '已訂閱 ${controller.subscriptions.length} 位組員班表'
+                          ? '已訂閱 ${controller.subscriptions.length} 位組員'
                           : controller.isEmailVerified
                               ? controller.ownerEmail
-                              : '離線／匿名使用中',
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
+                              : '匿名使用中',
                       style: theme.textTheme.titleMedium?.copyWith(
                         fontWeight: FontWeight.w700,
                       ),
@@ -120,7 +118,7 @@ class SettingsScreen extends StatelessWidget {
                       )
                     else
                       Text(
-                        '支援自動與手動同步雲端班表',
+                        '支援自動與手動同步',
                         style: theme.textTheme.bodySmall?.copyWith(
                           color: sky.mutedText,
                         ),
@@ -138,7 +136,7 @@ class SettingsScreen extends StatelessWidget {
                     _SettingsMenuRow(
                       icon: Icons.document_scanner_outlined,
                       title: '匯入當月班表',
-                      subtitle: 'OCR 辨識截圖、自動配對去回程並存入行事曆',
+                      subtitle: '掃描截圖、自動配對去回程',
                       onTap: () {
                         Navigator.of(context).push(
                           MaterialPageRoute(
@@ -157,7 +155,7 @@ class SettingsScreen extends StatelessWidget {
                     _SettingsMenuRow(
                       icon: Icons.flight_class_outlined,
                       title: '代碼資料庫',
-                      subtitle: '地端航班與勤務代碼（共 ${controller.flightCodes.length} 筆）',
+                      subtitle: '共 ${controller.flightCodes.length} 筆航班與勤務代碼',
                       onTap: () {
                         Navigator.of(context).push(
                           MaterialPageRoute(
@@ -208,10 +206,10 @@ class SettingsScreen extends StatelessWidget {
                           : Icons.flight_takeoff_rounded,
                       title: '使用模式',
                       subtitle: controller.isFamilyMode
-                          ? '親友模式（免登入訂閱，開啟 App 自動同步＋手動同步）'
+                          ? '親友模式 · 開啟自動同步'
                           : controller.isEmailVerified
-                              ? '組員模式 · 已綁定 ${controller.ownerEmail}'
-                              : '組員模式（匿名／離線使用，可綁定 Email）',
+                              ? '組員模式 · ${controller.ownerEmail}'
+                              : '組員模式 · 匿名使用（可綁定 Email）',
                       onTap: () => _openModeSwitchSheet(context),
                     ),
                     const Divider(indent: 58, endIndent: 16),
@@ -220,11 +218,11 @@ class SettingsScreen extends StatelessWidget {
                       title: '共享行事曆',
                       subtitle: controller.isFamilyMode
                           ? controller.subscriptions.isEmpty
-                              ? '尚未訂閱組員班表（輸入 SKY-XXXXXX）'
-                              : '已訂閱 ${controller.subscriptions.length} 位組員 · 開啟 App 自動同步一次'
+                              ? '輸入組員邀請碼（SKY-XXXXXX）'
+                              : '已訂閱 ${controller.subscriptions.length} 位組員'
                           : controller.subscriptions.isEmpty
-                              ? '我的邀請碼：${controller.ownerShareCode}'
-                              : '已訂閱 ${controller.subscriptions.length} 位親友 · ${controller.ownerShareCode}',
+                              ? '邀請碼 ${controller.ownerShareCode}'
+                              : '已訂閱 ${controller.subscriptions.length} 位 · ${controller.ownerShareCode}',
                       onTap: () => _openShareSheet(context),
                     ),
                     const Divider(indent: 58, endIndent: 16),
@@ -232,8 +230,8 @@ class SettingsScreen extends StatelessWidget {
                       icon: Icons.auto_awesome_outlined,
                       title: '連接 AI (API KEY)',
                       subtitle: controller.geminiApiKey.isEmpty
-                          ? '加密儲存 Google Gemini API Key 以分析當月飛行狀況'
-                          : '已安全儲存 Google Gemini API Key（點擊管理或清除）',
+                          ? '設定 Gemini API Key 啟用 AI 分析'
+                          : '已加密儲存 Gemini API Key',
                       onTap: () => _openAiSettingsSheet(context),
                     ),
                     const Divider(indent: 58, endIndent: 16),
@@ -241,7 +239,7 @@ class SettingsScreen extends StatelessWidget {
                       icon: Icons.info_outline_rounded,
                       title: '關於',
                       subtitle:
-                          'SkyWorker v1.7.0 · 代碼庫 ${LocalDatabase.bundledCodesVersion}',
+                          'v1.7.0 · 代碼庫 ${LocalDatabase.bundledCodesVersion}',
                       onTap: () => _openAboutDialog(context, theme),
                     ),
                   ],
@@ -275,8 +273,6 @@ class SettingsScreen extends StatelessWidget {
                 children: [
                   Text(
                     '選擇介面風格',
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
                     style: Theme.of(context)
                         .textTheme
                         .titleLarge
@@ -354,126 +350,116 @@ class SettingsScreen extends StatelessWidget {
                 children: [
                   Text(
                     '切換使用模式',
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
                     style: Theme.of(context)
                         .textTheme
                         .titleLarge
                         ?.copyWith(fontWeight: FontWeight.bold),
                   ),
                   const SizedBox(height: 12),
-                    Card(
-                      elevation: 0,
-                      child: ListTile(
-                        leading: const CircleAvatar(
-                          child: Icon(Icons.flight_takeoff),
-                        ),
-                        title: const Text(
-                          '組員模式',
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: TextStyle(fontWeight: FontWeight.bold),
-                        ),
-                        subtitle: Text(
-                          controller.isEmailVerified
-                              ? '管理與上傳個人班表 · 已綁定 ${controller.ownerEmail}'
-                              : '管理與上傳個人班表 · 建議綁定 Email 以便換機還原',
-                        ),
-                        trailing: Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            if (controller.isEmailVerified)
-                              Padding(
-                                padding: const EdgeInsets.only(right: 6),
-                                child: OutlinedButton.icon(
-                                  onPressed: () async {
-                                    final confirmed =
-                                        await _confirmSignOutCrew(context);
-                                    if (confirmed != true || !context.mounted) {
-                                      return;
-                                    }
-                                    Navigator.of(context).pop();
-                                    await controller.signOutCrewAccount();
-                                  },
-                                  icon: const Icon(Icons.logout, size: 16),
-                                  label: const Text('登出'),
-                                  style: OutlinedButton.styleFrom(
-                                    visualDensity: VisualDensity.compact,
-                                    padding: const EdgeInsets.symmetric(
-                                      horizontal: 10,
-                                      vertical: 6,
-                                    ),
+                  Card(
+                    elevation: 0,
+                    child: ListTile(
+                      leading: const CircleAvatar(
+                        child: Icon(Icons.flight_takeoff),
+                      ),
+                      title: const Text(
+                        '組員模式',
+                        style: TextStyle(fontWeight: FontWeight.bold),
+                      ),
+                      subtitle: Text(
+                        controller.isEmailVerified
+                            ? '已綁定 ${controller.ownerEmail}'
+                            : '管理與上傳班表（建議綁定 Email）',
+                      ),
+                      trailing: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          if (controller.isEmailVerified)
+                            Padding(
+                              padding: const EdgeInsets.only(right: 6),
+                              child: OutlinedButton.icon(
+                                onPressed: () async {
+                                  final confirmed =
+                                      await _confirmSignOutCrew(context);
+                                  if (confirmed != true || !context.mounted) {
+                                    return;
+                                  }
+                                  Navigator.of(context).pop();
+                                  await controller.signOutCrewAccount();
+                                },
+                                icon: const Icon(Icons.logout, size: 15),
+                                label: const Text('登出'),
+                                style: OutlinedButton.styleFrom(
+                                  visualDensity: VisualDensity.compact,
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 8,
+                                    vertical: 4,
                                   ),
                                 ),
                               ),
-                            if (controller.isCrewMode)
-                              const Icon(Icons.check_circle),
-                          ],
-                        ),
-                        onTap: () async {
-                          await controller.switchAppMode(AppUserMode.crew);
-                          if (context.mounted) Navigator.of(context).pop();
-                        },
+                            ),
+                          if (controller.isCrewMode)
+                            const Icon(Icons.check_circle),
+                        ],
+                      ),
+                      onTap: () async {
+                        await controller.switchAppMode(AppUserMode.crew);
+                        if (context.mounted) Navigator.of(context).pop();
+                      },
+                    ),
+                  ),
+                  Card(
+                    elevation: 0,
+                    child: ListTile(
+                      leading: const CircleAvatar(
+                        child: Icon(Icons.favorite_outline),
+                      ),
+                      title: const Text(
+                        '親友模式',
+                        style: TextStyle(fontWeight: FontWeight.bold),
+                      ),
+                      subtitle: const Text(
+                        '免登入訂閱組員班表，開啟 App 自動同步，亦可手動更新',
+                      ),
+                      trailing: controller.isFamilyMode
+                          ? const Icon(Icons.check_circle)
+                          : null,
+                      onTap: () async {
+                        await controller.switchAppMode(AppUserMode.family);
+                        if (context.mounted) Navigator.of(context).pop();
+                      },
+                    ),
+                  ),
+                  if (controller.isCrewMode && !controller.isEmailVerified) ...[
+                    const SizedBox(height: 10),
+                    FilledButton.icon(
+                      onPressed: () {
+                        Navigator.of(context).pop();
+                        _openEmailBindingSheet(context);
+                      },
+                      icon: const Icon(Icons.mark_email_read_outlined),
+                      label: const Text('立即綁定 Email'),
+                      style: FilledButton.styleFrom(
+                        minimumSize: const Size.fromHeight(44),
                       ),
                     ),
-                    Card(
-                      elevation: 0,
-                      child: ListTile(
-                        leading: const CircleAvatar(
-                          child: Icon(Icons.favorite_outline),
-                        ),
-                        title: const Text(
-                          '親友模式',
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: TextStyle(fontWeight: FontWeight.bold),
-                        ),
-                        subtitle: const Text(
-                          '免登入訂閱組員班表，每次開啟 App 自動同步一次，亦可隨時手動同步',
-                        ),
-                        trailing: controller.isFamilyMode
-                            ? const Icon(Icons.check_circle)
-                            : null,
-                        onTap: () async {
-                          await controller.switchAppMode(AppUserMode.family);
-                          if (context.mounted) Navigator.of(context).pop();
-                        },
-                      ),
-                    ),
-                    if (controller.isCrewMode && !controller.isEmailVerified) ...[
-                      const SizedBox(height: 10),
-                      FilledButton.icon(
-                        onPressed: () {
-                          Navigator.of(context).pop();
-                          _openEmailBindingSheet(context);
-                        },
-                        icon: const Icon(Icons.mark_email_read_outlined),
-                        label: const Text(
-                          '立即綁定 Email',
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                        ),
-                        style: FilledButton.styleFrom(
-                          minimumSize: const Size.fromHeight(44),
-                        ),
-                      ),
-                    ],
                   ],
-                ),
-              );
-            },
-          );
-        },
-      );
-    }
+                ],
+              ),
+            );
+          },
+        );
+      },
+    );
+  }
 
   Future<bool?> _confirmSignOutCrew(BuildContext context) {
     return showDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
-        title: const Text('登出 Email 帳號', maxLines: 1, overflow: TextOverflow.ellipsis),
+        title: const Text('登出 Email 帳號'),
         content: Text(
-          '確定要登出「${controller.ownerEmail}」嗎？\n\n本機已匯入的行事曆資料會保留，登出後您可以重新登入其他 Email 或改用匿名／親友模式。',
+          '確定要登出「${controller.ownerEmail}」嗎？\n\n本機行程資料會保留，登出後可登入其他 Email 或改用匿名／親友模式。',
         ),
         actions: [
           TextButton(
@@ -495,165 +481,216 @@ class SettingsScreen extends StatelessWidget {
     var isRegisterMode = true;
     var obscure = true;
     var isBusy = false;
+    String? authError;
 
     await showModalBottomSheet<void>(
       context: context,
       isScrollControlled: true,
       useSafeArea: true,
-      builder: (context) {
+      builder: (sheetContext) {
         return StatefulBuilder(
-          builder: (context, setModalState) {
+          builder: (sheetContext, setModalState) {
+            final theme = Theme.of(sheetContext);
+
+            Future<void> submit() async {
+              FocusScope.of(sheetContext).unfocus();
+              final email = emailCtrl.text.trim();
+              final password = passwordCtrl.text;
+              if (email.isEmpty || !email.contains('@')) {
+                setModalState(() => authError = '請輸入正確的 Email 信箱');
+                return;
+              }
+              if (password.length < 6) {
+                setModalState(() => authError = '密碼長度至少需 6 個字元');
+                return;
+              }
+
+              setModalState(() {
+                isBusy = true;
+                authError = null;
+              });
+              try {
+                final profile = await controller.bindOrSignInCrewEmail(
+                  email: email,
+                  password: password,
+                  isRegistering: isRegisterMode,
+                );
+                if (!sheetContext.mounted) return;
+                Navigator.of(sheetContext).pop();
+                if (!context.mounted) return;
+                ScaffoldMessenger.of(context).showSnackBar(
+                  SnackBar(
+                    content: Text(
+                      profile.restoredFromCloud
+                          ? '已還原邀請碼 ${profile.inviteCode} 與 ${profile.events.length} 筆班表'
+                          : 'Email 綁定成功！邀請碼：${profile.inviteCode}',
+                    ),
+                  ),
+                );
+              } catch (e) {
+                if (!sheetContext.mounted) return;
+                final readable = CloudSyncService.formatAuthError(
+                  e,
+                  isRegistering: isRegisterMode,
+                );
+                setModalState(() => authError = readable);
+              } finally {
+                if (sheetContext.mounted) {
+                  setModalState(() => isBusy = false);
+                }
+              }
+            }
+
             return Padding(
               padding: EdgeInsets.only(
                 left: 20,
                 right: 20,
                 top: 16,
-                bottom: MediaQuery.viewInsetsOf(context).bottom +
-                    MediaQuery.paddingOf(context).bottom +
+                bottom: MediaQuery.viewInsetsOf(sheetContext).bottom +
+                    MediaQuery.paddingOf(sheetContext).bottom +
                     24,
               ),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  FittedBox(
-                    fit: BoxFit.scaleDown,
-                    alignment: Alignment.centerLeft,
-                    child: Text(
+              child: SingleChildScrollView(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
                       '綁定 Email 帳號',
-                      maxLines: 1,
-                      style: Theme.of(context)
-                          .textTheme
-                          .titleLarge
+                      style: theme.textTheme.titleLarge
                           ?.copyWith(fontWeight: FontWeight.bold),
                     ),
-                  ),
-                  const SizedBox(height: 6),
-                  Text(
-                    '將目前的匿名帳號綁定 Email 後，日後換手機或重裝 App 只需登入同一個 Email，即可自動還原原本的專屬邀請碼（SKY-XXXXXX）與雲端班表。',
-                    style: Theme.of(context).textTheme.bodySmall,
-                  ),
-                  const SizedBox(height: 12),
-                  SizedBox(
-                    width: double.infinity,
-                    child: SegmentedButton<bool>(
-                      showSelectedIcon: false,
-                      segments: const [
-                        ButtonSegment<bool>(
-                          value: true,
-                          label: Text(
-                            '註冊新帳號',
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                          ),
-                        ),
-                        ButtonSegment<bool>(
-                          value: false,
-                          label: Text(
-                            '登入還原',
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                          ),
-                        ),
-                      ],
-                      selected: {isRegisterMode},
-                      onSelectionChanged: isBusy
-                          ? null
-                          : (selection) => setModalState(
-                                () => isRegisterMode = selection.first,
-                              ),
+                    const SizedBox(height: 6),
+                    Text(
+                      '綁定 Email 後，換機或重裝 App 只需登入即可還原專屬邀請碼（SKY-XXXXXX）與雲端班表。',
+                      style: theme.textTheme.bodySmall,
                     ),
-                  ),
-                  const SizedBox(height: 12),
-                  TextField(
-                    controller: emailCtrl,
-                    keyboardType: TextInputType.emailAddress,
-                    enabled: !isBusy,
-                    decoration: const InputDecoration(
-                      labelText: 'Email 信箱',
-                      hintText: 'pilot@example.com',
-                      border: OutlineInputBorder(),
-                      isDense: true,
-                    ),
-                  ),
-                  const SizedBox(height: 10),
-                  TextField(
-                    controller: passwordCtrl,
-                    obscureText: obscure,
-                    enabled: !isBusy,
-                    decoration: InputDecoration(
-                      labelText: '密碼（至少 6 碼）',
-                      border: const OutlineInputBorder(),
-                      isDense: true,
-                      suffixIcon: IconButton(
-                        icon: Icon(
-                          obscure ? Icons.visibility : Icons.visibility_off,
-                        ),
-                        onPressed: () =>
-                            setModalState(() => obscure = !obscure),
+                    const SizedBox(height: 12),
+                    SizedBox(
+                      width: double.infinity,
+                      child: SegmentedButton<bool>(
+                        showSelectedIcon: false,
+                        segments: const [
+                          ButtonSegment<bool>(
+                            value: true,
+                            label: Text('註冊新帳號'),
+                          ),
+                          ButtonSegment<bool>(
+                            value: false,
+                            label: Text('登入還原'),
+                          ),
+                        ],
+                        selected: {isRegisterMode},
+                        onSelectionChanged: isBusy
+                            ? null
+                            : (selection) => setModalState(() {
+                                  isRegisterMode = selection.first;
+                                  authError = null;
+                                }),
                       ),
                     ),
-                  ),
-                  const SizedBox(height: 14),
-                  FilledButton.icon(
-                    onPressed: isBusy
-                        ? null
-                        : () async {
-                            setModalState(() => isBusy = true);
-                            try {
-                              final profile =
-                                  await controller.bindOrSignInCrewEmail(
-                                email: emailCtrl.text,
-                                password: passwordCtrl.text,
-                                isRegistering: isRegisterMode,
-                              );
-                              if (!context.mounted) return;
-                              Navigator.of(context).pop();
-                              ScaffoldMessenger.of(context).showSnackBar(
-                                SnackBar(
-                                  content: Text(
-                                    profile.restoredFromCloud
-                                        ? '已還原專屬邀請碼 ${profile.inviteCode} 與 ${profile.events.length} 筆雲端班表'
-                                        : 'Email 綁定成功！專屬邀請碼：${profile.inviteCode}',
-                                  ),
-                                ),
-                              );
-                            } catch (e) {
-                              if (!context.mounted) return;
-                              ScaffoldMessenger.of(context).showSnackBar(
-                                SnackBar(
-                                  content: Text(
-                                    '綁定／登入失敗：${CloudSyncService.formatAuthError(e)}',
-                                  ),
-                                ),
-                              );
-                            } finally {
-                              if (context.mounted) {
-                                setModalState(() => isBusy = false);
-                              }
-                            }
-                          },
-                    icon: isBusy
-                        ? const SizedBox(
-                            width: 16,
-                            height: 16,
-                            child: CircularProgressIndicator(strokeWidth: 2),
-                          )
-                        : const Icon(Icons.verified_user_outlined),
-                    label: Text(
-                      isBusy
-                          ? '處理中...'
-                          : isRegisterMode
-                              ? '註冊並綁定 Email'
-                              : '登入還原邀請碼',
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
+                    const SizedBox(height: 12),
+                    TextField(
+                      controller: emailCtrl,
+                      keyboardType: TextInputType.emailAddress,
+                      enabled: !isBusy,
+                      onChanged: (_) {
+                        if (authError != null) {
+                          setModalState(() => authError = null);
+                        }
+                      },
+                      decoration: const InputDecoration(
+                        labelText: 'Email 信箱',
+                        hintText: 'pilot@example.com',
+                        border: OutlineInputBorder(),
+                        isDense: true,
+                      ),
                     ),
-                    style: FilledButton.styleFrom(
-                      minimumSize: const Size.fromHeight(44),
+                    const SizedBox(height: 10),
+                    TextField(
+                      controller: passwordCtrl,
+                      obscureText: obscure,
+                      enabled: !isBusy,
+                      onChanged: (_) {
+                        if (authError != null) {
+                          setModalState(() => authError = null);
+                        }
+                      },
+                      onSubmitted: (_) => isBusy ? null : submit(),
+                      decoration: InputDecoration(
+                        labelText: '密碼（至少 6 碼）',
+                        border: const OutlineInputBorder(),
+                        isDense: true,
+                        suffixIcon: IconButton(
+                          icon: Icon(
+                            obscure ? Icons.visibility : Icons.visibility_off,
+                          ),
+                          onPressed: () =>
+                              setModalState(() => obscure = !obscure),
+                        ),
+                      ),
                     ),
-                  ),
-                ],
+                    if (authError != null) ...[
+                      const SizedBox(height: 12),
+                      Container(
+                        width: double.infinity,
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 12,
+                          vertical: 10,
+                        ),
+                        decoration: BoxDecoration(
+                          color: theme.colorScheme.errorContainer,
+                          borderRadius: BorderRadius.circular(12),
+                          border: Border.all(
+                            color:
+                                theme.colorScheme.error.withValues(alpha: 0.45),
+                          ),
+                        ),
+                        child: Row(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Icon(
+                              Icons.error_outline_rounded,
+                              size: 18,
+                              color: theme.colorScheme.onErrorContainer,
+                            ),
+                            const SizedBox(width: 8),
+                            Expanded(
+                              child: Text(
+                                authError!,
+                                style: theme.textTheme.bodySmall?.copyWith(
+                                  color: theme.colorScheme.onErrorContainer,
+                                  fontWeight: FontWeight.w600,
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ],
+                    const SizedBox(height: 14),
+                    FilledButton.icon(
+                      onPressed: isBusy ? null : submit,
+                      icon: isBusy
+                          ? const SizedBox(
+                              width: 16,
+                              height: 16,
+                              child: CircularProgressIndicator(strokeWidth: 2),
+                            )
+                          : const Icon(Icons.verified_user_outlined),
+                      label: Text(
+                        isBusy
+                            ? '處理中...'
+                            : isRegisterMode
+                                ? '註冊並綁定 Email'
+                                : '登入還原邀請碼',
+                      ),
+                      style: FilledButton.styleFrom(
+                        minimumSize: const Size.fromHeight(44),
+                      ),
+                    ),
+                  ],
+                ),
               ),
             );
           },
@@ -691,21 +728,16 @@ class SettingsScreen extends StatelessWidget {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    FittedBox(
-                      fit: BoxFit.scaleDown,
-                      alignment: Alignment.centerLeft,
-                      child: Text(
-                        '共享行事曆',
-                        maxLines: 1,
-                        style: Theme.of(context)
-                            .textTheme
-                            .titleLarge
-                            ?.copyWith(fontWeight: FontWeight.bold),
-                      ),
+                    Text(
+                      '共享行事曆',
+                      style: Theme.of(context)
+                          .textTheme
+                          .titleLarge
+                          ?.copyWith(fontWeight: FontWeight.bold),
                     ),
                     const SizedBox(height: 6),
                     Text(
-                      '組員產生專屬 6 碼固定邀請碼（SKY-XXXXXX）後，親友免登入輸入一次即可於每次開啟 App 時自動同步一次，亦可隨時手動同步雲端。',
+                      '分享專屬邀請碼（SKY-XXXXXX）後，親友免登入輸入一次即可於開啟 App 時自動同步，並可隨時手動更新。',
                       style: Theme.of(context).textTheme.bodySmall,
                     ),
                     const SizedBox(height: 14),
@@ -722,8 +754,6 @@ class SettingsScreen extends StatelessWidget {
                                   const Expanded(
                                     child: Text(
                                       '我的邀請碼',
-                                      maxLines: 1,
-                                      overflow: TextOverflow.ellipsis,
                                       style: TextStyle(
                                         fontWeight: FontWeight.bold,
                                       ),
@@ -838,11 +868,7 @@ class SettingsScreen extends StatelessWidget {
                               ),
                               SwitchListTile(
                                 contentPadding: EdgeInsets.zero,
-                                title: const Text(
-                                  '編輯後自動同步',
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                ),
+                                title: const Text('編輯後自動同步'),
                                 value: autoSync,
                                 onChanged: (v) =>
                                     setModalState(() => autoSync = v),
@@ -885,8 +911,6 @@ class SettingsScreen extends StatelessWidget {
                                     : const Icon(Icons.cloud_upload_outlined),
                                 label: Text(
                                   isPublishing ? '上傳驗證中...' : '發佈並驗證雲端',
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
                                 ),
                                 style: FilledButton.styleFrom(
                                   minimumSize: const Size.fromHeight(44),
@@ -944,9 +968,7 @@ class SettingsScreen extends StatelessWidget {
                                           size: 18,
                                         ),
                                   label: Text(
-                                    isPullingOwner ? '從雲端同步中...' : '從雲端下載我的班表',
-                                    maxLines: 1,
-                                    overflow: TextOverflow.ellipsis,
+                                    isPullingOwner ? '同步中...' : '從雲端下載',
                                   ),
                                   style: OutlinedButton.styleFrom(
                                     minimumSize: const Size.fromHeight(42),
@@ -961,8 +983,6 @@ class SettingsScreen extends StatelessWidget {
                     ],
                     const Text(
                       '訂閱親友／組員班表',
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
                       style: TextStyle(fontWeight: FontWeight.bold),
                     ),
                     const SizedBox(height: 8),
@@ -1054,9 +1074,7 @@ class SettingsScreen extends StatelessWidget {
                               )
                             : const Icon(Icons.cloud_sync_outlined, size: 18),
                         label: Text(
-                          isSyncingSubs ? '同步雲端資料中...' : '手動同步雲端班表',
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
+                          isSyncingSubs ? '同步中...' : '手動同步',
                         ),
                         style: OutlinedButton.styleFrom(
                           minimumSize: const Size.fromHeight(42),
@@ -1131,82 +1149,78 @@ class SettingsScreen extends StatelessWidget {
                 mainAxisSize: MainAxisSize.min,
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  FittedBox(
-                    fit: BoxFit.scaleDown,
-                    alignment: Alignment.centerLeft,
-                    child: Text(
+                    Text(
                       '連接 Gemini AI',
-                      maxLines: 1,
                       style: Theme.of(context)
                           .textTheme
                           .titleLarge
                           ?.copyWith(fontWeight: FontWeight.bold),
                     ),
-                  ),
-                  const SizedBox(height: 6),
-                  Text(
-                    'AI 功能用於分析當月班表與 AI 視覺辨識；金鑰以系統安全加密區（flutter_secure_storage）儲存在本機。注意：透過 API 傳送之班表資料可能依 AI 廠商條款被利用並用於訓練 AI，請確認知悉後再使用。',
-                    style: Theme.of(context).textTheme.bodySmall,
-                  ),
-                  const SizedBox(height: 14),
-                  TextField(
-                    controller: keyCtrl,
-                    obscureText: obscure,
-                    decoration: InputDecoration(
-                      labelText: 'Google Gemini API Key',
-                      hintText: 'AIzaSy...',
-                      border: const OutlineInputBorder(),
-                      suffixIcon: IconButton(
-                        icon: Icon(
-                          obscure ? Icons.visibility : Icons.visibility_off,
+                    const SizedBox(height: 6),
+                    Text(
+                      'AI 功能用於分析當月班表與 AI 視覺辨識；金鑰以系統安全加密區（flutter_secure_storage）儲存在本機。注意：透過 API 傳送之班表資料可能依 AI 廠商條款被利用並用於訓練 AI，請確認知悉後再使用。',
+                      style: Theme.of(context).textTheme.bodySmall,
+                    ),
+                    const SizedBox(height: 14),
+                    TextField(
+                      controller: keyCtrl,
+                      obscureText: obscure,
+                      decoration: InputDecoration(
+                        labelText: 'Google Gemini API Key',
+                        hintText: 'AIzaSy...',
+                        border: const OutlineInputBorder(),
+                        suffixIcon: IconButton(
+                          icon: Icon(
+                            obscure ? Icons.visibility : Icons.visibility_off,
+                          ),
+                          onPressed: () =>
+                              setModalState(() => obscure = !obscure),
                         ),
-                        onPressed: () =>
-                            setModalState(() => obscure = !obscure),
                       ),
                     ),
-                  ),
-                  const SizedBox(height: 16),
-                  Row(
-                    children: [
-                      if (controller.geminiApiKey.isNotEmpty)
-                        OutlinedButton(
+                    const SizedBox(height: 16),
+                    Row(
+                      children: [
+                        if (controller.geminiApiKey.isNotEmpty)
+                          OutlinedButton(
+                            onPressed: () async {
+                              await controller.setGeminiApiKey('');
+                              keyCtrl.clear();
+                              if (context.mounted) {
+                                ScaffoldMessenger.of(context).showSnackBar(
+                                  const SnackBar(
+                                      content: Text('已清除 Gemini API Key')),
+                                );
+                              }
+                            },
+                            child: const Text('清除'),
+                          ),
+                        const Spacer(),
+                        FilledButton.icon(
                           onPressed: () async {
-                            await controller.setGeminiApiKey('');
-                            keyCtrl.clear();
+                            await controller.setGeminiApiKey(keyCtrl.text);
                             if (context.mounted) {
+                              Navigator.of(context).pop();
                               ScaffoldMessenger.of(context).showSnackBar(
-                                const SnackBar(content: Text('已清除 Gemini API Key')),
+                                const SnackBar(
+                                  content: Text('已加密儲存 Google Gemini API Key'),
+                                ),
                               );
                             }
                           },
-                          child: const Text('清除'),
+                          icon: const Icon(Icons.save),
+                          label: const Text('儲存金鑰'),
                         ),
-                      const Spacer(),
-                      FilledButton.icon(
-                        onPressed: () async {
-                          await controller.setGeminiApiKey(keyCtrl.text);
-                          if (context.mounted) {
-                            Navigator.of(context).pop();
-                            ScaffoldMessenger.of(context).showSnackBar(
-                              const SnackBar(
-                                content: Text('已加密儲存 Google Gemini API Key'),
-                              ),
-                            );
-                          }
-                        },
-                        icon: const Icon(Icons.save),
-                        label: const Text('儲存金鑰'),
-                      ),
-                    ],
-                  ),
-                ],
-              ),
-            );
-          },
-        );
-      },
-    );
-  }
+                      ],
+                    ),
+                  ],
+                ),
+              );
+            },
+          );
+        },
+      );
+    }
 
   Future<void> _openAboutDialog(BuildContext context, ThemeData theme) async {
     await showDialog<void>(
@@ -1225,11 +1239,7 @@ class SettingsScreen extends StatelessWidget {
             ),
             const SizedBox(width: 10),
             const Expanded(
-              child: Text(
-                '飛行班表小幫手',
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-              ),
+              child: Text('飛行班表小幫手'),
             ),
           ],
         ),
@@ -1267,8 +1277,6 @@ class SettingsScreen extends StatelessWidget {
                         Expanded(
                           child: Text(
                             'AI API 使用注意事項',
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
                             style: theme.textTheme.labelLarge?.copyWith(
                               color: Colors.amber.shade900,
                               fontWeight: FontWeight.bold,
@@ -1354,8 +1362,6 @@ class _SettingsMenuRow extends StatelessWidget {
                 children: [
                   Text(
                     title,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
                     style: theme.textTheme.titleSmall?.copyWith(
                       fontWeight: FontWeight.w700,
                     ),
@@ -1363,8 +1369,6 @@ class _SettingsMenuRow extends StatelessWidget {
                   const SizedBox(height: 2),
                   Text(
                     subtitle,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
                     style: theme.textTheme.bodySmall?.copyWith(
                       color: sky.mutedText,
                     ),

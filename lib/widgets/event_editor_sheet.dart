@@ -148,8 +148,6 @@ class _EventEditorSheetState extends State<EventEditorSheet> {
                         children: [
                           Text(
                             isEdit ? '編輯當日行程' : '新增當日行程',
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
                             style: Theme.of(context)
                                 .textTheme
                                 .titleLarge
@@ -157,8 +155,6 @@ class _EventEditorSheetState extends State<EventEditorSheet> {
                           ),
                           Text(
                             dateLabel,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
                             style: Theme.of(context).textTheme.bodySmall,
                           ),
                         ],
@@ -182,8 +178,6 @@ class _EventEditorSheetState extends State<EventEditorSheet> {
                       if (widget.availableCodes.isNotEmpty) ...[
                         Text(
                           '快速套用代碼',
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
                           style: Theme.of(context).textTheme.labelLarge,
                         ),
                         const SizedBox(height: 8),

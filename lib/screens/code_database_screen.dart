@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../models/flight_code.dart';
 import '../state/roster_controller.dart';
+import '../utils/display_text.dart';
 import '../widgets/flight_code_editor_sheet.dart';
 
 class CodeDatabaseScreen extends StatefulWidget {
@@ -156,16 +157,6 @@ class _CodeDatabaseScreenState extends State<CodeDatabaseScreen> {
     );
   }
 
-  String _compactCodeTitle(FlightCode item) {
-    final title = item.title.trim();
-    final airline = item.airline.trim();
-    if (airline.isNotEmpty && title.startsWith('$airline ')) {
-      final stripped = title.substring(airline.length).trim();
-      if (stripped.isNotEmpty) return stripped;
-    }
-    return title;
-  }
-
   Widget _buildCodeCard(ThemeData theme, FlightCode item) {
     final isOff = item.isAllDay;
     return Card(
@@ -186,10 +177,11 @@ class _CodeDatabaseScreenState extends State<CodeDatabaseScreen> {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Row(
+                crossAxisAlignment: CrossAxisAlignment.center,
                 children: [
                   Container(
                     padding: const EdgeInsets.symmetric(
-                      horizontal: 10,
+                      horizontal: 9,
                       vertical: 4,
                     ),
                     decoration: BoxDecoration(
@@ -200,7 +192,7 @@ class _CodeDatabaseScreenState extends State<CodeDatabaseScreen> {
                     ),
                     child: Text(
                       item.normalizedCode,
-                      style: theme.textTheme.labelLarge?.copyWith(
+                      style: theme.textTheme.labelMedium?.copyWith(
                         fontWeight: FontWeight.bold,
                         color: isOff
                             ? Colors.green.shade900
@@ -211,9 +203,11 @@ class _CodeDatabaseScreenState extends State<CodeDatabaseScreen> {
                   const SizedBox(width: 10),
                   Expanded(
                     child: Text(
-                      _compactCodeTitle(item),
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
+                      compactRosterTitle(
+                        title: item.title,
+                        code: item.normalizedCode,
+                        airline: item.airline,
+                      ),
                       style: theme.textTheme.titleSmall?.copyWith(
                         fontWeight: FontWeight.bold,
                       ),
@@ -222,13 +216,23 @@ class _CodeDatabaseScreenState extends State<CodeDatabaseScreen> {
                   IconButton(
                     tooltip: '編輯',
                     visualDensity: VisualDensity.compact,
-                    icon: const Icon(Icons.edit_outlined, size: 20),
+                    padding: EdgeInsets.zero,
+                    constraints: const BoxConstraints(
+                      minWidth: 34,
+                      minHeight: 34,
+                    ),
+                    icon: const Icon(Icons.edit_outlined, size: 19),
                     onPressed: () => _openEditor(code: item),
                   ),
                   IconButton(
                     tooltip: '刪除',
                     visualDensity: VisualDensity.compact,
-                    icon: const Icon(Icons.delete_outline, size: 20),
+                    padding: EdgeInsets.zero,
+                    constraints: const BoxConstraints(
+                      minWidth: 34,
+                      minHeight: 34,
+                    ),
+                    icon: const Icon(Icons.delete_outline, size: 19),
                     onPressed: () => _confirmDelete(item),
                   ),
                 ],

@@ -147,8 +147,6 @@ class _FlightCodeEditorSheetState extends State<FlightCodeEditorSheet> {
                     Expanded(
                       child: Text(
                         isEdit ? '編輯代碼' : '新增代碼',
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
                         style: Theme.of(context).textTheme.titleLarge?.copyWith(
                               fontWeight: FontWeight.bold,
                             ),
@@ -213,11 +211,7 @@ class _FlightCodeEditorSheetState extends State<FlightCodeEditorSheet> {
                       const SizedBox(height: 10),
                       SwitchListTile(
                         contentPadding: EdgeInsets.zero,
-                        title: const Text(
-                          '全天行程',
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                        ),
+                        title: const Text('全天行程'),
                         value: _isAllDay,
                         onChanged: (val) => setState(() => _isAllDay = val),
                       ),

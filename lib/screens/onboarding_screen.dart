@@ -22,6 +22,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
   bool _isRegisterMode = true;
   bool _isBusy = false;
   bool _obscurePassword = true;
+  String? _authError;
 
   final _emailCtrl = TextEditingController();
   final _passwordCtrl = TextEditingController();
@@ -43,7 +44,10 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
   }
 
   Future<void> _startCrewAnonymously() async {
-    setState(() => _isBusy = true);
+    setState(() {
+      _isBusy = true;
+      _authError = null;
+    });
     try {
       await widget.controller.enterCrewModeAnonymously();
     } finally {
@@ -52,22 +56,22 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
   }
 
   Future<void> _submitEmailAuth() async {
+    FocusScope.of(context).unfocus();
     final email = _emailCtrl.text.trim();
     final password = _passwordCtrl.text;
     if (email.isEmpty || !email.contains('@')) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('請輸入正確的 Email 信箱')),
-      );
+      setState(() => _authError = '請輸入正確的 Email 信箱');
       return;
     }
     if (password.length < 6) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('密碼長度至少需 6 個字元')),
-      );
+      setState(() => _authError = '密碼長度至少需 6 個字元');
       return;
     }
 
-    setState(() => _isBusy = true);
+    setState(() {
+      _isBusy = true;
+      _authError = null;
+    });
     try {
       final profile = await widget.controller.bindOrSignInCrewEmail(
         email: email,
@@ -76,14 +80,21 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
       );
       if (!mounted) return;
       final msg = profile.restoredFromCloud
-          ? '歡迎回來！已還原專屬邀請碼 ${profile.inviteCode} 與 ${profile.events.length} 筆雲端班表'
-          : 'Email 註冊與綁定成功！已生成您的專屬固定邀請碼：${profile.inviteCode}';
+          ? '歡迎回來！已還原邀請碼 ${profile.inviteCode} 與 ${profile.events.length} 筆班表'
+          : 'Email 綁定成功！專屬邀請碼：${profile.inviteCode}';
       ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(msg)));
     } catch (e) {
       if (!mounted) return;
-      final readable = CloudSyncService.formatAuthError(e);
+      final readable = CloudSyncService.formatAuthError(
+        e,
+        isRegistering: _isRegisterMode,
+      );
+      setState(() => _authError = readable);
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Email 登入／綁定失敗：$readable')),
+        SnackBar(
+          backgroundColor: Theme.of(context).colorScheme.error,
+          content: Text(readable),
+        ),
       );
     } finally {
       if (mounted) setState(() => _isBusy = false);
@@ -129,20 +140,16 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
           ),
         ),
         const SizedBox(height: 18),
-        FittedBox(
-          fit: BoxFit.scaleDown,
-          child: Text(
-            '飛行班表小幫手',
-            maxLines: 1,
-            textAlign: TextAlign.center,
-            style: theme.textTheme.headlineSmall?.copyWith(
-              fontWeight: FontWeight.w800,
-            ),
+        Text(
+          '飛行班表小幫手',
+          textAlign: TextAlign.center,
+          style: theme.textTheme.headlineSmall?.copyWith(
+            fontWeight: FontWeight.w800,
           ),
         ),
         const SizedBox(height: 8),
         Text(
-          '請選擇您的使用模式（日後隨時可於設定頁切換）',
+          '選擇使用模式（日後可於設定頁切換）',
           textAlign: TextAlign.center,
           style: theme.textTheme.bodyMedium?.copyWith(
             color: sky.mutedText,
@@ -152,18 +159,19 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
         _ModeCard(
           icon: Icons.flight_takeoff_rounded,
           title: '組員模式',
-          subtitle:
-              '管理與 OCR 匯入個人班表，可直接以 Firebase 匿名登入開始，或直接註冊／登入 Email 綁定專屬邀請碼（SKY-XXXXXX）。',
-          badge: '班表上傳者',
+          subtitle: '掃描匯入個人班表，可匿名快速開始，或綁定 Email 保留專屬邀請碼。',
+          badge: '班表上傳',
           enabled: !_isBusy,
-          onTap: () => setState(() => _inCrewSetupStep = true),
+          onTap: () => setState(() {
+            _inCrewSetupStep = true;
+            _authError = null;
+          }),
         ),
         const SizedBox(height: 14),
         _ModeCard(
           icon: Icons.favorite_outline_rounded,
           title: '親友模式',
-          subtitle:
-              '完全免註冊、免登入！進入主畫面後輸入組員邀請碼，每次開啟 App 自動同步一次，亦可隨時手動更新雲端班表。',
+          subtitle: '免註冊、免登入！輸入組員邀請碼，開啟 App 自動同步最新班表。',
           badge: '免登入訂閱',
           enabled: !_isBusy,
           onTap: _selectFamilyMode,
@@ -181,24 +189,22 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
           child: TextButton.icon(
             onPressed: _isBusy
                 ? null
-                : () => setState(() => _inCrewSetupStep = false),
+                : () => setState(() {
+                      _inCrewSetupStep = false;
+                      _authError = null;
+                    }),
             icon: const Icon(Icons.arrow_back_rounded),
-            label: const Text('返回模式選擇'),
+            label: const Text('返回'),
           ),
         ),
         const SizedBox(height: 8),
         Row(
           children: [
             Expanded(
-              child: FittedBox(
-                fit: BoxFit.scaleDown,
-                alignment: Alignment.centerLeft,
-                child: Text(
-                  '組員身分設定',
-                  maxLines: 1,
-                  style: theme.textTheme.headlineSmall?.copyWith(
-                    fontWeight: FontWeight.w800,
-                  ),
+              child: Text(
+                '組員身分設定',
+                style: theme.textTheme.headlineSmall?.copyWith(
+                  fontWeight: FontWeight.w800,
                 ),
               ),
             ),
@@ -208,7 +214,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
         ),
         const SizedBox(height: 8),
         Text(
-          '您可以選擇匿名快速開始，或直接以 Email 註冊／登入，換機或重裝 App 時即可還原原本的專屬邀請碼（SKY-XXXXXX）與雲端班表。',
+          '可匿名快速開始，或綁定 Email 以便換機還原邀請碼（SKY-XXXXXX）與雲端班表。',
           style: theme.textTheme.bodyMedium?.copyWith(
             color: sky.mutedText,
           ),
@@ -217,11 +223,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
         FilledButton.icon(
           onPressed: _isBusy ? null : _startCrewAnonymously,
           icon: Icon(Icons.flight_takeoff_rounded, color: sky.accentSoft),
-          label: const Text(
-            '匿名快速開始',
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-          ),
+          label: const Text('匿名快速開始'),
           style: FilledButton.styleFrom(
             minimumSize: const Size.fromHeight(48),
           ),
@@ -233,8 +235,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
             Padding(
               padding: const EdgeInsets.symmetric(horizontal: 10),
               child: Text(
-                '或使用 Email 註冊／登入',
-                maxLines: 1,
+                '或使用 Email',
                 style: theme.textTheme.labelMedium?.copyWith(
                   color: sky.mutedText,
                 ),
@@ -254,26 +255,21 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                 segments: const [
                   ButtonSegment<bool>(
                     value: true,
-                    label: Text(
-                      '註冊 Email',
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                    ),
+                    label: Text('註冊 Email'),
                   ),
                   ButtonSegment<bool>(
                     value: false,
-                    label: Text(
-                      '登入帳號',
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                    ),
+                    label: Text('登入帳號'),
                   ),
                 ],
                 selected: {_isRegisterMode},
                 onSelectionChanged: _isBusy
                     ? null
                     : (selection) {
-                        setState(() => _isRegisterMode = selection.first);
+                        setState(() {
+                          _isRegisterMode = selection.first;
+                          _authError = null;
+                        });
                       },
               ),
               const SizedBox(height: 14),
@@ -281,6 +277,9 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                 controller: _emailCtrl,
                 keyboardType: TextInputType.emailAddress,
                 enabled: !_isBusy,
+                onChanged: (_) {
+                  if (_authError != null) setState(() => _authError = null);
+                },
                 decoration: const InputDecoration(
                   labelText: 'Email 信箱',
                   hintText: 'pilot@example.com',
@@ -292,6 +291,10 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                 controller: _passwordCtrl,
                 obscureText: _obscurePassword,
                 enabled: !_isBusy,
+                onChanged: (_) {
+                  if (_authError != null) setState(() => _authError = null);
+                },
+                onSubmitted: (_) => _isBusy ? null : _submitEmailAuth(),
                 decoration: InputDecoration(
                   labelText: '密碼（至少 6 碼）',
                   prefixIcon: const Icon(Icons.lock_outline_rounded),
@@ -306,6 +309,42 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                   ),
                 ),
               ),
+              if (_authError != null) ...[
+                const SizedBox(height: 12),
+                Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 12,
+                    vertical: 10,
+                  ),
+                  decoration: BoxDecoration(
+                    color: theme.colorScheme.errorContainer,
+                    borderRadius: BorderRadius.circular(12),
+                    border: Border.all(
+                      color: theme.colorScheme.error.withValues(alpha: 0.45),
+                    ),
+                  ),
+                  child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Icon(
+                        Icons.error_outline_rounded,
+                        size: 18,
+                        color: theme.colorScheme.onErrorContainer,
+                      ),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: Text(
+                          _authError!,
+                          style: theme.textTheme.bodySmall?.copyWith(
+                            color: theme.colorScheme.onErrorContainer,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
               const SizedBox(height: 14),
               OutlinedButton.icon(
                 onPressed: _isBusy ? null : _submitEmailAuth,
@@ -324,11 +363,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                             : Icons.restore_rounded,
                         color: sky.accentBrand,
                       ),
-                label: Text(
-                  _isRegisterMode ? '註冊並綁定 Email' : '登入還原邀請碼',
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                ),
+                label: Text(_isRegisterMode ? '註冊並綁定 Email' : '登入還原邀請碼'),
                 style: OutlinedButton.styleFrom(
                   minimumSize: const Size.fromHeight(46),
                 ),
@@ -338,7 +373,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
         ),
         const SizedBox(height: 10),
         Text(
-          '匿名登入後仍可隨時於「設定 → 使用模式」補綁定或登出 Email。',
+          '匿名登入後仍可隨時於「設定 → 使用模式」補綁定或登出。',
           textAlign: TextAlign.center,
           style: theme.textTheme.bodySmall?.copyWith(
             color: sky.mutedText,
@@ -398,7 +433,10 @@ class _ModeCard extends StatelessWidget {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Row(
+                    Wrap(
+                      spacing: 8,
+                      runSpacing: 4,
+                      crossAxisAlignment: WrapCrossAlignment.center,
                       children: [
                         Text(
                           title,
@@ -406,7 +444,6 @@ class _ModeCard extends StatelessWidget {
                             fontWeight: FontWeight.w700,
                           ),
                         ),
-                        const SizedBox(width: 8),
                         SkyStatusPill(
                           label: badge,
                           backgroundColor: sky.accentSoft,

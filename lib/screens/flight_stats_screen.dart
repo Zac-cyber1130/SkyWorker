@@ -181,8 +181,6 @@ class _FlightStatsScreenState extends State<FlightStatsScreen> {
                               Flexible(
                                 child: Text(
                                   hasAiApplied ? '累積飛時 (AI)' : '累積飛時',
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
                                   style: theme.textTheme.bodySmall?.copyWith(
                                     color: sky.mutedText,
                                     fontWeight: FontWeight.w600,
@@ -212,8 +210,8 @@ class _FlightStatsScreenState extends State<FlightStatsScreen> {
                             const SizedBox(height: 6),
                             SkyStatusPill(
                               label: _aiResult!.usedGoogleSearch
-                                  ? 'Google Search 聯網查核完成'
-                                  : '已完成 AI 分析',
+                                  ? '聯網查核完成'
+                                  : 'AI 已更新',
                               backgroundColor: sky.accentSoft,
                               foregroundColor: sky.accentBrand,
                               icon: Icons.verified_rounded,
@@ -239,10 +237,10 @@ class _FlightStatsScreenState extends State<FlightStatsScreen> {
                 physics: const NeverScrollableScrollPhysics(),
                 crossAxisSpacing: 10,
                 mainAxisSpacing: 10,
-                childAspectRatio: 1.95,
+                childAspectRatio: 1.9,
                 children: [
                   _StatTile(
-                    label: '航段 / 天數',
+                    label: '航段／天數',
                     value:
                         '${displayStats.flightLegs} 段 / ${displayStats.flightDays} 天',
                     icon: Icons.connecting_airports_rounded,
@@ -261,7 +259,7 @@ class _FlightStatsScreenState extends State<FlightStatsScreen> {
                     iconColor: sky.dayOffFg,
                   ),
                   _StatTile(
-                    label: '勤務 / 待命',
+                    label: '勤務／待命',
                     value: '${displayStats.dutyStandbyDays} 天',
                     icon: Icons.work_outline_rounded,
                     iconColor: sky.dutyFg,
@@ -279,23 +277,27 @@ class _FlightStatsScreenState extends State<FlightStatsScreen> {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Row(
+                      Wrap(
+                        spacing: 8,
+                        runSpacing: 6,
+                        crossAxisAlignment: WrapCrossAlignment.center,
                         children: [
-                          Icon(
-                            Icons.av_timer_rounded,
-                            size: 18,
-                            color: sky.accentBrand,
-                          ),
-                          const SizedBox(width: 6),
-                          Expanded(
-                            child: Text(
-                              '已執飛準點與飛時',
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: theme.textTheme.titleMedium?.copyWith(
-                                fontWeight: FontWeight.w700,
+                          Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Icon(
+                                Icons.av_timer_rounded,
+                                size: 18,
+                                color: sky.accentBrand,
                               ),
-                            ),
+                              const SizedBox(width: 6),
+                              Text(
+                                '已執飛準點與飛時',
+                                style: theme.textTheme.titleMedium?.copyWith(
+                                  fontWeight: FontWeight.w700,
+                                ),
+                              ),
+                            ],
                           ),
                           if (_aiResult!.completedFlightMinutes != null)
                             SkyStatusPill(
@@ -310,7 +312,7 @@ class _FlightStatsScreenState extends State<FlightStatsScreen> {
                       Text(
                         _aiResult!.delaySummary.isNotEmpty
                             ? _aiResult!.delaySummary
-                            : '已完成查核，詳見下方 AI 分析報告',
+                            : '已完成查核，詳見下方 AI 報告',
                         style: theme.textTheme.bodyMedium?.copyWith(
                           color: sky.mutedText,
                         ),
@@ -340,8 +342,6 @@ class _FlightStatsScreenState extends State<FlightStatsScreen> {
                           Expanded(
                             child: Text(
                               '外站天氣與穿著',
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
                               style: theme.textTheme.titleMedium?.copyWith(
                                 fontWeight: FontWeight.w700,
                               ),
@@ -368,23 +368,27 @@ class _FlightStatsScreenState extends State<FlightStatsScreen> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Row(
+                    Wrap(
+                      spacing: 8,
+                      runSpacing: 6,
+                      crossAxisAlignment: WrapCrossAlignment.center,
                       children: [
-                        Icon(
-                          Icons.airplanemode_active_rounded,
-                          size: 18,
-                          color: sky.accentBrand,
-                        ),
-                        const SizedBox(width: 6),
-                        Expanded(
-                          child: Text(
-                            '執飛機型時數',
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: theme.textTheme.titleMedium?.copyWith(
-                              fontWeight: FontWeight.w700,
+                        Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Icon(
+                              Icons.airplanemode_active_rounded,
+                              size: 18,
+                              color: sky.accentBrand,
                             ),
-                          ),
+                            const SizedBox(width: 6),
+                            Text(
+                              '執飛機型時數',
+                              style: theme.textTheme.titleMedium?.copyWith(
+                                fontWeight: FontWeight.w700,
+                              ),
+                            ),
+                          ],
                         ),
                         if (hasAiApplied)
                           SkyStatusPill(
@@ -412,23 +416,23 @@ class _FlightStatsScreenState extends State<FlightStatsScreen> {
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
                               Row(
+                                crossAxisAlignment: CrossAxisAlignment.baseline,
+                                textBaseline: TextBaseline.alphabetic,
                                 children: [
                                   Expanded(
                                     child: Text(
                                       e.key,
-                                      maxLines: 1,
-                                      overflow: TextOverflow.ellipsis,
                                       style:
                                           theme.textTheme.titleSmall?.copyWith(
                                         fontWeight: FontWeight.w600,
                                       ),
                                     ),
                                   ),
+                                  const SizedBox(width: 8),
                                   Text(
                                     MonthlyRosterStats.formatAircraftDuration(
                                       e.value,
                                     ),
-                                    maxLines: 1,
                                     style: theme.textTheme.bodySmall?.copyWith(
                                       fontWeight: FontWeight.w700,
                                       color: sky.mutedText,
@@ -468,23 +472,27 @@ class _FlightStatsScreenState extends State<FlightStatsScreen> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Row(
+                    Wrap(
+                      spacing: 8,
+                      runSpacing: 6,
+                      crossAxisAlignment: WrapCrossAlignment.center,
                       children: [
-                        Icon(
-                          Icons.auto_awesome_rounded,
-                          size: 18,
-                          color: sky.accentBrand,
-                        ),
-                        const SizedBox(width: 6),
-                        Expanded(
-                          child: Text(
-                            'AI 班表分析',
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: theme.textTheme.titleMedium?.copyWith(
-                              fontWeight: FontWeight.w700,
+                        Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Icon(
+                              Icons.auto_awesome_rounded,
+                              size: 18,
+                              color: sky.accentBrand,
                             ),
-                          ),
+                            const SizedBox(width: 6),
+                            Text(
+                              'AI 班表分析',
+                              style: theme.textTheme.titleMedium?.copyWith(
+                                fontWeight: FontWeight.w700,
+                              ),
+                            ),
+                          ],
                         ),
                         if (hasAiApplied)
                           SkyStatusPill(
@@ -511,11 +519,7 @@ class _FlightStatsScreenState extends State<FlightStatsScreen> {
                               size: 18,
                               color: sky.accentSoft,
                             ),
-                      label: Text(
-                        _isAnalyzing ? 'AI 聯網分析中...' : '執行 AI 班表分析',
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                      ),
+                      label: Text(_isAnalyzing ? 'AI 分析中...' : '開始分析'),
                       style: FilledButton.styleFrom(
                         minimumSize: const Size.fromHeight(44),
                       ),
@@ -523,7 +527,7 @@ class _FlightStatsScreenState extends State<FlightStatsScreen> {
                     const SizedBox(height: 10),
                     Text(
                       hasApiKey
-                          ? '將透過 Gemini AI ＋ Google Search 聯網查核已執飛航班的準點率與已飛行時數，並查詢尚未執飛目的地的當地天氣與穿著建議。'
+                          ? '透過 Gemini AI 與 Google Search 查核已執飛準點率與飛時，並查詢未執飛目的地天氣與穿著建議。'
                           : AiAnalysisService.missingApiKeyMessage,
                       style: theme.textTheme.bodySmall?.copyWith(
                         color: sky.mutedText,
@@ -579,7 +583,7 @@ class _StatTile extends StatelessWidget {
     final sky = context.sky;
     return SkySurfaceCard(
       borderRadius: 16,
-      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         mainAxisAlignment: MainAxisAlignment.center,
@@ -589,8 +593,6 @@ class _StatTile extends StatelessWidget {
               Expanded(
                 child: Text(
                   label,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
                   style: theme.textTheme.labelSmall?.copyWith(
                     color: sky.mutedText,
                   ),

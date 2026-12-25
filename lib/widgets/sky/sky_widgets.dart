@@ -299,13 +299,11 @@ class SkyStatusPill extends StatelessWidget {
           Flexible(
             child: Text(
               label,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
               style: TextStyle(
                 fontSize: fontSize,
                 fontWeight: FontWeight.w700,
                 color: foregroundColor,
-                height: 1.15,
+                height: 1.2,
               ),
             ),
           ),

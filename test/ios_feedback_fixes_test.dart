@@ -61,8 +61,24 @@ void main() {
         () {
       final err = FirebaseAuthException(code: 'invalid-credential');
       final msg = CloudSyncService.formatAuthError(err);
-      expect(msg, contains('註冊新 Email'));
+      expect(msg, contains('帳號或密碼錯誤'));
+      expect(msg, contains('註冊 Email'));
       expect(msg, isNot(contains('malformed')));
+
+      final webErr = FirebaseAuthException(
+        code: 'unknown',
+        message: 'INVALID_LOGIN_CREDENTIALS',
+      );
+      expect(
+        CloudSyncService.formatAuthError(webErr),
+        contains('帳號或密碼錯誤'),
+      );
+
+      final regWrongPwd = CloudSyncService.formatAuthError(
+        FirebaseAuthException(code: 'wrong-password'),
+        isRegistering: true,
+      );
+      expect(regWrongPwd, contains('密碼錯誤'));
     });
 
     testWidgets(
