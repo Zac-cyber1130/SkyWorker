@@ -40,6 +40,7 @@ class CloudOwnerProfile {
   final String ownerEmail;
   final String updatedAt;
   final List<CalendarEvent> events;
+  final Map<String, Map<String, dynamic>> aiAnalyses;
   final bool restoredFromCloud;
 
   const CloudOwnerProfile({
@@ -48,6 +49,7 @@ class CloudOwnerProfile {
     required this.ownerEmail,
     required this.updatedAt,
     required this.events,
+    this.aiAnalyses = const {},
     required this.restoredFromCloud,
   });
 }
@@ -343,6 +345,7 @@ class CloudSyncService {
                 : email,
             updatedAt: sub.updatedAt,
             events: sub.events,
+            aiAnalyses: sub.aiAnalyses,
             restoredFromCloud: true,
           ),
         );
@@ -380,6 +383,7 @@ class CloudSyncService {
                       : email,
               updatedAt: sub.updatedAt,
               events: sub.events,
+              aiAnalyses: sub.aiAnalyses,
               restoredFromCloud: true,
             ),
           );
@@ -412,7 +416,9 @@ class CloudSyncService {
     required String preferredCode,
     required String ownerName,
     required List<CalendarEvent> localEvents,
+    Map<String, Map<String, dynamic>> aiAnalyses = const {},
   }) async {
+    final trimmedAi = _trimRecentAiAnalyses(aiAnalyses);
     final firestore = this.firestore;
     final auth = this.auth;
     if (firestore == null || auth == null) {
@@ -425,6 +431,7 @@ class CloudSyncService {
         ownerEmail: '',
         updatedAt: DateTime.now().toIso8601String(),
         events: localEvents,
+        aiAnalyses: trimmedAi,
         restoredFromCloud: false,
       );
     }
@@ -468,6 +475,7 @@ class CloudSyncService {
           'ownerEmail': email,
           'ownerName': safeOwnerName,
           'events': localEvents.map((e) => e.toInsertMap()).toList(),
+          'aiAnalyses': trimmedAi,
           'updatedAt': nowIso,
           'updatedAtServer': FieldValue.serverTimestamp(),
         });
@@ -481,6 +489,7 @@ class CloudSyncService {
           ownerEmail: email,
           updatedAt: nowIso,
           events: localEvents,
+          aiAnalyses: trimmedAi,
           restoredFromCloud: false,
         );
       }
@@ -496,12 +505,14 @@ class CloudSyncService {
     required String currentInviteCode,
     required String ownerName,
     required List<CalendarEvent> events,
+    Map<String, Map<String, dynamic>> aiAnalyses = const {},
   }) async {
     final oldCode = currentInviteCode.trim().toUpperCase();
     final newCode = generateSecureInviteCode();
     final safeOwnerName =
         ownerName.trim().isEmpty ? '我的飛行班表' : ownerName.trim();
     final nowIso = DateTime.now().toUtc().toIso8601String();
+    final trimmedAi = _trimRecentAiAnalyses(aiAnalyses);
 
     final firestore = this.firestore;
     final auth = this.auth;
@@ -512,6 +523,7 @@ class CloudSyncService {
         ownerName: safeOwnerName,
         updatedAt: nowIso,
         events: events,
+        aiAnalyses: trimmedAi,
       );
       return newCode;
     }
@@ -545,6 +557,7 @@ class CloudSyncService {
           'ownerEmail': email,
           'ownerName': safeOwnerName,
           'events': events.map((e) => e.toInsertMap()).toList(),
+          'aiAnalyses': trimmedAi,
           'updatedAt': nowIso,
           'updatedAtServer': FieldValue.serverTimestamp(),
         });
@@ -566,16 +579,19 @@ class CloudSyncService {
     required String inviteCode,
     required String ownerName,
     required List<CalendarEvent> events,
+    Map<String, Map<String, dynamic>> aiAnalyses = const {},
   }) async {
     final normalizedCode = inviteCode.trim().toUpperCase();
     final safeOwnerName =
         ownerName.trim().isEmpty ? '主要上傳者' : ownerName.trim();
     final nowIso = DateTime.now().toUtc().toIso8601String();
+    final trimmedAi = _trimRecentAiAnalyses(aiAnalyses);
     final snapshot = SharedSubscription(
       inviteCode: normalizedCode,
       ownerName: safeOwnerName,
       updatedAt: nowIso,
       events: events,
+      aiAnalyses: trimmedAi,
     );
 
     final firestore = this.firestore;
@@ -591,6 +607,7 @@ class CloudSyncService {
         'ownerEmail': user.email ?? '',
         'ownerName': snapshot.ownerName,
         'events': events.map((e) => e.toInsertMap()).toList(),
+        'aiAnalyses': trimmedAi,
         'updatedAt': nowIso,
         'updatedAtServer': FieldValue.serverTimestamp(),
       });
@@ -608,6 +625,7 @@ class CloudSyncService {
           'inviteCode': snapshot.inviteCode,
           'ownerName': snapshot.ownerName,
           'events': events.map((e) => e.toInsertMap()).toList(),
+          'aiAnalyses': trimmedAi,
         }),
       );
       if (resp.statusCode != 200) {
@@ -627,6 +645,7 @@ class CloudSyncService {
     required String inviteCode,
     required String ownerName,
     required List<CalendarEvent> events,
+    Map<String, Map<String, dynamic>> aiAnalyses = const {},
   }) async {
     if (!hasRemoteBackend) {
       return const CloudPublishResult(
@@ -642,6 +661,7 @@ class CloudSyncService {
         inviteCode: inviteCode,
         ownerName: ownerName,
         events: events,
+        aiAnalyses: aiAnalyses,
       );
 
       final verifiedRemote = await fetchSubscribedRoster(
@@ -768,6 +788,7 @@ class CloudSyncService {
           updatedAt:
               data['updatedAt'] as String? ?? DateTime.now().toIso8601String(),
           events: rawEvents,
+          aiAnalyses: _parseAiAnalysesMap(data['aiAnalyses']),
         );
       }
       if (resp.statusCode == 404) return null;
@@ -830,6 +851,59 @@ class CloudSyncService {
     }
   }
 
+  static Map<String, Map<String, dynamic>> _trimRecentAiAnalyses(
+    Map<String, Map<String, dynamic>> input, {
+    int maxMonths = 12,
+  }) {
+    if (input.isEmpty) return const {};
+    final entries = input.entries
+        .where((e) => RegExp(r'^\d{4}-\d{2}$').hasMatch(e.key.trim()))
+        .toList()
+      ..sort((a, b) => b.key.compareTo(a.key));
+    return {
+      for (final e in entries.take(maxMonths))
+        e.key.trim(): _deepCastMap(e.value),
+    };
+  }
+
+  static Map<String, dynamic> _deepCastMap(Map raw) {
+    final out = <String, dynamic>{};
+    raw.forEach((key, value) {
+      final k = key.toString();
+      if (value is Map) {
+        out[k] = _deepCastMap(value);
+      } else if (value is List) {
+        out[k] = value
+            .map((item) => item is Map ? _deepCastMap(item) : item)
+            .toList();
+      } else {
+        out[k] = value;
+      }
+    });
+    return out;
+  }
+
+  static Map<String, Map<String, dynamic>> _parseAiAnalysesMap(Object? raw) {
+    if (raw == null) return const {};
+    Object? decoded = raw;
+    if (raw is String && raw.trim().isNotEmpty) {
+      try {
+        decoded = jsonDecode(raw);
+      } catch (_) {
+        return const {};
+      }
+    }
+    if (decoded is! Map) return const {};
+    final out = <String, Map<String, dynamic>>{};
+    decoded.forEach((key, value) {
+      final ym = key.toString().trim();
+      if (RegExp(r'^\d{4}-\d{2}$').hasMatch(ym) && value is Map) {
+        out[ym] = _deepCastMap(value);
+      }
+    });
+    return out;
+  }
+
   SharedSubscription _parseFirestoreDoc(
     String docId,
     Map<String, dynamic> data,
@@ -867,6 +941,7 @@ class CloudSyncService {
           : '親友班表',
       updatedAt: updatedAtIso,
       events: events,
+      aiAnalyses: _parseAiAnalysesMap(data['aiAnalyses']),
     );
   }
 }

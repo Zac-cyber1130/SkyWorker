@@ -295,6 +295,14 @@ class RosterController extends ChangeNotifier {
       changed = true;
     }
 
+    if (profile.aiAnalyses.isNotEmpty) {
+      final aiChanged = await _importAiAnalysesFromCloud(
+        ownerPrefix: 'self',
+        aiAnalyses: profile.aiAnalyses,
+      );
+      if (aiChanged) changed = true;
+    }
+
     if (changed) {
       _safeNotify();
     }
@@ -323,9 +331,16 @@ class RosterController extends ChangeNotifier {
           preferredCode: _ownerShareCode,
           ownerName: _ownerDisplayName,
           localEvents: _events,
+          aiAnalyses: _exportSelfAiAnalysesForCloud(),
         );
         _ownerShareCode = profile.inviteCode;
         await _db.setSetting('owner_share_code', _ownerShareCode);
+        if (profile.aiAnalyses.isNotEmpty) {
+          await _importAiAnalysesFromCloud(
+            ownerPrefix: 'self',
+            aiAnalyses: profile.aiAnalyses,
+          );
+        }
       } catch (_) {
         // Offline-safe: keep locally generated secure SKY-XXXXXX invite code.
       }
@@ -363,6 +378,7 @@ class RosterController extends ChangeNotifier {
       preferredCode: _ownerShareCode,
       ownerName: _ownerDisplayName,
       localEvents: _events,
+      aiAnalyses: _exportSelfAiAnalysesForCloud(),
     );
 
     _appMode = AppUserMode.crew;
@@ -383,6 +399,12 @@ class RosterController extends ChangeNotifier {
     if (profile.restoredFromCloud && profile.events.isNotEmpty) {
       await _db.replaceAllCalendarEvents(profile.events);
       _events = await _db.getAllCalendarEvents();
+    }
+    if (profile.aiAnalyses.isNotEmpty) {
+      await _importAiAnalysesFromCloud(
+        ownerPrefix: 'self',
+        aiAnalyses: profile.aiAnalyses,
+      );
     }
 
     _rebuildEventIndex();
@@ -422,6 +444,7 @@ class RosterController extends ChangeNotifier {
       currentInviteCode: _ownerShareCode,
       ownerName: _ownerDisplayName,
       events: _events,
+      aiAnalyses: _exportSelfAiAnalysesForCloud(),
     );
     _ownerShareCode = newCode;
     await _db.setSetting('owner_share_code', _ownerShareCode);
@@ -558,6 +581,71 @@ class RosterController extends ChangeNotifier {
     }
   }
 
+  static const int _maxSyncedAiMonths = 12;
+
+  Map<String, Map<String, dynamic>> _exportSelfAiAnalysesForCloud() {
+    final entries = <MapEntry<String, Map<String, dynamic>>>[];
+    for (final entry in _aiAnalysisCache.entries) {
+      if (!entry.key.startsWith('self_') || !entry.value.usedGemini) continue;
+      final ym = entry.key.substring('self_'.length);
+      if (RegExp(r'^\d{4}-\d{2}$').hasMatch(ym)) {
+        entries.add(MapEntry(ym, entry.value.toJson()));
+      }
+    }
+    entries.sort((a, b) => b.key.compareTo(a.key));
+    final trimmed = entries.take(_maxSyncedAiMonths);
+    return {for (final e in trimmed) e.key: e.value};
+  }
+
+  Future<bool> _importAiAnalysesFromCloud({
+    required String ownerPrefix,
+    required Map<String, Map<String, dynamic>> aiAnalyses,
+    bool replaceExistingForOwner = false,
+  }) async {
+    var changed = false;
+    final prefix = '${ownerPrefix}_';
+
+    if (replaceExistingForOwner) {
+      final staleKeys = _aiAnalysisCache.keys
+          .where((k) => k.startsWith(prefix))
+          .toList();
+      for (final k in staleKeys) {
+        final ym = k.substring(prefix.length);
+        if (!aiAnalyses.containsKey(ym)) {
+          _aiAnalysisCache.remove(k);
+          changed = true;
+        }
+      }
+    }
+
+    for (final entry in aiAnalyses.entries) {
+      final ym = entry.key.trim();
+      if (!RegExp(r'^\d{4}-\d{2}$').hasMatch(ym)) continue;
+      try {
+        final parsed = AiAnalysisResult.fromJson(entry.value);
+        if (!parsed.usedGemini) continue;
+        final cacheKey = '$prefix$ym';
+        final existing = _aiAnalysisCache[cacheKey];
+        if (replaceExistingForOwner ||
+            existing == null ||
+            _isCloudTimestampNewer(
+              parsed.analyzedAtIso,
+              existing.analyzedAtIso,
+            )) {
+          _aiAnalysisCache[cacheKey] = parsed;
+          changed = true;
+        }
+      } catch (_) {
+        // Ignore malformed cloud AI entries gracefully.
+      }
+    }
+
+    if (changed) {
+      await _persistAiAnalysisCache();
+    }
+    return changed;
+  }
+
   Future<void> saveCachedAiAnalysis(
     int year,
     int month,
@@ -570,6 +658,9 @@ class RosterController extends ChangeNotifier {
   }
 
   Future<AiAnalysisResult> analyzeMonth(int year, int month) async {
+    if (isFamilyMode || isViewingSharedRoster) {
+      throw Exception('親友模式僅供查看組員同步的 AI 分析報告，不支援手動呼叫 AI。');
+    }
     final result = await AiAnalysisService.analyzeMonth(
       year: year,
       month: month,
@@ -578,6 +669,7 @@ class RosterController extends ChangeNotifier {
     );
     if (result.usedGemini) {
       await saveCachedAiAnalysis(year, month, result);
+      await _autoSyncIfEnabled();
     }
     return result;
   }
@@ -603,11 +695,13 @@ class RosterController extends ChangeNotifier {
   }
 
   Future<SharedSubscription> publishMyRoster() async {
+    final aiAnalyses = _exportSelfAiAnalysesForCloud();
     if (_cloudSync.isFirebaseReady) {
       final profile = await _cloudSync.ensureCloudOwnerInviteCode(
         preferredCode: _ownerShareCode,
         ownerName: _ownerDisplayName,
         localEvents: _events,
+        aiAnalyses: aiAnalyses,
       );
       if (profile.inviteCode != _ownerShareCode) {
         _ownerShareCode = profile.inviteCode;
@@ -619,6 +713,7 @@ class RosterController extends ChangeNotifier {
       inviteCode: _ownerShareCode,
       ownerName: _ownerDisplayName,
       events: _events,
+      aiAnalyses: aiAnalyses,
     );
     _lastPublishedAt = published.updatedAt;
     await _db.setSetting('last_published_at', _lastPublishedAt);
@@ -629,12 +724,14 @@ class RosterController extends ChangeNotifier {
   /// Publishes the current local roster to cloud and verifies it by reading
   /// back from the cloud backend.
   Future<CloudPublishResult> publishAndVerifyMyRoster() async {
+    final aiAnalyses = _exportSelfAiAnalysesForCloud();
     if (_cloudSync.isFirebaseReady) {
       try {
         final profile = await _cloudSync.ensureCloudOwnerInviteCode(
           preferredCode: _ownerShareCode,
           ownerName: _ownerDisplayName,
           localEvents: _events,
+          aiAnalyses: aiAnalyses,
         );
         if (profile.inviteCode != _ownerShareCode) {
           _ownerShareCode = profile.inviteCode;
@@ -653,6 +750,7 @@ class RosterController extends ChangeNotifier {
       inviteCode: _ownerShareCode,
       ownerName: _ownerDisplayName,
       events: _events,
+      aiAnalyses: aiAnalyses,
     );
 
     if (result.success && result.subscription != null) {
@@ -674,6 +772,11 @@ class RosterController extends ChangeNotifier {
     if (fetched == null) return null;
 
     await _db.saveSubscription(fetched);
+    await _importAiAnalysesFromCloud(
+      ownerPrefix: fetched.inviteCode,
+      aiAnalyses: fetched.aiAnalyses,
+      replaceExistingForOwner: true,
+    );
     _subscriptions = await _db.getAllSubscriptions();
 
     if (_appMode == AppUserMode.family && _activeSubscriptionCode == null) {
@@ -714,6 +817,11 @@ class RosterController extends ChangeNotifier {
           if (_disposed) break;
           if (latest != null) {
             await _db.saveSubscription(latest);
+            await _importAiAnalysesFromCloud(
+              ownerPrefix: latest.inviteCode,
+              aiAnalyses: latest.aiAnalyses,
+              replaceExistingForOwner: true,
+            );
             synced++;
           } else {
             failed++;
@@ -744,6 +852,15 @@ class RosterController extends ChangeNotifier {
     final normalized = inviteCode.trim().toUpperCase();
     await _cloudSync.unsubscribeRealtimeRoster(normalized);
     await _db.deleteSubscription(normalized);
+    final staleAiKeys = _aiAnalysisCache.keys
+        .where((k) => k.startsWith('${normalized}_'))
+        .toList();
+    if (staleAiKeys.isNotEmpty) {
+      for (final k in staleAiKeys) {
+        _aiAnalysisCache.remove(k);
+      }
+      await _persistAiAnalysisCache();
+    }
     if (_activeSubscriptionCode == normalized) {
       _activeSubscriptionCode = null;
     }

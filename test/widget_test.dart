@@ -606,5 +606,128 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.byIcon(Icons.error_outline_rounded), findsOneWidget);
     });
+
+    testWidgets(
+        'Family Mode hides API Key settings & AI triggers, shows Option B notice, and syncs crew AI report from cloud',
+        (WidgetTester tester) async {
+      final sharedCloud = CloudSyncService();
+      final now = DateTime.now();
+
+      // 1. Crew publishes roster + monthly AI analysis to cloud
+      final crewDb = LocalDatabase(customDbPath: inMemoryDatabasePath);
+      final crewCtrl = RosterController(
+        database: crewDb,
+        cloudSync: sharedCloud,
+        secureStorage: SecureStorageService.inMemory(),
+      );
+      addTearDown(() async {
+        await tester.runAsync(() => crewDb.close());
+        crewCtrl.dispose();
+      });
+
+      await tester.runAsync(() async {
+        await crewDb.setSetting('app_mode', 'crew');
+        await crewCtrl.initialize();
+        await crewCtrl.updateShareProfile(displayName: '星宇機長', autoSync: false);
+        await crewCtrl.publishMyRoster();
+      });
+
+      final inviteCode = crewCtrl.ownerShareCode;
+
+      // 2. Family subscribes before crew has run AI analysis -> Option B notice shown
+      final familyDb = LocalDatabase(customDbPath: inMemoryDatabasePath);
+      final familyCtrl = RosterController(
+        database: familyDb,
+        cloudSync: sharedCloud,
+        secureStorage: SecureStorageService.inMemory(),
+      );
+      addTearDown(() async {
+        await tester.runAsync(() => familyDb.close());
+        familyCtrl.dispose();
+      });
+
+      await tester.runAsync(() async {
+        await familyDb.setSetting('app_mode', 'family');
+        await familyCtrl.initialize();
+        await familyCtrl.subscribeByInviteCode(inviteCode);
+      });
+
+      // Family controller rejects direct AI API calls
+      await expectLater(
+        () => familyCtrl.analyzeMonth(now.year, now.month),
+        throwsA(isA<Exception>()),
+      );
+
+      await tester.pumpWidget(FlightRosterSyncApp(controller: familyCtrl));
+      await tester.pumpAndSettle();
+
+      // Calendar AppBar AI sparkle button is hidden in Family Mode
+      expect(find.byTooltip('AI 當月班表分析'), findsNothing);
+
+      // Settings hides 連接 AI (API KEY) in Family Mode
+      await tester.tap(find.text('設定'));
+      await tester.pumpAndSettle();
+      await tester.drag(find.byType(ListView).last, const Offset(0, -350));
+      await tester.pumpAndSettle();
+      expect(find.text('連接 AI (API KEY)'), findsNothing);
+
+      // FlightStats hides 開始分析 & API key prompt, shows Option B notice
+      await tester.tap(find.text('飛行統計'));
+      await tester.pumpAndSettle();
+      await tester.drag(find.byType(ListView).first, const Offset(0, -400));
+      await tester.pumpAndSettle();
+      expect(find.text('開始分析'), findsNothing);
+      expect(find.text('重新分析本月班表'), findsNothing);
+      expect(find.textContaining('組員尚未分享本月 AI 分析報告'), findsOneWidget);
+
+      // 3. Crew saves AI analysis & publishes -> Family refreshes and sees synced report read-only
+      final sampleStats = MonthlyRosterStats(
+        year: now.year,
+        month: now.month,
+        flightDays: 5,
+        flightLegs: 8,
+        offDays: 4,
+        dutyStandbyDays: 1,
+        layoverDays: 2,
+        totalFlightMinutes: 1200,
+        aircraftMinutes: const {'A350-900': 1200},
+        destinations: const ['NRT', 'SEA'],
+      );
+      final crewAi = AiAnalysisResult(
+        usedGemini: true,
+        usedGoogleSearch: true,
+        stats: sampleStats,
+        summaryText: '本月飛行準點穩定',
+        delaySummary: '已執飛準點率 95%，飛行順暢',
+        onTimeRateLabel: '95%',
+        completedFlightMinutes: 600,
+        completedAircraftMinutes: const {'A350-900': 600},
+        upcomingFlights: const [
+          UpcomingFlightAdvice(
+            date: '12/28',
+            flightCode: 'JX800',
+            route: 'TPE → NRT',
+            destinationCity: '東京成田',
+            weather: '晴時多雲 4°C–11°C',
+            clothingAdvice: '建議洋蔥式穿搭加防風大衣',
+          ),
+        ],
+        analyzedAtIso: now.toIso8601String(),
+      );
+
+      await tester.runAsync(() async {
+        await crewCtrl.saveCachedAiAnalysis(now.year, now.month, crewAi);
+        await crewCtrl.publishMyRoster();
+        await familyCtrl.refreshSubscriptions();
+      });
+      await tester.pumpAndSettle();
+
+      // Family sees synced two-card report without any run button
+      expect(find.text('開始分析'), findsNothing);
+      expect(find.text('重新分析本月班表'), findsNothing);
+      expect(find.text('本月已執飛航班'), findsOneWidget);
+      expect(find.text('本月未執飛航班'), findsOneWidget);
+      expect(find.textContaining('95%'), findsWidgets);
+    });
   });
 }

@@ -216,15 +216,17 @@ class SettingsScreen extends StatelessWidget {
                               : '已訂閱 ${controller.subscriptions.length} 位 · ${controller.ownerShareCode}',
                       onTap: () => _openShareSheet(context),
                     ),
-                    const Divider(indent: 58, endIndent: 16),
-                    _SettingsMenuRow(
-                      icon: Icons.auto_awesome_outlined,
-                      title: '連接 AI (API KEY)',
-                      subtitle: controller.geminiApiKey.isEmpty
-                          ? '設定 Gemini API Key 啟用 AI 分析'
-                          : '已加密儲存 Gemini API Key',
-                      onTap: () => _openAiSettingsSheet(context),
-                    ),
+                    if (!controller.isFamilyMode) ...[
+                      const Divider(indent: 58, endIndent: 16),
+                      _SettingsMenuRow(
+                        icon: Icons.auto_awesome_outlined,
+                        title: '連接 AI (API KEY)',
+                        subtitle: controller.geminiApiKey.isEmpty
+                            ? '設定 Gemini API Key 啟用 AI 分析'
+                            : '已加密儲存 Gemini API Key',
+                        onTap: () => _openAiSettingsSheet(context),
+                      ),
+                    ],
                     const Divider(indent: 58, endIndent: 16),
                     _SettingsMenuRow(
                       icon: Icons.info_outline_rounded,

@@ -7,12 +7,14 @@ class SharedSubscription {
   final String ownerName;
   final String updatedAt;
   final List<CalendarEvent> events;
+  final Map<String, Map<String, dynamic>> aiAnalyses;
 
   const SharedSubscription({
     required this.inviteCode,
     required this.ownerName,
     required this.updatedAt,
     required this.events,
+    this.aiAnalyses = const {},
   });
 
   SharedSubscription copyWith({
@@ -20,12 +22,14 @@ class SharedSubscription {
     String? ownerName,
     String? updatedAt,
     List<CalendarEvent>? events,
+    Map<String, Map<String, dynamic>>? aiAnalyses,
   }) {
     return SharedSubscription(
       inviteCode: inviteCode ?? this.inviteCode,
       ownerName: ownerName ?? this.ownerName,
       updatedAt: updatedAt ?? this.updatedAt,
       events: events ?? this.events,
+      aiAnalyses: aiAnalyses ?? this.aiAnalyses,
     );
   }
 

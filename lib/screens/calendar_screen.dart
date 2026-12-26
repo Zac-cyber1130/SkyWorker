@@ -243,14 +243,15 @@ class _CalendarScreenState extends State<CalendarScreen> {
                           color: sky.accentBrand,
                         ),
                 ),
-              IconButton(
-                tooltip: 'AI 當月班表分析',
-                onPressed: _openAiAnalysis,
-                icon: Icon(
-                  Icons.auto_awesome_rounded,
-                  color: sky.accentBrand,
+              if (!isFamily && !isShared)
+                IconButton(
+                  tooltip: 'AI 當月班表分析',
+                  onPressed: _openAiAnalysis,
+                  icon: Icon(
+                    Icons.auto_awesome_rounded,
+                    color: sky.accentBrand,
+                  ),
                 ),
-              ),
               Padding(
                 padding: const EdgeInsets.only(right: 12),
                 child: OutlinedButton(

@@ -372,98 +372,141 @@ class _FlightStatsScreenState extends State<FlightStatsScreen> {
               // 4. Dedicated AI Analysis Section (Below Aircraft Hours)
               // ============================================================
               const SizedBox(height: 20),
-              Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 4),
-                child: Row(
-                  children: [
-                    Icon(
-                      Icons.auto_awesome_rounded,
-                      size: 18,
-                      color: sky.accentBrand,
-                    ),
-                    const SizedBox(width: 6),
-                    Text(
-                      'AI 班表分析',
-                      style: theme.textTheme.titleMedium?.copyWith(
-                        fontWeight: FontWeight.w700,
-                      ),
-                    ),
-                    const Spacer(),
-                    if (hasAiApplied && cachedAi.formattedAnalyzedAt.isNotEmpty)
-                      Text(
-                        '更新於 ${cachedAi.formattedAnalyzedAt}',
-                        style: theme.textTheme.labelSmall?.copyWith(
-                          color: sky.mutedText,
-                          fontFeatures: const [FontFeature.tabularFigures()],
-                        ),
-                      ),
-                  ],
-                ),
-              ),
-              const SizedBox(height: 10),
-
-              // AI Control Card
-              SkySurfaceCard(
-                showTopAccent: true,
-                padding: const EdgeInsets.all(15),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    FilledButton.icon(
-                      onPressed: _isAnalyzing ? null : _runAiAnalysis,
-                      icon: _isAnalyzing
-                          ? const SizedBox(
-                              width: 16,
-                              height: 16,
-                              child: CircularProgressIndicator(
-                                strokeWidth: 2,
-                                color: Colors.white,
-                              ),
-                            )
-                          : Icon(
+              Builder(
+                builder: (context) {
+                  final isReadOnlyAi = widget.controller.isFamilyMode ||
+                      widget.controller.isViewingSharedRoster;
+                  return Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Padding(
+                        padding: const EdgeInsets.symmetric(horizontal: 4),
+                        child: Row(
+                          children: [
+                            Icon(
                               Icons.auto_awesome_rounded,
                               size: 18,
-                              color: sky.accentSoft,
+                              color: sky.accentBrand,
                             ),
-                      label: Text(
-                        _isAnalyzing
-                            ? 'AI 分析中...'
-                            : hasAiApplied
-                                ? '重新分析本月班表'
-                                : '開始分析',
+                            const SizedBox(width: 6),
+                            Text(
+                              'AI 班表分析',
+                              style: theme.textTheme.titleMedium?.copyWith(
+                                fontWeight: FontWeight.w700,
+                              ),
+                            ),
+                            const Spacer(),
+                            if (hasAiApplied &&
+                                cachedAi.formattedAnalyzedAt.isNotEmpty)
+                              Text(
+                                isReadOnlyAi
+                                    ? '雲端同步 · ${cachedAi.formattedAnalyzedAt}'
+                                    : '更新於 ${cachedAi.formattedAnalyzedAt}',
+                                style: theme.textTheme.labelSmall?.copyWith(
+                                  color: sky.mutedText,
+                                  fontFeatures: const [
+                                    FontFeature.tabularFigures(),
+                                  ],
+                                ),
+                              ),
+                          ],
+                        ),
                       ),
-                      style: FilledButton.styleFrom(
-                        minimumSize: const Size.fromHeight(44),
-                      ),
-                    ),
-                    const SizedBox(height: 8),
-                    Text(
-                      hasApiKey
-                          ? '依 Google 資料查核已執飛準點率與機型時數，並查詢未執飛航班當日天氣與穿衣建議（各月份分析結果將自動保留）。'
-                          : AiAnalysisService.missingApiKeyMessage,
-                      style: theme.textTheme.bodySmall?.copyWith(
-                        color: sky.mutedText,
-                      ),
-                    ),
-                    if (_aiError != null) ...[
                       const SizedBox(height: 10),
-                      Text(
-                        '分析失敗：$_aiError',
-                        style: TextStyle(color: theme.colorScheme.error),
-                      ),
+                      if (!isReadOnlyAi) ...[
+                        // AI Control Card (Crew mode only)
+                        SkySurfaceCard(
+                          showTopAccent: true,
+                          padding: const EdgeInsets.all(15),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              FilledButton.icon(
+                                onPressed: _isAnalyzing ? null : _runAiAnalysis,
+                                icon: _isAnalyzing
+                                    ? const SizedBox(
+                                        width: 16,
+                                        height: 16,
+                                        child: CircularProgressIndicator(
+                                          strokeWidth: 2,
+                                          color: Colors.white,
+                                        ),
+                                      )
+                                    : Icon(
+                                        Icons.auto_awesome_rounded,
+                                        size: 18,
+                                        color: sky.accentSoft,
+                                      ),
+                                label: Text(
+                                  _isAnalyzing
+                                      ? 'AI 分析中...'
+                                      : hasAiApplied
+                                          ? '重新分析本月班表'
+                                          : '開始分析',
+                                ),
+                                style: FilledButton.styleFrom(
+                                  minimumSize: const Size.fromHeight(44),
+                                ),
+                              ),
+                              const SizedBox(height: 8),
+                              Text(
+                                hasApiKey
+                                    ? '依 Google 資料查核已執飛準點率與機型時數，並查詢未執飛航班當日天氣與穿衣建議（分析結果會自動保留並同步至雲端供親友查看）。'
+                                    : AiAnalysisService.missingApiKeyMessage,
+                                style: theme.textTheme.bodySmall?.copyWith(
+                                  color: sky.mutedText,
+                                ),
+                              ),
+                              if (_aiError != null) ...[
+                                const SizedBox(height: 10),
+                                Text(
+                                  '分析失敗：$_aiError',
+                                  style:
+                                      TextStyle(color: theme.colorScheme.error),
+                                ),
+                              ],
+                            ],
+                          ),
+                        ),
+                      ] else if (!hasAiApplied) ...[
+                        // Family / Shared mode read-only empty state (Option B)
+                        SkySurfaceCard(
+                          padding: const EdgeInsets.all(15),
+                          color: sky.surfaceTint,
+                          child: Row(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Icon(
+                                Icons.cloud_sync_outlined,
+                                size: 18,
+                                color: sky.accentBrand,
+                              ),
+                              const SizedBox(width: 8),
+                              Expanded(
+                                child: Text(
+                                  '組員尚未分享本月 AI 分析報告，待組員執行分析並同步後即可於此查看。',
+                                  style: theme.textTheme.bodySmall?.copyWith(
+                                    color: sky.mutedText,
+                                    height: 1.45,
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ],
+                      if (hasAiApplied) ...[
+                        SizedBox(height: isReadOnlyAi ? 0 : 12),
+                        // AI Card 1: 本月已執飛航班
+                        _buildCompletedFlightsCard(theme, sky, cachedAi),
+                        const SizedBox(height: 12),
+                        // AI Card 2: 本月未執飛航班
+                        _buildUpcomingFlightsCard(theme, sky, cachedAi),
+                      ],
                     ],
-                  ],
-                ),
+                  );
+                },
               ),
-
-              if (hasAiApplied) ...[
-                const SizedBox(height: 12),
-                // AI Card 1: 本月已執飛航班
-                _buildCompletedFlightsCard(theme, sky, cachedAi),
-                const SizedBox(height: 12),
-                // AI Card 2: 本月未執飛航班
-                _buildUpcomingFlightsCard(theme, sky, cachedAi),
-              ],
             ],
           ),
         );
