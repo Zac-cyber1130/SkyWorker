@@ -56,11 +56,10 @@
 
 ## 5. SkyStar Crew 吉祥物素材與散落規則
 
-所有素材放置於 `assets/mascots/`（去背透明 PNG）：
-- `assets/mascots/star_captain.png`（機長星星：機長帽＋飛行日誌）
-- `assets/mascots/star_cabin_crew.png`（空服員星星：絲巾＋登機箱）
-- `assets/mascots/star_engineer.png`（機工長星星：抗噪耳麥＋反光背心＋扳手／指揮棒）
-- `assets/mascots/star_day_off.png`（休假星星：雲朵墨鏡喝飲料）
+所有素材放置於 `assets/mascots/`（去背透明 PNG，共 12 款日常角色）：
+- `star_captain.png`（機長星星）、`star_cabin_crew.png`（空服員星星）、`star_engineer.png`（機工長星星）、`star_day_off.png`（休假星星）
+- `star_playful_wink.png`（俏皮眨眼）、`star_hard_work.png`（努力核對班表）、`star_coffee_fuel.png`（咖啡續命）、`star_yay_cheer.png`（元氣歡呼）
+- `star_dizzy_jetlag.png`（昏頭轉向／時差）、`star_rushing.png`（趕班狂奔）、`star_sleepy_standby.png`（愛睏待命）、`star_peeking_hi.png`（探頭打招呼）
 
 **隨機散落原則**：
 - 透過 `SkyMascotSticker` 共用元件呈現，提供 `seed` 或依情境自動挑選：

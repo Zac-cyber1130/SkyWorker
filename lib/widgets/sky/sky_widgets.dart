@@ -4,12 +4,21 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../theme/app_theme.dart';
 
-/// The four SkyStar Crew aviation personas that scatter naturally across screens.
+/// The twelve SkyStar Crew aviation personas and daily poses that scatter
+/// naturally across screens.
 enum SkyMascotRole {
   captain,
   cabinCrew,
   engineer,
   dayOff,
+  playfulWink,
+  hardWork,
+  coffeeFuel,
+  yayCheer,
+  dizzyJetLag,
+  rushing,
+  sleepyStandby,
+  peekingHi,
 }
 
 extension SkyMascotRoleX on SkyMascotRole {
@@ -18,6 +27,14 @@ extension SkyMascotRoleX on SkyMascotRole {
         SkyMascotRole.cabinCrew => 'assets/mascots/star_cabin_crew.png',
         SkyMascotRole.engineer => 'assets/mascots/star_engineer.png',
         SkyMascotRole.dayOff => 'assets/mascots/star_day_off.png',
+        SkyMascotRole.playfulWink => 'assets/mascots/star_playful_wink.png',
+        SkyMascotRole.hardWork => 'assets/mascots/star_hard_work.png',
+        SkyMascotRole.coffeeFuel => 'assets/mascots/star_coffee_fuel.png',
+        SkyMascotRole.yayCheer => 'assets/mascots/star_yay_cheer.png',
+        SkyMascotRole.dizzyJetLag => 'assets/mascots/star_dizzy_jetlag.png',
+        SkyMascotRole.rushing => 'assets/mascots/star_rushing.png',
+        SkyMascotRole.sleepyStandby => 'assets/mascots/star_sleepy_standby.png',
+        SkyMascotRole.peekingHi => 'assets/mascots/star_peeking_hi.png',
       };
 }
 

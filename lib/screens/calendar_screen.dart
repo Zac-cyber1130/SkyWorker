@@ -820,17 +820,45 @@ class _CalendarScreenState extends State<CalendarScreen> {
     }
 
     final Widget? stub = showMascotStub
-        ? (isOff
-            ? const SkyMascotSticker(role: SkyMascotRole.dayOff, size: 64)
-            : SkyMascotSticker.random(
-                seed: mascotSeed,
-                size: 64,
-                pool: const [
-                  SkyMascotRole.captain,
-                  SkyMascotRole.cabinCrew,
-                  SkyMascotRole.engineer,
-                ],
-              ))
+        ? SkyMascotSticker.random(
+            seed: mascotSeed,
+            size: 64,
+            pool: isOff
+                ? const [
+                    SkyMascotRole.dayOff,
+                    SkyMascotRole.yayCheer,
+                    SkyMascotRole.peekingHi,
+                    SkyMascotRole.playfulWink,
+                  ]
+                : isDuty
+                    ? const [
+                        SkyMascotRole.sleepyStandby,
+                        SkyMascotRole.coffeeFuel,
+                        SkyMascotRole.hardWork,
+                        SkyMascotRole.engineer,
+                        SkyMascotRole.dizzyJetLag,
+                      ]
+                    : isLayover
+                        ? const [
+                            SkyMascotRole.cabinCrew,
+                            SkyMascotRole.dayOff,
+                            SkyMascotRole.dizzyJetLag,
+                            SkyMascotRole.playfulWink,
+                            SkyMascotRole.coffeeFuel,
+                          ]
+                        : const [
+                            SkyMascotRole.captain,
+                            SkyMascotRole.cabinCrew,
+                            SkyMascotRole.engineer,
+                            SkyMascotRole.playfulWink,
+                            SkyMascotRole.hardWork,
+                            SkyMascotRole.coffeeFuel,
+                            SkyMascotRole.yayCheer,
+                            SkyMascotRole.dizzyJetLag,
+                            SkyMascotRole.rushing,
+                            SkyMascotRole.peekingHi,
+                          ],
+          )
         : null;
 
     final displayTitle = _compactEventTitle(event);
