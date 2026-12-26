@@ -335,7 +335,7 @@ class _CalendarScreenState extends State<CalendarScreen> {
                           sky,
                           dayEvents[index],
                           readOnly: isShared || isFamily,
-                          showMascotStub: index == 0,
+                          showMascotStub: true,
                           mascotSeed: _selectedDate.day +
                               _selectedDate.month * 31 +
                               index,
@@ -821,10 +821,10 @@ class _CalendarScreenState extends State<CalendarScreen> {
 
     final Widget? stub = showMascotStub
         ? (isOff
-            ? const SkyMascotSticker(role: SkyMascotRole.dayOff, size: 68)
+            ? const SkyMascotSticker(role: SkyMascotRole.dayOff, size: 64)
             : SkyMascotSticker.random(
                 seed: mascotSeed,
-                size: 68,
+                size: 64,
                 pool: const [
                   SkyMascotRole.captain,
                   SkyMascotRole.cabinCrew,
@@ -834,10 +834,15 @@ class _CalendarScreenState extends State<CalendarScreen> {
         : null;
 
     final displayTitle = _compactEventTitle(event);
+    final noteSegments = event.notes
+        .split(RegExp(r'[｜|]'))
+        .map((s) => s.trim())
+        .where((s) => s.isNotEmpty)
+        .toList();
 
     return SkyBoardingPassCard(
       accentColor: isOff ? sky.dayOffFg.withValues(alpha: 0.7) : sky.accentBrand,
-      stubWidth: 86,
+      stubWidth: 78,
       stubContent: stub,
       mainContent: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -845,20 +850,22 @@ class _CalendarScreenState extends State<CalendarScreen> {
           Row(
             crossAxisAlignment: CrossAxisAlignment.center,
             children: [
-              Flexible(
-                child: SkyStatusPill(
-                  label: event.code,
-                  backgroundColor: pillBg,
-                  foregroundColor: pillFg,
-                  icon: pillIcon,
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 9,
-                    vertical: 4,
+              Expanded(
+                child: Align(
+                  alignment: Alignment.centerLeft,
+                  child: SkyStatusPill(
+                    label: event.code,
+                    backgroundColor: pillBg,
+                    foregroundColor: pillFg,
+                    icon: pillIcon,
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 11,
+                      vertical: 4.5,
+                    ),
+                    fontSize: 12,
                   ),
-                  fontSize: 11.5,
                 ),
               ),
-              const Spacer(),
               if (!readOnly) ...[
                 IconButton(
                   tooltip: '編輯',
@@ -916,11 +923,15 @@ class _CalendarScreenState extends State<CalendarScreen> {
               label: event.terminalGateSummary,
             ),
           ],
-          if (event.notes.isNotEmpty) ...[
-            const SizedBox(height: 7),
+          for (var i = 0; i < noteSegments.length; i++) ...[
+            const SizedBox(height: 6),
             _InfoPill(
-              icon: Icons.notes_rounded,
-              label: event.notes,
+              icon: noteSegments[i].startsWith('機型')
+                  ? Icons.airplanemode_active_rounded
+                  : noteSegments.length > 1
+                      ? Icons.place_outlined
+                      : Icons.notes_rounded,
+              label: noteSegments[i],
             ),
           ],
         ],

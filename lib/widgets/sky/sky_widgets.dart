@@ -146,8 +146,8 @@ class SkyBoardingPassCard extends StatelessWidget {
     super.key,
     required this.mainContent,
     this.stubContent,
-    this.stubWidth = 92,
-    this.padding = const EdgeInsets.fromLTRB(16, 14, 14, 14),
+    this.stubWidth = 82,
+    this.padding = const EdgeInsets.fromLTRB(16, 14, 10, 14),
     this.showTopStrip = true,
     this.accentColor,
   });
@@ -194,7 +194,7 @@ class SkyBoardingPassCard extends StatelessWidget {
                   ),
                   if (stubContent != null) ...[
                     SizedBox(
-                      width: 14,
+                      width: 12,
                       child: CustomPaint(
                         painter: _BoardingPassTearLinePainter(
                           dashColor: sky.borderSubtle,
@@ -206,7 +206,7 @@ class SkyBoardingPassCard extends StatelessWidget {
                       width: stubWidth,
                       color: sky.surfaceTint,
                       padding: const EdgeInsets.symmetric(
-                        horizontal: 8,
+                        horizontal: 6,
                         vertical: 10,
                       ),
                       alignment: Alignment.center,
@@ -277,8 +277,8 @@ class SkyStatusPill extends StatelessWidget {
     required this.backgroundColor,
     required this.foregroundColor,
     this.icon,
-    this.padding = const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-    this.fontSize = 11,
+    this.padding = const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+    this.fontSize = 11.5,
   });
 
   @override
@@ -294,11 +294,14 @@ class SkyStatusPill extends StatelessWidget {
         children: [
           if (icon != null) ...[
             Icon(icon, size: fontSize + 1.5, color: foregroundColor),
-            const SizedBox(width: 3),
+            const SizedBox(width: 4),
           ],
           Flexible(
             child: Text(
               label,
+              maxLines: 1,
+              softWrap: false,
+              overflow: TextOverflow.ellipsis,
               style: TextStyle(
                 fontSize: fontSize,
                 fontWeight: FontWeight.w700,

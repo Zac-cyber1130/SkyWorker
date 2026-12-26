@@ -211,7 +211,7 @@ class _FlightStatsScreenState extends State<FlightStatsScreen> {
                             SkyStatusPill(
                               label: _aiResult!.usedGoogleSearch
                                   ? '聯網查核完成'
-                                  : 'AI 已更新',
+                                  : '標準 AI 分析完成',
                               backgroundColor: sky.accentSoft,
                               foregroundColor: sky.accentBrand,
                               icon: Icons.verified_rounded,

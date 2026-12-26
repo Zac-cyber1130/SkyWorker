@@ -862,6 +862,141 @@ void main() {
         contains('免費額度'),
       );
     });
+
+    test(
+        'falls back to standard non-Search analysis when Google Search grounding returns HTTP 429',
+        () async {
+      final mockClient = MockClient((request) async {
+        if (request.method == 'GET' && request.url.path == '/v1beta/models') {
+          return http.Response(jsonEncode({'models': []}), 200);
+        }
+        final bodyMap = jsonDecode(request.body) as Map<String, dynamic>;
+        final hasSearchTool = bodyMap.containsKey('tools');
+        if (hasSearchTool) {
+          return http.Response(
+            jsonEncode({
+              'error': {'message': 'Google Search grounding quota exceeded'},
+            }),
+            429,
+          );
+        }
+        return http.Response(
+          jsonEncode({
+            'candidates': [
+              {
+                'content': {
+                  'parts': [
+                    {
+                      'text': jsonEncode({
+                        'totalFlightMinutes': 360,
+                        'completedFlightMinutes': 180,
+                        'delaySummary': '標準模式估算完成',
+                        'weatherClothingAdvice': '建議依季節攜帶保暖外套',
+                        'aircraftMinutes': {'A330-900neo': 360},
+                        'summaryText': '標準 AI 分析報告',
+                      }),
+                    }
+                  ],
+                },
+              }
+            ],
+          }),
+          200,
+          headers: {'content-type': 'application/json; charset=utf-8'},
+        );
+      });
+
+      final result = await AiAnalysisService.analyzeMonth(
+        year: 2026,
+        month: 12,
+        referenceDate: DateTime(2026, 12, 25),
+        monthEvents: const [
+          CalendarEvent(
+            dateKey: '2026-12-23',
+            code: 'JX822',
+            title: '星宇航空 JX 822 (TPE → KIX)',
+            origin: 'TPE',
+            destination: 'KIX',
+            duration: '2小時30分鐘',
+          ),
+        ],
+        apiKey: 'test-api-key',
+        httpClient: mockClient,
+      );
+
+      expect(result.usedGemini, isTrue);
+      expect(result.usedGoogleSearch, isFalse);
+      expect(result.stats.totalFlightMinutes, 360);
+      expect(result.summaryText, contains('標準 AI 分析報告'));
+    });
+
+    testWidgets(
+        'renders uniform boarding passes with mascots, split aircraft/route notes, and two-line crew email',
+        (WidgetTester tester) async {
+      final db = LocalDatabase(customDbPath: inMemoryDatabasePath);
+      final controller = RosterController(database: db);
+      addTearDown(() async {
+        await tester.runAsync(() => db.close());
+        controller.dispose();
+      });
+
+      final todayKey = CalendarEvent.formatDateKey(DateTime.now());
+      await tester.runAsync(() async {
+        await db.setSetting('app_mode', 'crew');
+        await db.setSetting('owner_email', 'bazooka0109@gmail.com');
+        await db.importCalendarEvents(
+          [
+            CalendarEvent(
+              dateKey: todayKey,
+              code: 'JX822',
+              title: '星宇航空 JX 822 (TPE → KIX)',
+              origin: 'TPE',
+              destination: 'KIX',
+              startTime: '09:20',
+              endTime: '12:50',
+              duration: '2小時30分鐘',
+              notes: '機型：A330-900neo｜臺北市飛往大阪市（去程）',
+            ),
+            CalendarEvent(
+              dateKey: todayKey,
+              code: 'JX823',
+              title: '星宇航空 JX 823 (KIX → TPE)',
+              origin: 'KIX',
+              destination: 'TPE',
+              startTime: '14:00',
+              endTime: '16:20',
+              duration: '3小時20分鐘',
+              notes: '機型：A330-900neo｜大阪市飛往臺北市（回程）',
+            ),
+          ],
+          conflictMode: ImportConflictMode.overwrite,
+        );
+        await controller.initialize();
+      });
+
+      await tester.pumpWidget(
+        MediaQuery(
+          data: const MediaQueryData(size: Size(390, 844)),
+          child: FlightRosterSyncApp(controller: controller),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      // Scroll down to view both boarding passes
+      await tester.drag(find.byType(CustomScrollView), const Offset(0, -360));
+      await tester.pumpAndSettle();
+
+      // Split aircraft and route notes onto separate Text widgets
+      expect(find.text('機型：A330-900neo'), findsNWidgets(2));
+      expect(find.text('臺北市飛往大阪市（去程）'), findsOneWidget);
+      expect(find.text('大阪市飛往臺北市（回程）'), findsOneWidget);
+
+      // Navigate to Settings tab -> check two-line split crew email
+      await tester.tap(find.text('設定'));
+      await tester.pumpAndSettle();
+      expect(find.text('bazooka0109'), findsOneWidget);
+      expect(find.text('@gmail.com'), findsOneWidget);
+    });
   });
 
   group('Plan C: High-Speed Hybrid OCR (Offline Two-Pass + Gemini Vision)', () {

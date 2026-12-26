@@ -210,14 +210,16 @@ class AiAnalysisService {
     return hours * 60 + mins;
   }
 
-  /// Active Gemini models tried in order (fastest/lowest-cost general models first).
-  /// If all static candidates return HTTP 404 (e.g., future model retirements),
-  /// [analyzeMonth] automatically queries `/v1beta/models` to discover an active
-  /// `generateContent` model for the user's API key.
+  /// Active Gemini models tried in order (most reliable free-tier models first).
+  /// If static candidates return HTTP 404/429/503, [analyzeMonth] automatically
+  /// queries `/v1beta/models` to discover additional active `generateContent`
+  /// models for the user's API key, and falls back from Google Search grounding
+  /// to standard analysis when Search grounding quota is exhausted.
   static const List<String> defaultCandidateModels = [
-    'gemini-3.5-flash-lite',
-    'gemini-helium',
+    'gemini-2.5-flash',
     'gemini-2.5-flash-lite',
+    'gemini-2.0-flash-lite',
+    'gemini-3.5-flash-lite',
   ];
 
   /// Analyzes the monthly roster using Google Gemini API with Google Search
@@ -436,10 +438,29 @@ $upcomingLines
       },
     });
 
-    final tried = <String>{};
+    final triedGrounded = <String>{};
+    final grounded404 = <String>{};
+    final retryableModels = <String>[];
     http.Response? lastResponse;
 
-    Future<({http.Response response, bool usedGoogleSearch})?> tryModel(
+    bool isAuthFailure(http.Response resp) {
+      if (resp.statusCode == 401 || resp.statusCode == 403) return true;
+      if (resp.statusCode == 400 &&
+          resp.body.toLowerCase().contains('api key')) {
+        return true;
+      }
+      return false;
+    }
+
+    bool isSearchToolRejection(http.Response resp) {
+      if (resp.statusCode != 400) return false;
+      final lower = resp.body.toLowerCase();
+      return lower.contains('google_search') ||
+          lower.contains('search') ||
+          lower.contains('tool');
+    }
+
+    Future<({http.Response response, bool usedGoogleSearch})?> tryGroundedModel(
       String model,
     ) async {
       final resp = await _postGenerateContent(
@@ -452,14 +473,17 @@ $upcomingLines
         return (response: resp, usedGoogleSearch: true);
       }
       lastResponse = resp;
-      if (resp.statusCode == 404) return null;
+      if (isAuthFailure(resp)) {
+        throw Exception(formatApiError(resp.statusCode, resp.body));
+      }
+      if (resp.statusCode == 404) {
+        grounded404.add(model);
+        return null;
+      }
 
       // If a model/plan rejects google_search tool with HTTP 400, gracefully
       // retry the same model without tools so analysis still succeeds.
-      if (resp.statusCode == 400 &&
-          (resp.body.toLowerCase().contains('google_search') ||
-              resp.body.toLowerCase().contains('search') ||
-              resp.body.toLowerCase().contains('tool'))) {
+      if (isSearchToolRejection(resp)) {
         final plainResp = await _postGenerateContent(
           client: client,
           apiKey: apiKey,
@@ -470,30 +494,86 @@ $upcomingLines
           return (response: plainResp, usedGoogleSearch: false);
         }
         lastResponse = plainResp;
-        if (plainResp.statusCode == 404) return null;
+        if (isAuthFailure(plainResp)) {
+          throw Exception(formatApiError(plainResp.statusCode, plainResp.body));
+        }
+        if (plainResp.statusCode == 404) {
+          grounded404.add(model);
+          return null;
+        }
+        if (plainResp.statusCode == 429 ||
+            plainResp.statusCode == 500 ||
+            plainResp.statusCode == 503) {
+          return null;
+        }
         throw Exception(formatApiError(plainResp.statusCode, plainResp.body));
+      }
+
+      // On HTTP 429 (quota/rate limit) or 500/503 (transient overload), rotate
+      // to the next candidate model and remember this model for non-search fallback.
+      if (resp.statusCode == 429 ||
+          resp.statusCode == 500 ||
+          resp.statusCode == 503) {
+        if (!retryableModels.contains(model)) {
+          retryableModels.add(model);
+        }
+        return null;
       }
 
       throw Exception(formatApiError(resp.statusCode, resp.body));
     }
 
+    // Pass 1A: Try static candidate models with Google Search grounding.
     for (final model in defaultCandidateModels) {
-      tried.add(model);
-      final hit = await tryModel(model);
+      triedGrounded.add(model);
+      final hit = await tryGroundedModel(model);
       if (hit != null) return hit;
     }
 
-    // All static candidate models returned 404: query /v1beta/models to find
-    // an active generateContent-capable text model for this API key.
+    // Pass 1B: Query /v1beta/models to discover additional active models for
+    // this API key (handles both retired 404 models and free-tier 429 models).
     final discovered = await _discoverAvailableModels(
       client: client,
       apiKey: apiKey,
     );
+    var discoveredTried = 0;
     for (final model in discovered) {
-      if (tried.contains(model)) continue;
-      tried.add(model);
-      final hit = await tryModel(model);
+      if (triedGrounded.contains(model)) continue;
+      if (discoveredTried >= 4) break;
+      triedGrounded.add(model);
+      discoveredTried++;
+      final hit = await tryGroundedModel(model);
       if (hit != null) return hit;
+    }
+
+    // Pass 2: If Search Grounding hit 429/503 quota limits across models,
+    // gracefully degrade to standard JSON Gemini analysis (without google_search
+    // tool, which has a much higher free-tier allowance).
+    if (retryableModels.isNotEmpty) {
+      final plainCandidates = <String>[
+        ...retryableModels,
+        ...discovered.where(
+          (m) => !grounded404.contains(m) && !retryableModels.contains(m),
+        ),
+      ];
+      var plainTried = 0;
+      for (final model in plainCandidates) {
+        if (plainTried >= 4) break;
+        plainTried++;
+        final plainResp = await _postGenerateContent(
+          client: client,
+          apiKey: apiKey,
+          model: model,
+          payload: fallbackJsonPayload,
+        );
+        if (plainResp.statusCode == 200) {
+          return (response: plainResp, usedGoogleSearch: false);
+        }
+        lastResponse = plainResp;
+        if (isAuthFailure(plainResp)) {
+          throw Exception(formatApiError(plainResp.statusCode, plainResp.body));
+        }
+      }
     }
 
     final status = lastResponse?.statusCode ?? 404;

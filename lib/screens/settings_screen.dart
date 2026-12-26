@@ -62,16 +62,7 @@ class SettingsScreen extends StatelessWidget {
                           : Icons.flight_takeoff_rounded,
                     ),
                     const SizedBox(height: 10),
-                    Text(
-                      controller.isFamilyMode
-                          ? '已訂閱 ${controller.subscriptions.length} 位組員'
-                          : controller.isEmailVerified
-                              ? controller.ownerEmail
-                              : '匿名使用中',
-                      style: theme.textTheme.titleMedium?.copyWith(
-                        fontWeight: FontWeight.w700,
-                      ),
-                    ),
+                    _buildProfileIdentity(theme, sky),
                     const SizedBox(height: 6),
                     if (!controller.isFamilyMode)
                       InkWell(
@@ -249,6 +240,75 @@ class SettingsScreen extends StatelessWidget {
           ),
         );
       },
+    );
+  }
+
+  Widget _buildProfileIdentity(ThemeData theme, SkyThemeExtension sky) {
+    if (controller.isFamilyMode) {
+      return Text(
+        '已訂閱 ${controller.subscriptions.length} 位組員',
+        style: theme.textTheme.titleMedium?.copyWith(
+          fontWeight: FontWeight.w700,
+        ),
+      );
+    }
+    if (!controller.isEmailVerified) {
+      return Text(
+        '匿名使用中',
+        style: theme.textTheme.titleMedium?.copyWith(
+          fontWeight: FontWeight.w700,
+        ),
+      );
+    }
+
+    final email = controller.ownerEmail.trim();
+    final atIndex = email.indexOf('@');
+    if (atIndex <= 0 || atIndex >= email.length - 1) {
+      return Text(
+        email,
+        style: theme.textTheme.titleMedium?.copyWith(
+          fontWeight: FontWeight.w700,
+        ),
+      );
+    }
+
+    final localPart = email.substring(0, atIndex);
+    final domainPart = email.substring(atIndex);
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Align(
+          alignment: Alignment.centerLeft,
+          child: FittedBox(
+            fit: BoxFit.scaleDown,
+            alignment: Alignment.centerLeft,
+            child: Text(
+              localPart,
+              maxLines: 1,
+              style: theme.textTheme.titleMedium?.copyWith(
+                fontWeight: FontWeight.w700,
+              ),
+            ),
+          ),
+        ),
+        const SizedBox(height: 1),
+        Align(
+          alignment: Alignment.centerRight,
+          child: FittedBox(
+            fit: BoxFit.scaleDown,
+            alignment: Alignment.centerRight,
+            child: Text(
+              domainPart,
+              maxLines: 1,
+              style: theme.textTheme.bodyMedium?.copyWith(
+                color: sky.mutedText,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+          ),
+        ),
+      ],
     );
   }
 
