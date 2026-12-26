@@ -39,7 +39,20 @@ jobs:
           flutter test
 
       - name: Build Flutter Web
-        run: flutter build web --release --base-href "/${{ github.event.repository.name }}/"
+        env:
+          WEB_ACCESS_PASSCODE: ${{ secrets.WEB_ACCESS_PASSCODE }}
+        run: |
+          WEB_ACCESS_HASH="$(python3 -c 'import hashlib, os; p = os.environ.get("WEB_ACCESS_PASSCODE", "").strip(); print(hashlib.sha256(p.encode("utf-8")).hexdigest() if p else "")')"
+          if [ -n "$WEB_ACCESS_HASH" ]; then
+            echo "WEB_ACCESS_PASSCODE secret detected; enabling first-visit Web passcode gate."
+            flutter build web --release \
+              --base-href "/${{ github.event.repository.name }}/" \
+              --dart-define="WEB_ACCESS_HASH=$WEB_ACCESS_HASH"
+          else
+            echo "WEB_ACCESS_PASSCODE secret not set; building Web without passcode gate."
+            flutter build web --release \
+              --base-href "/${{ github.event.repository.name }}/"
+          fi
 
       - name: Configure Pages
         uses: actions/configure-pages@v5

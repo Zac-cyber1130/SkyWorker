@@ -104,6 +104,9 @@ class RosterController extends ChangeNotifier {
   bool _isSyncingSubscriptions = false;
   bool get isSyncingSubscriptions => _isSyncingSubscriptions;
 
+  bool _isWebAccessUnlocked = false;
+  bool get isWebAccessUnlocked => _isWebAccessUnlocked;
+
   bool get isFirebaseReady => _cloudSync.isFirebaseReady;
   bool get hasRemoteBackend => _cloudSync.hasRemoteBackend;
   bool get isEmailVerified =>
@@ -170,6 +173,7 @@ class RosterController extends ChangeNotifier {
     _ownerEmail = settings['owner_email'] ?? _cloudSync.currentUserEmail ?? '';
     _autoCloudSync = (settings['auto_cloud_sync'] ?? '1') == '1';
     _lastPublishedAt = settings['last_published_at'] ?? '';
+    _isWebAccessUnlocked = (settings['web_access_unlocked'] ?? '0') == '1';
 
     // Load Gemini API key from encrypted flutter_secure_storage and migrate/wipe
     // any legacy plaintext copy from SQLite / localStorage.
@@ -934,6 +938,15 @@ class RosterController extends ChangeNotifier {
     _rebuildEventIndex();
     _safeNotify();
     await _autoSyncIfEnabled();
+  }
+
+  /// Persists that this browser has completed the one-time Web access passcode
+  /// check (Option B: remains unlocked even after future passcode rotations).
+  Future<void> markWebAccessUnlocked() async {
+    if (_isWebAccessUnlocked) return;
+    _isWebAccessUnlocked = true;
+    await _db.setSetting('web_access_unlocked', '1');
+    _safeNotify();
   }
 
   @override

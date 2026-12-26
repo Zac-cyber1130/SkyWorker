@@ -2,20 +2,27 @@ import 'package:flutter/foundation.dart'
     show TargetPlatform, defaultTargetPlatform, kIsWeb;
 import 'package:material_ui/material_ui.dart';
 
+import '../services/web_access_gate.dart';
 import '../state/roster_controller.dart';
 import '../theme/app_theme.dart';
+import '../utils/web_theme_sync.dart';
 import '../widgets/sky/sky_widgets.dart';
 import 'calendar_screen.dart';
 import 'flight_stats_screen.dart';
 import 'onboarding_screen.dart';
 import 'settings_screen.dart';
+import 'web_access_gate_screen.dart';
 
 class HomeShell extends StatefulWidget {
   final RosterController controller;
+  final String? webAccessHashOverride;
+  final bool forceWebAccessGateForTest;
 
   const HomeShell({
     super.key,
     required this.controller,
+    this.webAccessHashOverride,
+    this.forceWebAccessGateForTest = false,
   });
 
   @override
@@ -33,6 +40,7 @@ class _HomeShellState extends State<HomeShell> {
   @override
   Widget build(BuildContext context) {
     final sky = context.sky;
+    syncWebSurfaceColor(sky.canvasBg);
     return ListenableBuilder(
       listenable: widget.controller,
       builder: (context, _) {
@@ -66,16 +74,28 @@ class _HomeShellState extends State<HomeShell> {
           );
         }
 
+        if (WebAccessGate.isGateRequired(
+          isAlreadyUnlocked: widget.controller.isWebAccessUnlocked,
+          isWeb: widget.forceWebAccessGateForTest || kIsWeb,
+          expectedHash: widget.webAccessHashOverride,
+        )) {
+          return WebAccessGateScreen(
+            onUnlocked: widget.controller.markWebAccessUnlocked,
+            expectedHashOverride: widget.webAccessHashOverride,
+          );
+        }
+
         if (widget.controller.needsOnboarding) {
           return OnboardingScreen(controller: widget.controller);
         }
 
         final rawBottomInset = MediaQuery.paddingOf(context).bottom;
-        final isIos = !kIsWeb && defaultTargetPlatform == TargetPlatform.iOS;
-        // On iOS (home indicator ~34pt), keep a slim ~12pt clearance; on Android
-        // preserve the full system navigation bar height so 3-button bars never overlap.
-        final bottomInset = isIos && rawBottomInset > 14
-            ? (rawBottomInset - 20).clamp(10.0, 18.0)
+        final isIosLike = defaultTargetPlatform == TargetPlatform.iOS;
+        // On iOS (both native and Safari/PWA Web, where home indicator is ~34pt),
+        // keep a slim ~10–14pt clearance; on Android preserve the full system
+        // navigation bar height so 3-button bars never overlap.
+        final bottomInset = isIosLike && rawBottomInset > 14
+            ? (rawBottomInset - 20).clamp(8.0, 14.0)
             : rawBottomInset;
 
         return Scaffold(
@@ -97,7 +117,12 @@ class _HomeShellState extends State<HomeShell> {
           bottomNavigationBar: ColoredBox(
             color: sky.canvasBg,
             child: Padding(
-              padding: EdgeInsets.fromLTRB(16, 4, 16, bottomInset + 6),
+              padding: EdgeInsets.fromLTRB(
+                16,
+                4,
+                16,
+                bottomInset + (kIsWeb ? 4 : 6),
+              ),
               child: Container(
                 decoration: BoxDecoration(
                   color: sky.surfaceCard,
