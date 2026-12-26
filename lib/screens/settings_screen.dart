@@ -1299,7 +1299,7 @@ class SettingsScreen extends StatelessWidget {
             ),
             const SizedBox(width: 10),
             const Expanded(
-              child: Text('飛行班表小幫手'),
+              child: Text('SkyWorker'),
             ),
           ],
         ),
@@ -1308,7 +1308,7 @@ class SettingsScreen extends StatelessWidget {
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              const Text('FlightRoster Sync · v1.7.0'),
+              const Text('SkyWorker · v1.7.0'),
               const SizedBox(height: 8),
               const Text('• 離線本機代碼資料庫版本：${LocalDatabase.bundledCodesVersion}'),
               const Text('• 支援星宇月曆截圖 OCR 與內建行事曆管理'),
@@ -1364,7 +1364,7 @@ class SettingsScreen extends StatelessWidget {
             onPressed: () {
               showLicensePage(
                 context: context,
-                applicationName: '飛行班表小幫手',
+                applicationName: 'SkyWorker',
                 applicationVersion: 'v1.7.0',
                 applicationLegalese: 'Tesseract OCR: Apache License 2.0 (see licenses/THIRD_PARTY_LICENSES.txt)',
               );

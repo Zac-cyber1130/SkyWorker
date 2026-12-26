@@ -20,7 +20,6 @@ class FlightStatsScreen extends StatefulWidget {
 class _FlightStatsScreenState extends State<FlightStatsScreen> {
   late DateTime _focusedMonth;
   bool _isAnalyzing = false;
-  AiAnalysisResult? _aiResult;
   String? _aiError;
 
   @override
@@ -37,23 +36,19 @@ class _FlightStatsScreenState extends State<FlightStatsScreen> {
         _focusedMonth.month + delta,
         1,
       );
-      _aiResult = null;
       _aiError = null;
     });
   }
 
   Future<void> _runAiAnalysis() async {
+    final targetYear = _focusedMonth.year;
+    final targetMonth = _focusedMonth.month;
     setState(() {
       _isAnalyzing = true;
       _aiError = null;
     });
     try {
-      final result = await widget.controller.analyzeMonth(
-        _focusedMonth.year,
-        _focusedMonth.month,
-      );
-      if (!mounted) return;
-      setState(() => _aiResult = result);
+      await widget.controller.analyzeMonth(targetYear, targetMonth);
     } catch (e) {
       if (!mounted) return;
       final msg = e.toString().replaceFirst(RegExp(r'^Exception:\s*'), '');
@@ -80,9 +75,12 @@ class _FlightStatsScreenState extends State<FlightStatsScreen> {
           month: _focusedMonth.month,
           monthEvents: monthEvents,
         );
-        // When Gemini AI analysis has succeeded, overwrite top stats with AI results
-        final hasAiApplied = _aiResult != null && _aiResult!.usedGemini;
-        final displayStats = hasAiApplied ? _aiResult!.stats : offlineStats;
+        final cachedAi = widget.controller.cachedAiAnalysis(
+          _focusedMonth.year,
+          _focusedMonth.month,
+        );
+        final hasAiApplied = cachedAi != null && cachedAi.usedGemini;
+        final displayStats = hasAiApplied ? cachedAi.stats : offlineStats;
         final hasApiKey = widget.controller.geminiApiKey.trim().isNotEmpty;
 
         final maxAircraftMin = displayStats.aircraftMinutes.values.isEmpty
@@ -160,7 +158,7 @@ class _FlightStatsScreenState extends State<FlightStatsScreen> {
           body: ListView(
             padding: const EdgeInsets.fromLTRB(16, 8, 16, 36),
             children: [
-              // Hero Flight Hours Card with randomly scattered SkyStar Crew mascot
+              // 1. Hero Flight Hours Card
               SkySurfaceCard(
                 showTopAccent: true,
                 padding: const EdgeInsets.fromLTRB(18, 16, 14, 16),
@@ -209,7 +207,7 @@ class _FlightStatsScreenState extends State<FlightStatsScreen> {
                           if (hasAiApplied) ...[
                             const SizedBox(height: 6),
                             SkyStatusPill(
-                              label: _aiResult!.usedGoogleSearch
+                              label: cachedAi.usedGoogleSearch
                                   ? '聯網查核完成'
                                   : '標準 AI 分析完成',
                               backgroundColor: sky.accentSoft,
@@ -230,17 +228,17 @@ class _FlightStatsScreenState extends State<FlightStatsScreen> {
               ),
               const SizedBox(height: 12),
 
-              // 2x2 Bento KPI Grid
+              // 2. 2x2 Bento KPI Grid
               GridView.count(
                 crossAxisCount: 2,
                 shrinkWrap: true,
                 physics: const NeverScrollableScrollPhysics(),
                 crossAxisSpacing: 10,
                 mainAxisSpacing: 10,
-                childAspectRatio: 1.9,
+                childAspectRatio: 1.95,
                 children: [
                   _StatTile(
-                    label: '航段／天數',
+                    label: '航段 / 天數',
                     value:
                         '${displayStats.flightLegs} 段 / ${displayStats.flightDays} 天',
                     icon: Icons.connecting_airports_rounded,
@@ -266,103 +264,9 @@ class _FlightStatsScreenState extends State<FlightStatsScreen> {
                   ),
                 ],
               ),
-
-              if (hasAiApplied &&
-                  (_aiResult!.delaySummary.isNotEmpty ||
-                      _aiResult!.completedFlightMinutes != null)) ...[
-                const SizedBox(height: 12),
-                SkySurfaceCard(
-                  showTopAccent: true,
-                  padding: const EdgeInsets.all(15),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Wrap(
-                        spacing: 8,
-                        runSpacing: 6,
-                        crossAxisAlignment: WrapCrossAlignment.center,
-                        children: [
-                          Row(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              Icon(
-                                Icons.av_timer_rounded,
-                                size: 18,
-                                color: sky.accentBrand,
-                              ),
-                              const SizedBox(width: 6),
-                              Text(
-                                '已執飛準點與飛時',
-                                style: theme.textTheme.titleMedium?.copyWith(
-                                  fontWeight: FontWeight.w700,
-                                ),
-                              ),
-                            ],
-                          ),
-                          if (_aiResult!.completedFlightMinutes != null)
-                            SkyStatusPill(
-                              label:
-                                  '已飛 ${_aiResult!.formattedCompletedFlightHours}',
-                              backgroundColor: sky.accentSoft,
-                              foregroundColor: sky.accentBrand,
-                            ),
-                        ],
-                      ),
-                      const SizedBox(height: 8),
-                      Text(
-                        _aiResult!.delaySummary.isNotEmpty
-                            ? _aiResult!.delaySummary
-                            : '已完成查核，詳見下方 AI 報告',
-                        style: theme.textTheme.bodyMedium?.copyWith(
-                          color: sky.mutedText,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ],
-
-              if (hasAiApplied &&
-                  _aiResult!.weatherClothingAdvice.isNotEmpty) ...[
-                const SizedBox(height: 10),
-                SkySurfaceCard(
-                  padding: const EdgeInsets.all(15),
-                  color: sky.surfaceTint,
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Row(
-                        children: [
-                          Icon(
-                            Icons.wb_sunny_rounded,
-                            size: 18,
-                            color: sky.accentBrand,
-                          ),
-                          const SizedBox(width: 6),
-                          Expanded(
-                            child: Text(
-                              '外站天氣與穿著',
-                              style: theme.textTheme.titleMedium?.copyWith(
-                                fontWeight: FontWeight.w700,
-                              ),
-                            ),
-                          ),
-                        ],
-                      ),
-                      const SizedBox(height: 8),
-                      Text(
-                        _aiResult!.weatherClothingAdvice,
-                        style: theme.textTheme.bodyMedium?.copyWith(
-                          color: sky.mutedText,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ],
               const SizedBox(height: 12),
 
-              // Aircraft Hours Card with champagne-gold progress bars
+              // 3. Aircraft Hours Card (Local / Total Month)
               SkySurfaceCard(
                 padding: const EdgeInsets.all(16),
                 child: Column(
@@ -463,46 +367,48 @@ class _FlightStatsScreenState extends State<FlightStatsScreen> {
                   ],
                 ),
               ),
-              const SizedBox(height: 12),
 
-              // AI Analysis Card
+              // ============================================================
+              // 4. Dedicated AI Analysis Section (Below Aircraft Hours)
+              // ============================================================
+              const SizedBox(height: 20),
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 4),
+                child: Row(
+                  children: [
+                    Icon(
+                      Icons.auto_awesome_rounded,
+                      size: 18,
+                      color: sky.accentBrand,
+                    ),
+                    const SizedBox(width: 6),
+                    Text(
+                      'AI 班表分析',
+                      style: theme.textTheme.titleMedium?.copyWith(
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                    const Spacer(),
+                    if (hasAiApplied && cachedAi.formattedAnalyzedAt.isNotEmpty)
+                      Text(
+                        '更新於 ${cachedAi.formattedAnalyzedAt}',
+                        style: theme.textTheme.labelSmall?.copyWith(
+                          color: sky.mutedText,
+                          fontFeatures: const [FontFeature.tabularFigures()],
+                        ),
+                      ),
+                  ],
+                ),
+              ),
+              const SizedBox(height: 10),
+
+              // AI Control Card
               SkySurfaceCard(
                 showTopAccent: true,
-                padding: const EdgeInsets.all(16),
+                padding: const EdgeInsets.all(15),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Wrap(
-                      spacing: 8,
-                      runSpacing: 6,
-                      crossAxisAlignment: WrapCrossAlignment.center,
-                      children: [
-                        Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            Icon(
-                              Icons.auto_awesome_rounded,
-                              size: 18,
-                              color: sky.accentBrand,
-                            ),
-                            const SizedBox(width: 6),
-                            Text(
-                              'AI 班表分析',
-                              style: theme.textTheme.titleMedium?.copyWith(
-                                fontWeight: FontWeight.w700,
-                              ),
-                            ),
-                          ],
-                        ),
-                        if (hasAiApplied)
-                          SkyStatusPill(
-                            label: '已完成',
-                            backgroundColor: sky.accentSoft,
-                            foregroundColor: sky.accentBrand,
-                          ),
-                      ],
-                    ),
-                    const SizedBox(height: 12),
                     FilledButton.icon(
                       onPressed: _isAnalyzing ? null : _runAiAnalysis,
                       icon: _isAnalyzing
@@ -519,15 +425,21 @@ class _FlightStatsScreenState extends State<FlightStatsScreen> {
                               size: 18,
                               color: sky.accentSoft,
                             ),
-                      label: Text(_isAnalyzing ? 'AI 分析中...' : '開始分析'),
+                      label: Text(
+                        _isAnalyzing
+                            ? 'AI 分析中...'
+                            : hasAiApplied
+                                ? '重新分析本月班表'
+                                : '開始分析',
+                      ),
                       style: FilledButton.styleFrom(
                         minimumSize: const Size.fromHeight(44),
                       ),
                     ),
-                    const SizedBox(height: 10),
+                    const SizedBox(height: 8),
                     Text(
                       hasApiKey
-                          ? '透過 Gemini AI 與 Google Search 查核已執飛準點率與飛時，並查詢未執飛目的地天氣與穿著建議。'
+                          ? '依 Google 資料查核已執飛準點率與機型時數，並查詢未執飛航班當日天氣與穿衣建議（各月份分析結果將自動保留）。'
                           : AiAnalysisService.missingApiKeyMessage,
                       style: theme.textTheme.bodySmall?.copyWith(
                         color: sky.mutedText,
@@ -540,26 +452,341 @@ class _FlightStatsScreenState extends State<FlightStatsScreen> {
                         style: TextStyle(color: theme.colorScheme.error),
                       ),
                     ],
-                    if (_aiResult != null && _aiResult!.usedGemini) ...[
-                      const SizedBox(height: 12),
-                      Container(
-                        width: double.infinity,
-                        padding: const EdgeInsets.all(12),
-                        decoration: BoxDecoration(
-                          color: sky.surfaceTint,
-                          borderRadius: BorderRadius.circular(14),
-                          border: Border.all(color: sky.borderSubtle),
-                        ),
-                        child: Text(_aiResult!.summaryText),
-                      ),
-                    ],
                   ],
                 ),
               ),
+
+              if (hasAiApplied) ...[
+                const SizedBox(height: 12),
+                // AI Card 1: 本月已執飛航班
+                _buildCompletedFlightsCard(theme, sky, cachedAi),
+                const SizedBox(height: 12),
+                // AI Card 2: 本月未執飛航班
+                _buildUpcomingFlightsCard(theme, sky, cachedAi),
+              ],
             ],
           ),
         );
       },
+    );
+  }
+
+  Widget _buildCompletedFlightsCard(
+    ThemeData theme,
+    SkyThemeExtension sky,
+    AiAnalysisResult result,
+  ) {
+    final completedAc = result.completedAircraftMinutes;
+    final hasRate = result.onTimeRateLabel.isNotEmpty &&
+        result.onTimeRateLabel != '尚無' &&
+        result.onTimeRateLabel != '無';
+
+    return SkySurfaceCard(
+      showTopAccent: true,
+      padding: const EdgeInsets.all(16),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Wrap(
+            spacing: 8,
+            runSpacing: 6,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            children: [
+              Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Icon(
+                    Icons.av_timer_rounded,
+                    size: 18,
+                    color: sky.accentBrand,
+                  ),
+                  const SizedBox(width: 6),
+                  Text(
+                    '本月已執飛航班',
+                    style: theme.textTheme.titleMedium?.copyWith(
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                ],
+              ),
+              if (result.completedFlightMinutes != null)
+                SkyStatusPill(
+                  label: '已飛 ${result.formattedCompletedFlightHours}',
+                  backgroundColor: sky.accentSoft,
+                  foregroundColor: sky.accentBrand,
+                ),
+              if (hasRate)
+                SkyStatusPill(
+                  label: '準點率 ${result.onTimeRateLabel}',
+                  backgroundColor: sky.dutyBg,
+                  foregroundColor: sky.dutyFg,
+                ),
+            ],
+          ),
+          const SizedBox(height: 10),
+          Text(
+            result.delaySummary.isNotEmpty
+                ? result.delaySummary
+                : '本月截至今日尚無已執飛航班紀錄。',
+            style: theme.textTheme.bodyMedium?.copyWith(
+              color: sky.mutedText,
+              height: 1.5,
+            ),
+          ),
+          if (!result.usedGoogleSearch) ...[
+            const SizedBox(height: 6),
+            Text(
+              '※ Google Search 聯網免費額度已達上限，本次以標準 AI 模式依班表資料推估。',
+              style: theme.textTheme.labelSmall?.copyWith(
+                color: sky.mutedText.withValues(alpha: 0.85),
+                fontWeight: FontWeight.w500,
+              ),
+            ),
+          ],
+          const SizedBox(height: 12),
+          Container(
+            width: double.infinity,
+            padding: const EdgeInsets.all(12),
+            decoration: BoxDecoration(
+              color: sky.surfaceTint,
+              borderRadius: BorderRadius.circular(14),
+              border: Border.all(color: sky.borderSubtle),
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  '已飛行各機型時數',
+                  style: theme.textTheme.labelMedium?.copyWith(
+                    color: sky.accentBrand,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+                const SizedBox(height: 8),
+                if (completedAc.isEmpty)
+                  Text(
+                    '截至今日尚未有已執飛機型時數',
+                    style: theme.textTheme.bodySmall?.copyWith(
+                      color: sky.mutedText,
+                    ),
+                  )
+                else
+                  ...completedAc.entries.map(
+                    (e) => Padding(
+                      padding: const EdgeInsets.symmetric(vertical: 3),
+                      child: Row(
+                        children: [
+                          Icon(
+                            Icons.airplanemode_active_rounded,
+                            size: 14,
+                            color: sky.accentBrand,
+                          ),
+                          const SizedBox(width: 6),
+                          Expanded(
+                            child: Text(
+                              e.key,
+                              style: theme.textTheme.bodyMedium?.copyWith(
+                                fontWeight: FontWeight.w600,
+                              ),
+                            ),
+                          ),
+                          Text(
+                            MonthlyRosterStats.formatAircraftDuration(e.value),
+                            style: theme.textTheme.bodySmall?.copyWith(
+                              fontWeight: FontWeight.w700,
+                              color: theme.colorScheme.primary,
+                              fontFeatures: const [
+                                FontFeature.tabularFigures(),
+                              ],
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildUpcomingFlightsCard(
+    ThemeData theme,
+    SkyThemeExtension sky,
+    AiAnalysisResult result,
+  ) {
+    final upcoming = result.upcomingFlights;
+
+    return SkySurfaceCard(
+      padding: const EdgeInsets.all(16),
+      color: sky.surfaceCard,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Wrap(
+            spacing: 8,
+            runSpacing: 6,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            children: [
+              Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Icon(
+                    Icons.wb_sunny_rounded,
+                    size: 18,
+                    color: sky.accentBrand,
+                  ),
+                  const SizedBox(width: 6),
+                  Text(
+                    '本月未執飛航班',
+                    style: theme.textTheme.titleMedium?.copyWith(
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                ],
+              ),
+              if (upcoming.isNotEmpty)
+                SkyStatusPill(
+                  label: '尚餘 ${upcoming.length} 筆',
+                  backgroundColor: sky.layoverBg,
+                  foregroundColor: sky.layoverFg,
+                ),
+            ],
+          ),
+          const SizedBox(height: 12),
+          if (upcoming.isNotEmpty)
+            Column(
+              children: [
+                for (var i = 0; i < upcoming.length; i++) ...[
+                  _UpcomingFlightRow(item: upcoming[i]),
+                  if (i < upcoming.length - 1) const SizedBox(height: 10),
+                ],
+              ],
+            )
+          else if (result.weatherClothingAdvice.isNotEmpty)
+            Text(
+              result.weatherClothingAdvice,
+              style: theme.textTheme.bodyMedium?.copyWith(
+                color: sky.mutedText,
+                height: 1.5,
+              ),
+            )
+          else
+            Text(
+              '本月已無尚未執飛航班。',
+              style: theme.textTheme.bodyMedium?.copyWith(
+                color: sky.mutedText,
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+}
+
+class _UpcomingFlightRow extends StatelessWidget {
+  final UpcomingFlightAdvice item;
+
+  const _UpcomingFlightRow({required this.item});
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final sky = context.sky;
+    final headerParts = [
+      if (item.route.isNotEmpty) item.route,
+      if (item.destinationCity.isNotEmpty) item.destinationCity,
+    ].join(' · ');
+
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        color: sky.surfaceTint,
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: sky.borderSubtle),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Wrap(
+            spacing: 8,
+            runSpacing: 6,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            children: [
+              if (item.date.isNotEmpty)
+                SkyStatusPill(
+                  label: item.date,
+                  backgroundColor: sky.accentSoft,
+                  foregroundColor: sky.accentBrand,
+                ),
+              if (item.flightCode.isNotEmpty)
+                Text(
+                  item.flightCode,
+                  style: theme.textTheme.titleSmall?.copyWith(
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+              if (headerParts.isNotEmpty)
+                Text(
+                  headerParts,
+                  style: theme.textTheme.bodySmall?.copyWith(
+                    color: sky.mutedText,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+            ],
+          ),
+          if (item.weather.isNotEmpty) ...[
+            const SizedBox(height: 8),
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Icon(
+                  Icons.cloud_outlined,
+                  size: 15,
+                  color: sky.accentBrand,
+                ),
+                const SizedBox(width: 6),
+                Expanded(
+                  child: Text(
+                    item.weather,
+                    style: theme.textTheme.bodySmall?.copyWith(
+                      color: theme.colorScheme.primary,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ],
+          if (item.clothingAdvice.isNotEmpty) ...[
+            const SizedBox(height: 5),
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Icon(
+                  Icons.checkroom_rounded,
+                  size: 15,
+                  color: sky.layoverFg,
+                ),
+                const SizedBox(width: 6),
+                Expanded(
+                  child: Text(
+                    item.clothingAdvice,
+                    style: theme.textTheme.bodySmall?.copyWith(
+                      color: sky.mutedText,
+                      height: 1.45,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ],
+        ],
+      ),
     );
   }
 }
@@ -583,7 +810,7 @@ class _StatTile extends StatelessWidget {
     final sky = context.sky;
     return SkySurfaceCard(
       borderRadius: 16,
-      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         mainAxisAlignment: MainAxisAlignment.center,

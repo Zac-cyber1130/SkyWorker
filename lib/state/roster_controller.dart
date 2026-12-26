@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 
 import 'package:flutter/foundation.dart';
 
@@ -195,6 +196,8 @@ class RosterController extends ChangeNotifier {
     _flightCodes = await _db.getAllFlightCodes();
     _events = await _db.getAllCalendarEvents();
     _subscriptions = await _db.getAllSubscriptions();
+
+    _loadAiAnalysisCache(settings['ai_analysis_cache_v1']);
 
     if (_appMode == AppUserMode.family &&
         _activeSubscriptionCode == null &&
@@ -509,13 +512,74 @@ class RosterController extends ChangeNotifier {
 
   // -------------------- AI Monthly Roster Analysis --------------------
 
-  Future<AiAnalysisResult> analyzeMonth(int year, int month) {
-    return AiAnalysisService.analyzeMonth(
+  final Map<String, AiAnalysisResult> _aiAnalysisCache = {};
+
+  String _aiCacheKey(int year, int month) {
+    final owner = _activeSubscriptionCode ?? 'self';
+    final ym =
+        '${year.toString().padLeft(4, '0')}-${month.toString().padLeft(2, '0')}';
+    return '${owner}_$ym';
+  }
+
+  AiAnalysisResult? cachedAiAnalysis(int year, int month) {
+    return _aiAnalysisCache[_aiCacheKey(year, month)];
+  }
+
+  void _loadAiAnalysisCache(String? rawJson) {
+    _aiAnalysisCache.clear();
+    if (rawJson == null || rawJson.trim().isEmpty) return;
+    try {
+      final decoded = jsonDecode(rawJson);
+      if (decoded is! Map<String, dynamic>) return;
+      for (final entry in decoded.entries) {
+        if (entry.value is Map<String, dynamic>) {
+          final parsed = AiAnalysisResult.fromJson(
+            entry.value as Map<String, dynamic>,
+          );
+          if (parsed.usedGemini) {
+            _aiAnalysisCache[entry.key] = parsed;
+          }
+        }
+      }
+    } catch (_) {
+      // Ignore corrupt cache entries gracefully.
+    }
+  }
+
+  Future<void> _persistAiAnalysisCache() async {
+    try {
+      final payload = <String, dynamic>{
+        for (final entry in _aiAnalysisCache.entries)
+          entry.key: entry.value.toJson(),
+      };
+      await _db.setSetting('ai_analysis_cache_v1', jsonEncode(payload));
+    } catch (_) {
+      // Non-fatal: in-memory cache remains active for the current session.
+    }
+  }
+
+  Future<void> saveCachedAiAnalysis(
+    int year,
+    int month,
+    AiAnalysisResult result,
+  ) async {
+    if (!result.usedGemini) return;
+    _aiAnalysisCache[_aiCacheKey(year, month)] = result;
+    await _persistAiAnalysisCache();
+    _safeNotify();
+  }
+
+  Future<AiAnalysisResult> analyzeMonth(int year, int month) async {
+    final result = await AiAnalysisService.analyzeMonth(
       year: year,
       month: month,
       monthEvents: eventsForMonth(year, month),
       apiKey: _geminiApiKey,
     );
+    if (result.usedGemini) {
+      await saveCachedAiAnalysis(year, month, result);
+    }
+    return result;
   }
 
   // -------------------- Cloud Subscription Sync --------------------

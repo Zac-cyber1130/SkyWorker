@@ -157,7 +157,7 @@ void main() {
       expect(controller.isEmailVerified, isFalse);
       expect(controller.ownerEmail, isEmpty);
       expect(controller.events.length, 1);
-      expect(find.text('飛行班表小幫手'), findsOneWidget);
+      expect(find.text('SkyWorker'), findsOneWidget);
 
       // Fix #2: Direct Email register/login toggle available on OnboardingScreen
       await tester.tap(find.text('組員模式'));
@@ -996,6 +996,94 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('bazooka0109'), findsOneWidget);
       expect(find.text('@gmail.com'), findsOneWidget);
+    });
+
+    testWidgets(
+        'preserves last AI analysis across month switches and renders two structured AI cards below aircraft hours',
+        (WidgetTester tester) async {
+      final db = LocalDatabase(customDbPath: inMemoryDatabasePath);
+      final controller = RosterController(database: db);
+      addTearDown(() async {
+        await tester.runAsync(() => db.close());
+        controller.dispose();
+      });
+
+      final now = DateTime.now();
+      await tester.runAsync(() async {
+        await db.setSetting('app_mode', 'crew');
+        await controller.initialize();
+        await controller.saveCachedAiAnalysis(
+          now.year,
+          now.month,
+          AiAnalysisResult(
+            stats: MonthlyRosterStats(
+              year: now.year,
+              month: now.month,
+              flightDays: 4,
+              flightLegs: 6,
+              offDays: 10,
+              dutyStandbyDays: 2,
+              layoverDays: 2,
+              totalFlightMinutes: 720,
+              aircraftMinutes: const {'A350-900': 720},
+              destinations: const ['NRT'],
+            ),
+            delaySummary: '本月已執飛 2 班皆準點起降，無延誤紀錄。',
+            onTimeRateLabel: '100%',
+            completedAircraftMinutes: const {'A350-900': 360},
+            completedFlightMinutes: 360,
+            upcomingFlights: const [
+              UpcomingFlightAdvice(
+                date: '12/28',
+                flightCode: 'JX804',
+                route: 'TPE → NRT',
+                destinationCity: '東京',
+                weather: '2°C–9°C · 晴時多雲偏乾冷',
+                clothingAdvice: '洋蔥式穿搭，內搭發熱衣外備防風外套',
+              ),
+            ],
+            summaryText: '本月總結',
+            usedGemini: true,
+            usedGoogleSearch: true,
+            analyzedAtIso: DateTime.now().toUtc().toIso8601String(),
+          ),
+        );
+      });
+
+      await tester.pumpWidget(
+        MediaQuery(
+          data: const MediaQueryData(size: Size(390, 844)),
+          child: FlightRosterSyncApp(controller: controller),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      // Open 飛行統計 tab
+      await tester.tap(find.text('飛行統計'));
+      await tester.pumpAndSettle();
+
+      // Switch to next month (no cached AI), then switch back -> cached AI MUST persist!
+      await tester.tap(find.byTooltip('下個月'));
+      await tester.pumpAndSettle();
+      expect(find.text('本月已執飛航班'), findsNothing);
+
+      await tester.tap(find.byTooltip('上個月'));
+      await tester.pumpAndSettle();
+
+      // Scroll down below 執飛機型時數 to inspect both AI cards
+      await tester.drag(find.byType(ListView).first, const Offset(0, -520));
+      await tester.pumpAndSettle();
+
+      expect(find.text('本月已執飛航班'), findsOneWidget);
+      expect(find.text('準點率 100%'), findsOneWidget);
+      expect(find.text('已飛行各機型時數'), findsOneWidget);
+
+      await tester.drag(find.byType(ListView).first, const Offset(0, -350));
+      await tester.pumpAndSettle();
+
+      expect(find.text('本月未執飛航班'), findsOneWidget);
+      expect(find.text('JX804'), findsOneWidget);
+      expect(find.text('2°C–9°C · 晴時多雲偏乾冷'), findsOneWidget);
     });
   });
 

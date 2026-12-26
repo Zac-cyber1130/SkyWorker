@@ -7,7 +7,7 @@
 	<key>CFBundleDevelopmentRegion</key>
 	<string>$(DEVELOPMENT_LANGUAGE)</string>
 	<key>CFBundleDisplayName</key>
-	<string>飛行班表小幫手</string>
+	<string>SkyWorker</string>
 	<key>NSPhotoLibraryUsageDescription</key>
 	<string>用於從相簿選擇飛行班表截圖進行本機文字辨識</string>
 	<key>CFBundleExecutable</key>

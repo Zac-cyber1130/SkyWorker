@@ -185,7 +185,7 @@ void main() {
       await tester.pumpAndSettle();
 
       // First launch shows onboarding with 組員模式 & 親友模式
-      expect(find.text('飛行班表小幫手'), findsOneWidget);
+      expect(find.text('SkyWorker'), findsOneWidget);
       expect(find.text('組員模式'), findsOneWidget);
       expect(find.text('親友模式'), findsOneWidget);
 
@@ -365,7 +365,7 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      final titleFinder = find.text('飛行班表小幫手');
+      final titleFinder = find.text('SkyWorker');
       expect(titleFinder, findsOneWidget);
       final ctx = tester.element(titleFinder);
       final theme = Theme.of(ctx);

@@ -85,7 +85,7 @@ class _FlightRosterSyncAppState extends State<FlightRosterSyncApp> {
       listenable: _controller,
       builder: (context, _) {
         return MaterialApp(
-          title: '飛行班表小幫手',
+          title: 'SkyWorker',
           debugShowCheckedModeBanner: false,
           theme: AppTheme.build(_controller.themeStyle),
           builder: (context, child) {

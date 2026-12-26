@@ -72,25 +72,107 @@ class MonthlyRosterStats {
     if (mins > 0) return '$totalHours小時$mins分';
     return '$totalHours小時';
   }
+
+  Map<String, dynamic> toJson() => {
+        'year': year,
+        'month': month,
+        'flightDays': flightDays,
+        'flightLegs': flightLegs,
+        'offDays': offDays,
+        'dutyStandbyDays': dutyStandbyDays,
+        'layoverDays': layoverDays,
+        'totalFlightMinutes': totalFlightMinutes,
+        'aircraftMinutes': aircraftMinutes,
+        'destinations': destinations,
+      };
+
+  factory MonthlyRosterStats.fromJson(Map<String, dynamic> json) {
+    final rawAc = json['aircraftMinutes'] as Map<String, dynamic>? ?? const {};
+    final acMap = <String, int>{};
+    for (final e in rawAc.entries) {
+      final v = (e.value as num?)?.toInt();
+      if (v != null && v > 0) acMap[e.key] = v;
+    }
+    return MonthlyRosterStats(
+      year: (json['year'] as num?)?.toInt() ?? DateTime.now().year,
+      month: (json['month'] as num?)?.toInt() ?? DateTime.now().month,
+      flightDays: (json['flightDays'] as num?)?.toInt() ?? 0,
+      flightLegs: (json['flightLegs'] as num?)?.toInt() ?? 0,
+      offDays: (json['offDays'] as num?)?.toInt() ?? 0,
+      dutyStandbyDays: (json['dutyStandbyDays'] as num?)?.toInt() ?? 0,
+      layoverDays: (json['layoverDays'] as num?)?.toInt() ?? 0,
+      totalFlightMinutes: (json['totalFlightMinutes'] as num?)?.toInt() ?? 0,
+      aircraftMinutes: acMap,
+      destinations: (json['destinations'] as List<dynamic>? ?? const [])
+          .map((e) => e.toString())
+          .toList(),
+    );
+  }
+}
+
+class UpcomingFlightAdvice {
+  final String date;
+  final String flightCode;
+  final String route;
+  final String destinationCity;
+  final String weather;
+  final String clothingAdvice;
+
+  const UpcomingFlightAdvice({
+    required this.date,
+    required this.flightCode,
+    this.route = '',
+    this.destinationCity = '',
+    this.weather = '',
+    this.clothingAdvice = '',
+  });
+
+  Map<String, dynamic> toJson() => {
+        'date': date,
+        'flightCode': flightCode,
+        'route': route,
+        'destinationCity': destinationCity,
+        'weather': weather,
+        'clothingAdvice': clothingAdvice,
+      };
+
+  factory UpcomingFlightAdvice.fromJson(Map<String, dynamic> json) {
+    return UpcomingFlightAdvice(
+      date: (json['date'] as String? ?? '').trim(),
+      flightCode: (json['flightCode'] as String? ?? '').trim(),
+      route: (json['route'] as String? ?? '').trim(),
+      destinationCity: (json['destinationCity'] as String? ?? '').trim(),
+      weather: (json['weather'] as String? ?? '').trim(),
+      clothingAdvice: (json['clothingAdvice'] as String? ?? '').trim(),
+    );
+  }
 }
 
 class AiAnalysisResult {
   final MonthlyRosterStats stats;
   final String delaySummary;
+  final String onTimeRateLabel;
+  final Map<String, int> completedAircraftMinutes;
   final String weatherClothingAdvice;
+  final List<UpcomingFlightAdvice> upcomingFlights;
   final int? completedFlightMinutes;
   final String summaryText;
   final bool usedGemini;
   final bool usedGoogleSearch;
+  final String analyzedAtIso;
 
   const AiAnalysisResult({
     required this.stats,
     required this.delaySummary,
+    this.onTimeRateLabel = '',
+    this.completedAircraftMinutes = const {},
     this.weatherClothingAdvice = '',
+    this.upcomingFlights = const [],
     this.completedFlightMinutes,
     required this.summaryText,
     required this.usedGemini,
     this.usedGoogleSearch = false,
+    this.analyzedAtIso = '',
   });
 
   String get formattedCompletedFlightHours {
@@ -99,6 +181,62 @@ class AiAnalysisResult {
     final h = mins ~/ 60;
     final m = mins % 60;
     return '$h 小時 $m 分鐘';
+  }
+
+  String get formattedAnalyzedAt {
+    final dt = DateTime.tryParse(analyzedAtIso)?.toLocal();
+    if (dt == null) return '';
+    final m = dt.month.toString().padLeft(2, '0');
+    final d = dt.day.toString().padLeft(2, '0');
+    final hh = dt.hour.toString().padLeft(2, '0');
+    final mm = dt.minute.toString().padLeft(2, '0');
+    return '$m/$d $hh:$mm';
+  }
+
+  Map<String, dynamic> toJson() => {
+        'stats': stats.toJson(),
+        'delaySummary': delaySummary,
+        'onTimeRateLabel': onTimeRateLabel,
+        'completedAircraftMinutes': completedAircraftMinutes,
+        'weatherClothingAdvice': weatherClothingAdvice,
+        'upcomingFlights': upcomingFlights.map((e) => e.toJson()).toList(),
+        'completedFlightMinutes': completedFlightMinutes,
+        'summaryText': summaryText,
+        'usedGemini': usedGemini,
+        'usedGoogleSearch': usedGoogleSearch,
+        'analyzedAtIso': analyzedAtIso,
+      };
+
+  factory AiAnalysisResult.fromJson(Map<String, dynamic> json) {
+    final rawCompletedAc =
+        json['completedAircraftMinutes'] as Map<String, dynamic>? ?? const {};
+    final completedAc = <String, int>{};
+    for (final e in rawCompletedAc.entries) {
+      final v = (e.value as num?)?.toInt();
+      if (v != null && v > 0) completedAc[e.key] = v;
+    }
+    final rawUpcoming = json['upcomingFlights'] as List<dynamic>? ?? const [];
+    return AiAnalysisResult(
+      stats: MonthlyRosterStats.fromJson(
+        json['stats'] as Map<String, dynamic>? ?? const {},
+      ),
+      delaySummary: (json['delaySummary'] as String? ?? '').trim(),
+      onTimeRateLabel: (json['onTimeRateLabel'] as String? ?? '').trim(),
+      completedAircraftMinutes: completedAc,
+      weatherClothingAdvice:
+          (json['weatherClothingAdvice'] as String? ?? '').trim(),
+      upcomingFlights: rawUpcoming
+          .whereType<Map<String, dynamic>>()
+          .map(UpcomingFlightAdvice.fromJson)
+          .where((u) => u.flightCode.isNotEmpty || u.destinationCity.isNotEmpty)
+          .toList(),
+      completedFlightMinutes:
+          (json['completedFlightMinutes'] as num?)?.toInt(),
+      summaryText: (json['summaryText'] as String? ?? '').trim(),
+      usedGemini: json['usedGemini'] == true,
+      usedGoogleSearch: json['usedGoogleSearch'] == true,
+      analyzedAtIso: (json['analyzedAtIso'] as String? ?? '').trim(),
+    );
   }
 }
 
@@ -250,13 +388,39 @@ class AiAnalysisService {
       );
     }
 
-    final todayKey = CalendarEvent.formatDateKey(referenceDate ?? DateTime.now());
+    final now = referenceDate ?? DateTime.now();
+    final todayKey = CalendarEvent.formatDateKey(now);
+
+    bool isFlightEvent(CalendarEvent e) {
+      final code = e.code.toUpperCase();
+      if (e.isOffDay ||
+          code == 'DO' ||
+          code == 'HDO' ||
+          code == 'OFF' ||
+          code == 'LAYOVER' ||
+          code == 'AIC' ||
+          code == 'CCD' ||
+          code == 'MTM' ||
+          code == 'SBY' ||
+          code.startsWith('PT') ||
+          code.startsWith('SH')) {
+        return false;
+      }
+      return true;
+    }
+
     final completedEvents = monthEvents
-        .where((e) => e.dateKey.compareTo(todayKey) <= 0)
+        .where((e) => e.dateKey.compareTo(todayKey) <= 0 && isFlightEvent(e))
         .toList();
     final upcomingEvents = monthEvents
-        .where((e) => e.dateKey.compareTo(todayKey) > 0)
+        .where((e) => e.dateKey.compareTo(todayKey) > 0 && isFlightEvent(e))
         .toList();
+
+    final completedOfflineStats = computeStats(
+      year: year,
+      month: month,
+      monthEvents: completedEvents,
+    );
 
     String formatEventLine(CalendarEvent e) =>
         '${e.dateKey}: ${e.code} | ${e.title} | 航線:${e.origin}->${e.destination} | ${e.timeRangeLabel} | 表定時長:${e.duration} | ${e.notes}';
@@ -269,33 +433,44 @@ class AiAnalysisService {
         : upcomingEvents.map(formatEventLine).join('\n');
 
     final prompt = '''
-你是一位專業航空組員班表與飛航資訊分析助理，已開啟 Google Search 聯網功能。今天日期為 $todayKey。
-請務必使用 Google Search 聯網查核以下 $year 年 $month 月班表的即時與歷史資訊：
+你是 SkyWorker 航空組員班表分析助理，已開啟 Google Search 聯網功能。今天日期為 $todayKey。
+請務必依據實際班表與 Google Search 查核 $year 年 $month 月班表，並將結果精簡分成「本月已執飛航班」與「本月未執飛航班」兩類結構化資料，切勿寫成冗長大段落。
 
-【任務 1：已執飛航班（日期 <= $todayKey）】
-- 請透過 Google Search 查核每班已執飛航班的實際航班紀錄（準點／延誤時間、實際飛時與機型）。
-- 統計並分析：
-  1. 本月已執飛航班的**準點率**（列出準點班次、延誤班次與明顯 DELAY 紀錄；若查無即時紀錄請註明並以表定推估）。
-  2. 截至今日**已實際飛行時數**（累計小時與分鐘）。
+【任務 1：本月已執飛航班（日期 <= $todayKey）】
+- 透過 Google Search 查核已執飛航班的實際準點／延誤狀況與飛行時數。
+- 精簡摘要整體準點率（例如「100%」或「83%」；無已執飛則填「尚無」）與 1–2 句延誤概況；若查無即時資料請簡短註明以表定推估。
+- 回傳截至今日已實際執飛的各機型累計分鐘數。
 
-【任務 2：尚未執飛航班（日期 > $todayKey）】
-- 請透過 Google Search 查詢尚未執飛航班各**目的地城市**在該日期（或最新氣象預報／當月氣候）的**當地天氣狀況**（氣溫區間、降雨機率、日夜溫差）。
-- 針對每個即將前往的外站目的地，提供具體實用的**穿著與攜帶衣物建議**（例如洋蔥式穿搭、防風防水外套、薄長袖、雨具等）。
+【任務 2：本月未執飛航班（日期 > $todayKey）】
+- 依實際未執飛明細，逐班（或同日去回程合併為一筆）列出尚未執飛的航班，透過 Google Search 查詢該日期（或最新氣象預報／當月氣候）目的地當地天氣狀況（氣溫與天氣現象），並提供精簡實用的穿著建議（每項 1 句即可）。
 
-請只回傳一個合法 JSON 物件（不要加上多餘前言或結尾說明），格式如下：
+請只回傳一個合法 JSON 物件（不要多餘前言或說明）：
 {
-  "totalFlightMinutes": <本月累計總飛行分鐘數整數（已執飛實際飛時＋未執飛表定飛時）>,
-  "completedFlightMinutes": <截至今日已執飛累計飛行分鐘數整數>,
-  "delaySummary": "<簡潔摘要已執飛航班的準點率、已飛行時數與延誤狀況；若尚無已執飛航班請註明>",
-  "weatherClothingAdvice": "<依各尚未執飛外站目的地條列 Google Search 查得的當地天氣狀況與穿著建議；若無未執飛航班請註明>",
-  "aircraftMinutes": { "<機型名稱>": <累積飛行分鐘數整數> },
-  "summaryText": "<繁體中文完整條列報告：\n1. 已執飛航班準點率與已飛行時數\n2. 尚未執飛航班目的地天氣狀況與穿著建議\n3. 本月累計飛時與機型分布\n4. 組員體力與備勤提醒>"
+  "totalFlightMinutes": <本月累計總飛行分鐘數整數>,
+  "completedFlightMinutes": <截至今日已執飛累計分鐘數整數>,
+  "completedOnTimeRate": "<極短準點率標籤，如 95% 或 尚無>",
+  "delaySummary": "<1–2 句精簡說明已執飛準點率與延誤概況；若無已執飛請用一句話說明>",
+  "completedAircraftMinutes": { "<已執飛機型名稱>": <截至今日已飛行分鐘數整數> },
+  "aircraftMinutes": { "<本月全機型名稱>": <本月總飛行分鐘數整數> },
+  "upcomingFlights": [
+    {
+      "date": "<MM/DD>",
+      "flightCode": "<航班編號，如 JX804>",
+      "route": "<起降航線，如 TPE → NRT>",
+      "destinationCity": "<目的地城市，如 東京>",
+      "weather": "<精簡當日天氣與氣溫，如 3°C–10°C · 晴時多雲偏冷>",
+      "clothingAdvice": "<精簡 1 句穿衣建議，如 洋蔥式穿搭，內搭發熱衣外配防風大衣>"
+    }
+  ],
+  "weatherClothingAdvice": "<簡要彙整未執飛目的地天氣與穿著建議>",
+  "summaryText": "<極簡 1–2 句本月總結>"
 }
 
-離線資料庫初步統計（表定基準）：
-- 總飛行分鐘數：${offlineStats.totalFlightMinutes}
-- 外站時數：${offlineStats.formattedLayoverHours}
-- 機型分鐘數：${jsonEncode(offlineStats.aircraftMinutes)}
+離線資料庫表定基準：
+- 本月總飛行分鐘數：${offlineStats.totalFlightMinutes}
+- 本月機型分鐘數：${jsonEncode(offlineStats.aircraftMinutes)}
+- 截至今日已執飛表定分鐘數：${completedOfflineStats.totalFlightMinutes}
+- 截至今日已執飛機型分鐘數：${jsonEncode(completedOfflineStats.aircraftMinutes)}
 
 【已執飛航班明細（日期 <= $todayKey）】
 $completedLines
@@ -313,6 +488,7 @@ $upcomingLines
         prompt: prompt,
       );
 
+      final analyzedAtIso = DateTime.now().toUtc().toIso8601String();
       final decoded = jsonDecode(result.response.body) as Map<String, dynamic>;
       final candidates = decoded['candidates'] as List<dynamic>?;
       final parts = candidates?.isNotEmpty == true
@@ -332,10 +508,13 @@ $upcomingLines
         final aiTotalMins = (parsed['totalFlightMinutes'] as num?)?.toInt();
         final aiCompletedMins =
             (parsed['completedFlightMinutes'] as num?)?.toInt();
+        final aiOnTimeRate =
+            (parsed['completedOnTimeRate'] as String?)?.trim() ?? '';
         final aiDelay = (parsed['delaySummary'] as String?)?.trim() ?? '';
         final aiWeather =
             (parsed['weatherClothingAdvice'] as String?)?.trim() ?? '';
         final aiSummary = (parsed['summaryText'] as String?)?.trim() ?? rawText;
+
         final rawAcMap = parsed['aircraftMinutes'] as Map<String, dynamic>?;
         final aiAcMinutes = <String, int>{};
         if (rawAcMap != null) {
@@ -344,6 +523,31 @@ $upcomingLines
             if (v != null && v > 0) aiAcMinutes[entry.key] = v;
           }
         }
+
+        final rawCompletedAcMap =
+            parsed['completedAircraftMinutes'] as Map<String, dynamic>?;
+        final aiCompletedAcMinutes = <String, int>{};
+        if (rawCompletedAcMap != null) {
+          for (final entry in rawCompletedAcMap.entries) {
+            final v = (entry.value as num?)?.toInt();
+            if (v != null && v > 0) aiCompletedAcMinutes[entry.key] = v;
+          }
+        }
+        final effectiveCompletedAc = aiCompletedAcMinutes.isNotEmpty
+            ? aiCompletedAcMinutes
+            : completedOfflineStats.aircraftMinutes;
+
+        final rawUpcoming = parsed['upcomingFlights'] as List<dynamic>? ?? const [];
+        final upcomingFlights = rawUpcoming
+            .whereType<Map<String, dynamic>>()
+            .map(UpcomingFlightAdvice.fromJson)
+            .where(
+              (u) =>
+                  u.flightCode.isNotEmpty ||
+                  u.destinationCity.isNotEmpty ||
+                  u.weather.isNotEmpty,
+            )
+            .toList();
 
         final updatedStats = offlineStats.copyWith(
           totalFlightMinutes:
@@ -354,23 +558,30 @@ $upcomingLines
         return AiAnalysisResult(
           stats: updatedStats,
           delaySummary: aiDelay,
+          onTimeRateLabel: aiOnTimeRate,
+          completedAircraftMinutes: effectiveCompletedAc,
           weatherClothingAdvice: aiWeather,
+          upcomingFlights: upcomingFlights,
           completedFlightMinutes:
               (aiCompletedMins != null && aiCompletedMins >= 0)
                   ? aiCompletedMins
-                  : null,
+                  : completedOfflineStats.totalFlightMinutes,
           summaryText: aiSummary,
           usedGemini: true,
           usedGoogleSearch: result.usedGoogleSearch,
+          analyzedAtIso: analyzedAtIso,
         );
       }
 
       return AiAnalysisResult(
         stats: offlineStats,
-        delaySummary: '請參閱下方 AI 分析內容',
+        delaySummary: rawText,
+        completedAircraftMinutes: completedOfflineStats.aircraftMinutes,
+        completedFlightMinutes: completedOfflineStats.totalFlightMinutes,
         summaryText: rawText,
         usedGemini: true,
         usedGoogleSearch: result.usedGoogleSearch,
+        analyzedAtIso: analyzedAtIso,
       );
     } finally {
       if (ownsClient) {
