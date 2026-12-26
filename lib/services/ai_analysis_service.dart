@@ -87,11 +87,13 @@ class MonthlyRosterStats {
       };
 
   factory MonthlyRosterStats.fromJson(Map<String, dynamic> json) {
-    final rawAc = json['aircraftMinutes'] as Map<String, dynamic>? ?? const {};
+    final rawAc = json['aircraftMinutes'];
     final acMap = <String, int>{};
-    for (final e in rawAc.entries) {
-      final v = (e.value as num?)?.toInt();
-      if (v != null && v > 0) acMap[e.key] = v;
+    if (rawAc is Map) {
+      for (final e in rawAc.entries) {
+        final v = (e.value as num?)?.toInt();
+        if (v != null && v > 0) acMap[e.key.toString()] = v;
+      }
     }
     return MonthlyRosterStats(
       year: (json['year'] as num?)?.toInt() ?? DateTime.now().year,
@@ -208,33 +210,46 @@ class AiAnalysisResult {
       };
 
   factory AiAnalysisResult.fromJson(Map<String, dynamic> json) {
-    final rawCompletedAc =
-        json['completedAircraftMinutes'] as Map<String, dynamic>? ?? const {};
+    final rawCompletedAc = json['completedAircraftMinutes'];
     final completedAc = <String, int>{};
-    for (final e in rawCompletedAc.entries) {
-      final v = (e.value as num?)?.toInt();
-      if (v != null && v > 0) completedAc[e.key] = v;
+    if (rawCompletedAc is Map) {
+      for (final e in rawCompletedAc.entries) {
+        final v = (e.value as num?)?.toInt();
+        if (v != null && v > 0) completedAc[e.key.toString()] = v;
+      }
     }
+    final rawStats = json['stats'];
+    final statsMap = rawStats is Map
+        ? Map<String, dynamic>.from(rawStats)
+        : const <String, dynamic>{};
     final rawUpcoming = json['upcomingFlights'] as List<dynamic>? ?? const [];
+    final rawUsedGemini = json['usedGemini'];
+    final usedGemini = rawUsedGemini == true ||
+        rawUsedGemini == 1 ||
+        rawUsedGemini == 'true';
+    final rawUsedSearch = json['usedGoogleSearch'];
+    final usedGoogleSearch = rawUsedSearch == true ||
+        rawUsedSearch == 1 ||
+        rawUsedSearch == 'true';
     return AiAnalysisResult(
-      stats: MonthlyRosterStats.fromJson(
-        json['stats'] as Map<String, dynamic>? ?? const {},
-      ),
+      stats: MonthlyRosterStats.fromJson(statsMap),
       delaySummary: (json['delaySummary'] as String? ?? '').trim(),
       onTimeRateLabel: (json['onTimeRateLabel'] as String? ?? '').trim(),
       completedAircraftMinutes: completedAc,
       weatherClothingAdvice:
           (json['weatherClothingAdvice'] as String? ?? '').trim(),
       upcomingFlights: rawUpcoming
-          .whereType<Map<String, dynamic>>()
-          .map(UpcomingFlightAdvice.fromJson)
+          .whereType<Map>()
+          .map((e) => UpcomingFlightAdvice.fromJson(
+                Map<String, dynamic>.from(e),
+              ))
           .where((u) => u.flightCode.isNotEmpty || u.destinationCity.isNotEmpty)
           .toList(),
       completedFlightMinutes:
           (json['completedFlightMinutes'] as num?)?.toInt(),
       summaryText: (json['summaryText'] as String? ?? '').trim(),
-      usedGemini: json['usedGemini'] == true,
-      usedGoogleSearch: json['usedGoogleSearch'] == true,
+      usedGemini: usedGemini,
+      usedGoogleSearch: usedGoogleSearch,
       analyzedAtIso: (json['analyzedAtIso'] as String? ?? '').trim(),
     );
   }

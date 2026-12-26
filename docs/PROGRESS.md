@@ -1,7 +1,7 @@
 # SkyWorker 專案進度表
 
 > 盤點日期：2026-12-26（Style 3 精品航空介面 ＋ 12 款 SkyStar Crew 日常星星 ＋ Android 滿版去背放大 Adaptive Icon ＋ 親友端停用 AI 呼叫並改為同步組員雲端 AI 報告）｜版本：`v1.7.0`｜分支：`main`
-> 實測結果：`flutter analyze` 0 issues、`flutter test` 39/39 通過（含親友模式隱藏 API Key／AI 觸發並唯讀同步組員雲端雙卡片報告、各月 AI 分析持久化、Gemini 429 降級標準分析、行內密碼錯誤顯示、`flutter_secure_storage` 遷移與 1 月／10 月實圖解析）、`flutter build web` 通過、`assets/default_flight_codes.json` 有效（120 筆，含 `HDO`/`CCD`/`MTM`/`PT5`）
+> 實測結果：`flutter analyze` 0 issues、`flutter test` 44/44 通過（含親友模式隱藏 API Key／AI 觸發並唯讀同步組員雲端雙卡片報告、各月 AI 分析持久化、Gemini 429 降級標準分析、行內密碼錯誤顯示、`flutter_secure_storage` 遷移與 1 月／10 月實圖解析）、`flutter build web` 通過、`assets/default_flight_codes.json` 有效（120 筆，含 `HDO`/`CCD`/`MTM`/`PT5`）
 
 ## 📊 總覽
 
@@ -40,7 +40,7 @@ flowchart LR
 | D11 | AI | Gemini API 當月分析並回寫統計欄：開啟 **Google Search 聯網查核**（`tools: [{"google_search": {}}]`），支援免費層主力模型優先順序（`gemini-2.5-flash` → `gemini-2.5-flash-lite` → `gemini-2.0-flash-lite` → `gemini-3.5-flash-lite`）、`x-goog-api-key` Header、HTTP 404/429/503 自動輪換與 `/v1beta/models` 動態探索，以及搜尋額度耗盡時自動降級標準模式；「設定 → 關於」明確標示 AI 資料訓練注意事項 | `ai_analysis_service.dart`、`flight_stats_screen.dart`、`settings_screen.dart` |
 | D12 | 介面 | 三套航空主題（星宇金／長榮綠／華航藍）透過 `SkyThemeExtension` 同步切換並持久化 | `app_theme.dart`、`settings_screen.dart` |
 | D13 | 介面 | 懸浮圓角膠囊底部導覽列（高度 `60`、`removeTop: true` 修正 iOS 59pt／Android 狀態列白框；iOS 收斂底部留白、Android 保留三鍵列安全區）、極簡分組設定選單與 SkyWorker 專屬 App Logo | `home_shell.dart`、`app_theme.dart` |
-| D14 | 品質 | 單元測試＋Widget 流程測試（**39/39 通過**）、`flutter analyze` 0 issues | `test/widget_test.dart`、`test/pairing_and_ocr_test.dart`、`test/ios_feedback_fixes_test.dart` |
+| D14 | 品質 | 單元測試＋Widget 流程測試（**44/44 通過**）、`flutter analyze` 0 issues | `test/widget_test.dart`、`test/pairing_and_ocr_test.dart`、`test/ios_feedback_fixes_test.dart` |
 | D15 | 雲端共享 | **Firebase 雲端後端整合（開啟同步＋Web 同步修正）**：導入 `firebase_core` / `cloud_firestore` / `firebase_auth`，完成 `shared_rosters/{inviteCode}` 讀寫與安全規則；**親友端改為每次開啟 App 自動同步一次＋手動同步**（取代 `snapshots()` 持續監聽以節省雲端呼叫）；修復 Web 登入後 Auth Session 還原、ID Token 刷新、`Source.server` 優先查詢與開啟自動拉取組員雲端班表 | `cloud_sync_service.dart`、`roster_controller.dart`、`main.dart`、`firestore.rules` |
 | D16 | 身分與權限 | **首次組員／親友模式引導 ＋ 行內密碼錯誤提示 ＋ 登出**：支援直接匿名開始、首次直接註冊新 Email 或登入既有帳號；於首次登入頁與設定頁綁定彈窗內建紅色行內錯誤框（不再被 BottomSheet 或鍵盤遮擋），完整捕捉 Web/行動端 `wrong-password` / `invalid-credential` / `INVALID_LOGIN_CREDENTIALS` 錯誤；「設定 → 使用模式」組員模式旁提供「登出」按鈕 | `onboarding_screen.dart`、`settings_screen.dart`、`roster_controller.dart`、`cloud_sync_service.dart` |
 | D17 | 雲端共享 | **專屬 6 碼安全邀請碼（`SKY-XXXXXX`）與撤銷重設**：`Random.secure()` ＋ Firestore Transaction 防撞碼，支援於設定頁一鍵撤銷舊碼並重設新碼 | `cloud_sync_service.dart`、`settings_screen.dart` |
@@ -51,7 +51,7 @@ flowchart LR
 | D22 | 配對（原 P3） | **跨週／跨月／跨年相鄰航班合併與完整匯入**：相鄰日期合併採 UTC 日曆日差計算，自動跨週、跨月、跨年（12→1 月年份遞增）且完整保留跨月日期 | `roster_parser.dart` |
 | D23 | 匯入（原 I2） | **正式化班表匯入介面與移除測試按鈕**：移除 OCR 失敗靜默回傳假班表、移除「載入範例測試」與「貼上文字測試」開發用按鈕，並修正深色 AppBar 右上角「清除」按鈕亮色對比 | `ocr_service.dart`、`import_roster_screen.dart` |
 | D24 | 開發工具（原 I10） | **預覽伺服器啟動容錯**：`tools/roster_ocr.py` 改為延遲載入 `pytesseract` / `Pillow`，未安裝 Tesseract 環境下 `tools/preview_server.py` 仍可正常啟動 UI 與 API | `tools/roster_ocr.py` |
-| D25 | 品質（原 I6） | **補齊自動化單元與 Widget 測試**：`widget_test.dart`、`pairing_and_ocr_test.dart` 與 `ios_feedback_fixes_test.dart`（**39/39 通過**） | `test/widget_test.dart`、`test/pairing_and_ocr_test.dart`、`test/ios_feedback_fixes_test.dart` |
+| D25 | 品質（原 I6） | **補齊自動化單元與 Widget 測試**：`widget_test.dart`、`pairing_and_ocr_test.dart` 與 `ios_feedback_fixes_test.dart`（**44/44 通過**） | `test/widget_test.dart`、`test/pairing_and_ocr_test.dart`、`test/ios_feedback_fixes_test.dart` |
 | D26 | 雲端設定（原 P5） | **Web / iOS / Android 三平台 Firebase 完整接通**：已配置 `lib/firebase_options.dart`、`ios/Runner/GoogleService-Info.plist`、`android/app/google-services.json` 與 Android `com.google.gms.google-services` Gradle 外掛 | `lib/firebase_options.dart`、`ios/Runner/GoogleService-Info.plist`、`android/app/google-services.json` |
 | D27 | 辨識（原 P4） | **方案 C 極速混合雙引擎 OCR**：(1) 強化離線引擎：HSV 抗偏色條＋左右邊界自動偵測＋雙引擎月份判定＋機場三碼資料庫模糊糾錯＋第二層副勤務（`PT5`）＋選擇性 Pass-2 3× 反白高對比局部裁切重辨識＋漏格標記 `UNKNOWN` 不靜默跳過；(2) 極速 Gemini Vision（原圖壓縮 ≤1280px ＋精簡 JSON ＋ 404 自動模型探索），於離線有待確認項目時背景自動精準校對，並支援 Web 版圖片辨識與手動三模式切換 | `lib/services/starlux_grid_parser.dart`、`lib/services/ocr_service_io.dart`、`lib/services/gemini_vision_ocr_service.dart`、`lib/screens/import_roster_screen.dart` |
 | D28 | iOS 介面與帳號 | **iOS 實測多輪回饋修正**：移除底部列誤帶入之 59pt 頂部安全區白框（高度 `60` 懸浮膠囊）、首次組員設定頁支援直接註冊新 Email 或登入既有帳號、於「設定 → 使用模式」組員模式旁新增登出按鈕 | `home_shell.dart`、`app_theme.dart`、`onboarding_screen.dart`、`settings_screen.dart` |
@@ -64,7 +64,7 @@ flowchart LR
 | D35 | 品牌與圖示 | **全平台更名為 `SkyWorker` ＋ 放大版狂奔星星主 Logo ＋ Android 滿版去背 Adaptive Icon**：設計「往左拖箱狂奔星星」專屬主 Logo 並更新全平台顯示名稱為 `SkyWorker`；Android 端新增標準 Adaptive Icon（`mipmap-anydpi-v26/ic_launcher.xml`＋純白底＋透明去背放大主角前景 `ic_launcher_foreground.png`）與去背滿版 `mipmap-*/ic_launcher.png`，徹底解決桌面圖示縮小成方塊問題 | `android/app/src/main/res/mipmap-anydpi-v26/ic_launcher.xml`、`android/app/src/main/res/drawable-*/ic_launcher_foreground.png`、`android/app/src/main/res/mipmap-*/ic_launcher.png`、`ios/Runner/Info.plist` |
 | D36 | AI 體驗 | **各月 AI 分析結果持久化保留 ＋ 執飛機型下方雙卡片結構化報告**：修復切換月份（或重開 App）AI 結果消失 BUG（依班表對象＋年月持久化存於本機設定）；將「執飛機型時數」下方完整獨立為 AI 分析專區，依序以 **「本月已執飛航班」** 與 **「本月未執飛航班」** 兩張卡片清晰呈現 | `lib/services/ai_analysis_service.dart`、`lib/state/roster_controller.dart`、`lib/screens/flight_stats_screen.dart` |
 | D37 | 實機 UI 精修 | **登機證排版與組員 Email 雙行優化**：修正登機證航班編號（如 `JX822`）被 `Spacer` 擠壓換行問題並統一所有登機證皆附虛線撕裂線與吉祥物存根；將備註中的「機型」與「城市航線說明」依 `｜` 自動分行顯示；將設定頁組員 Email 拆分為 `@` 前靠左、`@`（含）後靠右兩行錯落排版 | `lib/widgets/sky/sky_widgets.dart`、`lib/screens/calendar_screen.dart`、`lib/screens/settings_screen.dart` |
-| D38 | AI 雲端共用 | **親友模式移除 AI 觸發／API Key 介面 ＋ 組員 AI 報告雲端同步共用**：親友模式下隱藏「設定 → 連接 AI (API KEY)」、月曆右上 AI 鈕與統計頁「開始分析」鈕（未有報告時顯示精簡提示文字）；組員執行 AI 分析後自動將最近 12 個月結構化報告隨 `shared_rosters/{inviteCode}.aiAnalyses` 上傳雲端（絕不上傳 API Key），親友端開啟同步或手動同步即可直接唯讀瀏覽雙卡片報告，避免重複耗用 AI 額度 | `lib/models/shared_subscription.dart`、`lib/services/cloud_sync_service.dart`、`lib/state/roster_controller.dart`、`lib/screens/flight_stats_screen.dart`、`lib/screens/settings_screen.dart`、`lib/screens/calendar_screen.dart` |
+| D38 | AI 雲端共用 | **親友模式移除 AI 觸發／API Key 介面 ＋ 組員 AI 報告雲端同步共用（iOS → Web 強化）**：親友模式下隱藏「設定 → 連接 AI (API KEY)」、月曆右上 AI 鈕與統計頁「開始分析」鈕；組員分析完成強制以 Firestore `SetOptions(merge: true)` 獨立合併上傳（不受「編輯後自動同步」開關限制、支援權杖過期重試且多裝置發佈班表絕不洗白既有 AI 報告），啟動時自動補傳本機既有 AI 快取並於統計頁顯示同步狀態與「立即同步」鈕；親友端切換模式自動同步，並於統計頁提供「立即同步雲端」與已同步月份快速切換膠囊 | `lib/models/shared_subscription.dart`、`lib/services/cloud_sync_service.dart`、`lib/services/ai_analysis_service.dart`、`lib/state/roster_controller.dart`、`lib/screens/flight_stats_screen.dart`、`lib/screens/settings_screen.dart`、`lib/screens/calendar_screen.dart` |
 
 ---
 
@@ -138,7 +138,7 @@ flowchart LR
 | 檢查項目 | 實際執行指令／動作 | 結果 | 備註 |
 |---|---|---|---|
 | Flutter 靜態分析 | `flutter analyze` | ✅ 0 issues | 無警告、無錯誤 |
-| Flutter 自動化測試 | `flutter test` | ✅ 39/39 通過 | 含親友模式隱藏 API Key／AI 觸發與雲端 AI 同步唯讀檢視、各月 AI 分析持久化與雙卡片顯示、Gemini 429 降級標準分析、行內密碼錯誤提示、`flutter_secure_storage` 遷移、`2027.JAN`／`2026.OCT` 實圖解析 |
+| Flutter 自動化測試 | `flutter test` | ✅ 44/44 通過 | 含親友模式隱藏 API Key／AI 觸發與雲端 AI 同步唯讀檢視、各月 AI 分析持久化與雙卡片顯示、Gemini 429 降級標準分析、行內密碼錯誤提示、`flutter_secure_storage` 遷移、`2027.JAN`／`2026.OCT` 實圖解析 |
 | Android Adaptive Icon | `mipmap-anydpi-v26/ic_launcher.xml` + `drawable-*/ic_launcher_foreground.png` | ✅ 已生成驗證 | 透明去背僅留狂奔星星主角＋純白底滿版放大（不動 iOS／Web） |
 | iOS `.ipa` / Android `.apk` / Web | GitHub Actions 三平台自動化建置 | ✅ 已觸發建置 | 推送至 `main` 自動打包最新三平台產物 |
 
@@ -167,6 +167,6 @@ flowchart LR
 | 2026-12-24 | **五項系統與安全優化（`be1a683`）**：① 底部導覽列高度調整為 `60`；② 修復 Web 登入雲端同步 BUG 與「從雲端下載我的班表」；③ 親友端改為每次開啟 App 自動同步一次；④「設定 → 關於」加入 AI API 隱私注意事項；⑤ Gemini API Key 改以 `flutter_secure_storage` 加密儲存並自動遷移清除舊版明碼（完成原 I5 → D33）；`flutter test` 33/33 通過 |
 | 2026-12-25 | **Style 3 精品航空專屬 GUI 改版 ＋ 品牌 App Logo 升級（`086eda7`、`bc7f0c9`、`1c95297`）**：建立 `docs/DESIGN_SYSTEM.md`、`SkyThemeExtension` 與 `lib/widgets/sky/sky_widgets.dart`（登機證卡、懸浮膠囊底部列、柔和狀態膠囊與 SkyStar Crew 吉祥物）；修正行內帳號密碼錯誤顯示與全介面無 `…` 截斷排版；以 Skywalker 諧音設計「往左拖箱狂奔星星」專屬 App Logo 並更新全平台圖示 |
 | 2026-12-26 | **實機 UI 精修、12 款日常星星擴充、放大版主 Logo、App 改名 `SkyWorker` 與雙卡片持久化 AI 報告（`e8c0959`、`9888bcf`、`100cc3e`）**：① 修正登機證編號折字並統一全部登機證附吉祥物、將機型與城市航線依 `｜` 自動分行、將組員 Email 拆分為 `@` 前靠左／`@` 後靠右雙行；② 擴充 SkyStar Crew 至 **12 款日常角色** 並將主 App Logo 放大 `1.25×` 滿版構圖；③ 全平台 App 名稱統一改為 `SkyWorker`；④ 新增 Gemini HTTP 429/503 自動模型輪換與無搜尋標準模式降級、各月份 AI 分析結果持久化保留（切換月份與重開不消失），並於「執飛機型時數」下方獨立呈現 **「本月已執飛航班」** 與 **「本月未執飛航班」** 兩張結構化卡片；`flutter analyze` 0 issues、`flutter test` 38/38 通過、GitHub Actions iOS `.ipa`（Run `#51887526884`）建置成功 |
-| 2026-12-26 | **親友模式停用 AI 呼叫、組員 AI 雲端同步共用 ＋ Android 滿版去背放大 Adaptive Icon（D38）**：① 親友模式隱藏「連接 AI (API KEY)」、月曆 AI 按鈕與統計頁執行按鈕，未有組員報告時改顯示方案 B 精簡提示；② 組員分析完成自動將最近 12 個月結構化報告同步至 `shared_rosters/{inviteCode}.aiAnalyses`（絕不上傳 API Key），親友端開啟同步或手動同步即可直接唯讀瀏覽雙卡片報告；③ Android 抽出純主角透明去背圖並建立 `mipmap-anydpi-v26/ic_launcher.xml` 滿版放大 Adaptive Icon（不動 iOS／Web）；`flutter analyze` 0 issues、`flutter test` 39/39 通過、觸發三平台正式建置打包 |
+| 2026-12-26 | **親友模式停用 AI 呼叫、組員 AI 雲端同步共用 ＋ Android 滿版去背放大 Adaptive Icon（D38）**：① 親友模式隱藏「連接 AI (API KEY)」、月曆 AI 按鈕與統計頁執行按鈕，未有組員報告時改顯示方案 B 精簡提示；② 組員分析完成自動將最近 12 個月結構化報告同步至 `shared_rosters/{inviteCode}.aiAnalyses`（絕不上傳 API Key），親友端開啟同步或手動同步即可直接唯讀瀏覽雙卡片報告；③ Android 抽出純主角透明去背圖並建立 `mipmap-anydpi-v26/ic_launcher.xml` 滿版放大 Adaptive Icon（不動 iOS／Web）；`flutter analyze` 0 issues、`flutter test` 44/44 通過、觸發三平台正式建置打包 |
 
 > 維護方式：每次功能提交時，同步更新對應項目狀態（⬜ → 🟡 → ✅）並在此新增一筆紀錄。

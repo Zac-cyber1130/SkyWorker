@@ -104,6 +104,15 @@ class RosterController extends ChangeNotifier {
   bool _isSyncingSubscriptions = false;
   bool get isSyncingSubscriptions => _isSyncingSubscriptions;
 
+  bool _isSyncingAiToCloud = false;
+  bool get isSyncingAiToCloud => _isSyncingAiToCloud;
+
+  String? _lastAiCloudSyncError;
+  String? get lastAiCloudSyncError => _lastAiCloudSyncError;
+
+  String _lastAiCloudSyncedAt = '';
+  String get lastAiCloudSyncedAt => _lastAiCloudSyncedAt;
+
   bool _isWebAccessUnlocked = false;
   bool get isWebAccessUnlocked => _isWebAccessUnlocked;
 
@@ -220,7 +229,10 @@ class RosterController extends ChangeNotifier {
 
     if (_appMode == AppUserMode.crew && _cloudSync.isFirebaseReady) {
       try {
-        await syncMyRosterFromCloud(onlyIfNewerOrEmpty: true);
+        final profile = await syncMyRosterFromCloud(onlyIfNewerOrEmpty: true);
+        if (!_disposed && _hasLocalAiAheadOfCloud(profile?.aiAnalyses)) {
+          await syncSelfAiAnalysesToCloud();
+        }
       } catch (_) {
         // Offline-safe: keep local cached events.
       }
@@ -235,6 +247,22 @@ class RosterController extends ChangeNotifier {
         // Offline-safe: keep local cached subscriptions.
       }
     }
+  }
+
+  bool _hasLocalAiAheadOfCloud(Map<String, Map<String, dynamic>>? cloudAi) {
+    final localSelf = _exportSelfAiAnalysesForCloud();
+    if (localSelf.isEmpty) return false;
+    if (cloudAi == null || cloudAi.isEmpty) return true;
+    for (final entry in localSelf.entries) {
+      final remoteEntry = cloudAi[entry.key];
+      if (remoteEntry == null) return true;
+      final localIso = (entry.value['analyzedAtIso'] as String? ?? '').trim();
+      final remoteIso = (remoteEntry['analyzedAtIso'] as String? ?? '').trim();
+      if (_isCloudTimestampNewer(localIso, remoteIso)) {
+        return true;
+      }
+    }
+    return false;
   }
 
   bool _isCloudTimestampNewer(String cloudIso, String localIso) {
@@ -323,6 +351,9 @@ class RosterController extends ChangeNotifier {
     }
     _rebuildEventIndex();
     _safeNotify();
+    if (_subscriptions.isNotEmpty) {
+      unawaited(refreshSubscriptions());
+    }
   }
 
   Future<void> enterCrewModeAnonymously() async {
@@ -552,6 +583,24 @@ class RosterController extends ChangeNotifier {
     return _aiAnalysisCache[_aiCacheKey(year, month)];
   }
 
+  /// Returns `YYYY-MM` months that have a synced/cached Gemini AI report for
+  /// the currently viewed owner (`self` or active subscribed invite code),
+  /// sorted newest first.
+  List<String> syncedAiMonthsForActiveOwner() {
+    final owner = _activeSubscriptionCode ?? 'self';
+    final prefix = '${owner}_';
+    final months = <String>[];
+    for (final entry in _aiAnalysisCache.entries) {
+      if (!entry.key.startsWith(prefix) || !entry.value.usedGemini) continue;
+      final ym = entry.key.substring(prefix.length);
+      if (RegExp(r'^\d{4}-\d{2}$').hasMatch(ym)) {
+        months.add(ym);
+      }
+    }
+    months.sort((a, b) => b.compareTo(a));
+    return months;
+  }
+
   void _loadAiAnalysisCache(String? rawJson) {
     _aiAnalysisCache.clear();
     if (rawJson == null || rawJson.trim().isEmpty) return;
@@ -609,7 +658,7 @@ class RosterController extends ChangeNotifier {
     var changed = false;
     final prefix = '${ownerPrefix}_';
 
-    if (replaceExistingForOwner) {
+    if (replaceExistingForOwner && aiAnalyses.isNotEmpty) {
       final staleKeys = _aiAnalysisCache.keys
           .where((k) => k.startsWith(prefix))
           .toList();
@@ -661,6 +710,54 @@ class RosterController extends ChangeNotifier {
     _safeNotify();
   }
 
+  /// Uploads the crew member's cached monthly AI analyses to Firestore using
+  /// `SetOptions(merge: true)` (never blocked by `_autoCloudSync` and never
+  /// overwrites `events`). Records any error in [lastAiCloudSyncError].
+  Future<bool> syncSelfAiAnalysesToCloud({bool throwOnError = false}) async {
+    if (_appMode == AppUserMode.family || _disposed) return false;
+    final aiAnalyses = _exportSelfAiAnalysesForCloud();
+    if (aiAnalyses.isEmpty) return false;
+
+    _isSyncingAiToCloud = true;
+    _lastAiCloudSyncError = null;
+    _safeNotify();
+
+    try {
+      if (_cloudSync.isFirebaseReady) {
+        final profile = await _cloudSync.ensureCloudOwnerInviteCode(
+          preferredCode: _ownerShareCode,
+          ownerName: _ownerDisplayName,
+          localEvents: _events,
+          aiAnalyses: aiAnalyses,
+        );
+        if (profile.inviteCode.isNotEmpty &&
+            profile.inviteCode != _ownerShareCode) {
+          _ownerShareCode = profile.inviteCode;
+          await _db.setSetting('owner_share_code', _ownerShareCode);
+        }
+      }
+
+      final ok = await _cloudSync.publishAiAnalyses(
+        inviteCode: _ownerShareCode,
+        ownerName: _ownerDisplayName,
+        aiAnalyses: aiAnalyses,
+      );
+      if (ok) {
+        _lastAiCloudSyncedAt = DateTime.now().toUtc().toIso8601String();
+        _lastAiCloudSyncError = null;
+      }
+      return ok;
+    } catch (e) {
+      _lastAiCloudSyncError =
+          e.toString().replaceFirst(RegExp(r'^Exception:\s*'), '');
+      if (throwOnError) rethrow;
+      return false;
+    } finally {
+      _isSyncingAiToCloud = false;
+      _safeNotify();
+    }
+  }
+
   Future<AiAnalysisResult> analyzeMonth(int year, int month) async {
     if (isFamilyMode || isViewingSharedRoster) {
       throw Exception('親友模式僅供查看組員同步的 AI 分析報告，不支援手動呼叫 AI。');
@@ -673,7 +770,7 @@ class RosterController extends ChangeNotifier {
     );
     if (result.usedGemini) {
       await saveCachedAiAnalysis(year, month, result);
-      await _autoSyncIfEnabled();
+      await syncSelfAiAnalysesToCloud();
     }
     return result;
   }

@@ -40,6 +40,53 @@ class _FlightStatsScreenState extends State<FlightStatsScreen> {
     });
   }
 
+  void _jumpToYearMonth(String ym) {
+    final parts = ym.split('-');
+    if (parts.length != 2) return;
+    final y = int.tryParse(parts[0]);
+    final m = int.tryParse(parts[1]);
+    if (y == null || m == null) return;
+    setState(() {
+      _focusedMonth = DateTime(y, m, 1);
+      _aiError = null;
+    });
+  }
+
+  Future<void> _syncCrewAiToCloud() async {
+    final ok = await widget.controller.syncSelfAiAnalysesToCloud();
+    if (!mounted) return;
+    final err = widget.controller.lastAiCloudSyncError;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(
+          ok
+              ? '已將本月 AI 分析報告同步至雲端，親友端同步後即可查看'
+              : 'AI 報告雲端同步失敗：${err ?? '請確認網路連線後再試'}',
+        ),
+      ),
+    );
+  }
+
+  Future<void> _manualSyncSubscriptions() async {
+    final summary = await widget.controller.refreshSubscriptions();
+    if (!mounted) return;
+    if (summary.totalCount == 0) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('目前尚未訂閱任何親友班表')),
+      );
+      return;
+    }
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(
+          summary.allSucceeded
+              ? '已手動同步最新雲端班表與 AI 報告（${summary.syncedCount} 位）'
+              : '同步部分失敗（成功 ${summary.syncedCount}/${summary.totalCount}），請確認網路後再試',
+        ),
+      ),
+    );
+  }
+
   Future<void> _runAiAnalysis() async {
     final targetYear = _focusedMonth.year;
     final targetMonth = _focusedMonth.month;
@@ -105,6 +152,26 @@ class _FlightStatsScreenState extends State<FlightStatsScreen> {
               ],
             ),
             actions: [
+              if (widget.controller.subscriptions.isNotEmpty)
+                IconButton(
+                  tooltip: '手動同步雲端資料',
+                  onPressed: widget.controller.isSyncingSubscriptions
+                      ? null
+                      : _manualSyncSubscriptions,
+                  icon: widget.controller.isSyncingSubscriptions
+                      ? SizedBox(
+                          width: 18,
+                          height: 18,
+                          child: CircularProgressIndicator(
+                            strokeWidth: 2,
+                            color: sky.accentBrand,
+                          ),
+                        )
+                      : Icon(
+                          Icons.cloud_sync_outlined,
+                          color: sky.accentBrand,
+                        ),
+                ),
               Padding(
                 padding: const EdgeInsets.only(right: 12),
                 child: Container(
@@ -376,6 +443,17 @@ class _FlightStatsScreenState extends State<FlightStatsScreen> {
                 builder: (context) {
                   final isReadOnlyAi = widget.controller.isFamilyMode ||
                       widget.controller.isViewingSharedRoster;
+                  final isSyncingAi = widget.controller.isSyncingAiToCloud;
+                  final aiSyncError = widget.controller.lastAiCloudSyncError;
+                  final otherSyncedMonths = widget.controller
+                      .syncedAiMonthsForActiveOwner()
+                      .where(
+                        (ym) =>
+                            ym !=
+                            '${_focusedMonth.year.toString().padLeft(4, '0')}-${_focusedMonth.month.toString().padLeft(2, '0')}',
+                      )
+                      .toList();
+
                   return Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
@@ -457,6 +535,53 @@ class _FlightStatsScreenState extends State<FlightStatsScreen> {
                                   color: sky.mutedText,
                                 ),
                               ),
+                              if (hasAiApplied &&
+                                  widget.controller.isFirebaseReady) ...[
+                                const SizedBox(height: 10),
+                                Row(
+                                  children: [
+                                    Icon(
+                                      aiSyncError != null
+                                          ? Icons.cloud_off_rounded
+                                          : Icons.cloud_done_outlined,
+                                      size: 16,
+                                      color: aiSyncError != null
+                                          ? theme.colorScheme.error
+                                          : sky.accentBrand,
+                                    ),
+                                    const SizedBox(width: 6),
+                                    Expanded(
+                                      child: Text(
+                                        isSyncingAi
+                                            ? '正在將 AI 報告同步至雲端...'
+                                            : aiSyncError != null
+                                                ? 'AI 雲端同步失敗：$aiSyncError'
+                                                : 'AI 報告將自動同步至雲端供親友查看',
+                                        style:
+                                            theme.textTheme.bodySmall?.copyWith(
+                                          color: aiSyncError != null
+                                              ? theme.colorScheme.error
+                                              : sky.mutedText,
+                                        ),
+                                      ),
+                                    ),
+                                    TextButton(
+                                      onPressed: isSyncingAi
+                                          ? null
+                                          : _syncCrewAiToCloud,
+                                      style: TextButton.styleFrom(
+                                        visualDensity: VisualDensity.compact,
+                                        padding: const EdgeInsets.symmetric(
+                                          horizontal: 8,
+                                        ),
+                                      ),
+                                      child: Text(
+                                        aiSyncError != null ? '重試同步' : '立即同步',
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ],
                               if (_aiError != null) ...[
                                 const SizedBox(height: 10),
                                 Text(
@@ -473,24 +598,87 @@ class _FlightStatsScreenState extends State<FlightStatsScreen> {
                         SkySurfaceCard(
                           padding: const EdgeInsets.all(15),
                           color: sky.surfaceTint,
-                          child: Row(
+                          child: Column(
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
-                              Icon(
-                                Icons.cloud_sync_outlined,
-                                size: 18,
-                                color: sky.accentBrand,
+                              Row(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Icon(
+                                    Icons.cloud_sync_outlined,
+                                    size: 18,
+                                    color: sky.accentBrand,
+                                  ),
+                                  const SizedBox(width: 8),
+                                  Expanded(
+                                    child: Text(
+                                      '組員尚未分享本月 AI 分析報告，待組員執行分析並同步後即可於此查看。',
+                                      style:
+                                          theme.textTheme.bodySmall?.copyWith(
+                                        color: sky.mutedText,
+                                        height: 1.45,
+                                      ),
+                                    ),
+                                  ),
+                                ],
                               ),
-                              const SizedBox(width: 8),
-                              Expanded(
-                                child: Text(
-                                  '組員尚未分享本月 AI 分析報告，待組員執行分析並同步後即可於此查看。',
-                                  style: theme.textTheme.bodySmall?.copyWith(
-                                    color: sky.mutedText,
-                                    height: 1.45,
+                              if (otherSyncedMonths.isNotEmpty) ...[
+                                const SizedBox(height: 10),
+                                Wrap(
+                                  spacing: 6,
+                                  runSpacing: 6,
+                                  crossAxisAlignment: WrapCrossAlignment.center,
+                                  children: [
+                                    Text(
+                                      '可查看已同步月份：',
+                                      style:
+                                          theme.textTheme.labelSmall?.copyWith(
+                                        color: sky.mutedText,
+                                      ),
+                                    ),
+                                    for (final ym in otherSyncedMonths.take(4))
+                                      ActionChip(
+                                        visualDensity: VisualDensity.compact,
+                                        label: Text(
+                                          '${ym.replaceFirst('-', '年')}月',
+                                        ),
+                                        onPressed: () => _jumpToYearMonth(ym),
+                                      ),
+                                  ],
+                                ),
+                              ],
+                              if (widget.controller.subscriptions.isNotEmpty) ...[
+                                const SizedBox(height: 10),
+                                Align(
+                                  alignment: Alignment.centerRight,
+                                  child: OutlinedButton.icon(
+                                    onPressed: widget
+                                            .controller.isSyncingSubscriptions
+                                        ? null
+                                        : _manualSyncSubscriptions,
+                                    icon: widget
+                                            .controller.isSyncingSubscriptions
+                                        ? SizedBox(
+                                            width: 14,
+                                            height: 14,
+                                            child: CircularProgressIndicator(
+                                              strokeWidth: 2,
+                                              color: sky.accentBrand,
+                                            ),
+                                          )
+                                        : Icon(
+                                            Icons.sync_rounded,
+                                            size: 16,
+                                            color: sky.accentBrand,
+                                          ),
+                                    label: const Text('立即同步雲端'),
+                                    style: OutlinedButton.styleFrom(
+                                      visualDensity: VisualDensity.compact,
+                                      shape: const StadiumBorder(),
+                                    ),
                                   ),
                                 ),
-                              ),
+                              ],
                             ],
                           ),
                         ),

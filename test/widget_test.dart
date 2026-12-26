@@ -729,5 +729,112 @@ void main() {
       expect(find.text('本月未執飛航班'), findsOneWidget);
       expect(find.textContaining('95%'), findsWidgets);
     });
+
+    testWidgets(
+        'syncSelfAiAnalysesToCloud merges safely when autoCloudSync is off, survives empty roster republish, and shows synced-month jump chips in Family Mode',
+        (WidgetTester tester) async {
+      final sharedCloud = CloudSyncService();
+      final now = DateTime.now();
+      final nextMonth = DateTime(now.year, now.month + 1, 1);
+      final nextLabel =
+          '${nextMonth.year}年${nextMonth.month.toString().padLeft(2, '0')}月';
+
+      final crewDb = LocalDatabase(customDbPath: inMemoryDatabasePath);
+      final crewCtrl = RosterController(
+        database: crewDb,
+        cloudSync: sharedCloud,
+        secureStorage: SecureStorageService.inMemory(),
+      );
+      final familyDb = LocalDatabase(customDbPath: inMemoryDatabasePath);
+      final familyCtrl = RosterController(
+        database: familyDb,
+        cloudSync: sharedCloud,
+        secureStorage: SecureStorageService.inMemory(),
+      );
+      addTearDown(() async {
+        await tester.runAsync(() => crewDb.close());
+        await tester.runAsync(() => familyDb.close());
+        crewCtrl.dispose();
+        familyCtrl.dispose();
+      });
+
+      final nextMonthAi = AiAnalysisResult(
+        usedGemini: true,
+        usedGoogleSearch: true,
+        stats: MonthlyRosterStats(
+          year: nextMonth.year,
+          month: nextMonth.month,
+          flightDays: 4,
+          flightLegs: 6,
+          offDays: 5,
+          dutyStandbyDays: 1,
+          layoverDays: 1,
+          totalFlightMinutes: 900,
+          aircraftMinutes: const {'A330-900neo': 900},
+          destinations: const ['KIX'],
+        ),
+        summaryText: '下月大阪班表已分析',
+        delaySummary: '準點率 98%',
+        onTimeRateLabel: '98%',
+        completedFlightMinutes: 300,
+        completedAircraftMinutes: const {'A330-900neo': 300},
+        upcomingFlights: const [
+          UpcomingFlightAdvice(
+            date: '01/10',
+            flightCode: 'JX820',
+            route: 'TPE → KIX',
+            destinationCity: '大阪關西',
+            weather: '晴朗 6°C–12°C',
+            clothingAdvice: '保暖大衣與圍巾',
+          ),
+        ],
+        analyzedAtIso: now.toIso8601String(),
+      );
+
+      await tester.runAsync(() async {
+        await crewDb.setSetting('app_mode', 'crew');
+        await crewCtrl.initialize();
+        // Turn autoCloudSync OFF to verify syncSelfAiAnalysesToCloud still uploads
+        await crewCtrl.updateShareProfile(displayName: '星宇機長', autoSync: false);
+        await crewCtrl.saveCachedAiAnalysis(
+          nextMonth.year,
+          nextMonth.month,
+          nextMonthAi,
+        );
+        final uploaded = await crewCtrl.syncSelfAiAnalysesToCloud();
+        expect(uploaded, isTrue);
+
+        // Simulate a second device republishing roster with empty aiAnalyses
+        await sharedCloud.publishRoster(
+          inviteCode: crewCtrl.ownerShareCode,
+          ownerName: '星宇機長',
+          events: const [],
+          aiAnalyses: const {},
+        );
+
+        await familyDb.setSetting('app_mode', 'family');
+        await familyCtrl.initialize();
+        await familyCtrl.subscribeByInviteCode(crewCtrl.ownerShareCode);
+      });
+
+      await tester.pumpWidget(FlightRosterSyncApp(controller: familyCtrl));
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.text('飛行統計'));
+      await tester.pumpAndSettle();
+      await tester.drag(find.byType(ListView).first, const Offset(0, -450));
+      await tester.pumpAndSettle();
+
+      // Current month has no AI, so Option B notice + quick sync + nextMonth chip are visible
+      expect(find.text('立即同步雲端'), findsOneWidget);
+      expect(find.text(nextLabel), findsOneWidget);
+
+      // Tapping the synced-month chip jumps to nextMonth and renders the synced AI report
+      await tester.tap(find.text(nextLabel));
+      await tester.pumpAndSettle();
+      expect(find.text('本月已執飛航班'), findsOneWidget);
+      expect(find.text('本月未執飛航班'), findsOneWidget);
+      expect(find.textContaining('98%'), findsWidgets);
+    });
   });
 }

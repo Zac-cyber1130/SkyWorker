@@ -575,6 +575,8 @@ class CloudSyncService {
   }
 
   /// Publishes the crew member's roster snapshot to Cloud Firestore (or fallback).
+  /// Uses `SetOptions(merge: true)` and omits `aiAnalyses` when empty so another
+  /// device without local AI cache never wipes existing cloud AI reports.
   Future<SharedSubscription> publishRoster({
     required String inviteCode,
     required String ownerName,
@@ -586,12 +588,17 @@ class CloudSyncService {
         ownerName.trim().isEmpty ? '主要上傳者' : ownerName.trim();
     final nowIso = DateTime.now().toUtc().toIso8601String();
     final trimmedAi = _trimRecentAiAnalyses(aiAnalyses);
+    final existingLoopback = _loopbackStore[normalizedCode];
+    final mergedLoopbackAi = <String, Map<String, dynamic>>{
+      if (existingLoopback != null) ...existingLoopback.aiAnalyses,
+      ...trimmedAi,
+    };
     final snapshot = SharedSubscription(
       inviteCode: normalizedCode,
       ownerName: safeOwnerName,
       updatedAt: nowIso,
       events: events,
-      aiAnalyses: trimmedAi,
+      aiAnalyses: _trimRecentAiAnalyses(mergedLoopbackAi),
     );
 
     final firestore = this.firestore;
@@ -601,16 +608,27 @@ class CloudSyncService {
       final docRef =
           firestore.collection(collectionSharedRosters).doc(normalizedCode);
 
-      await docRef.set({
+      final payload = <String, dynamic>{
         'inviteCode': snapshot.inviteCode,
         'ownerUid': user!.uid,
         'ownerEmail': user.email ?? '',
         'ownerName': snapshot.ownerName,
         'events': events.map((e) => e.toInsertMap()).toList(),
-        'aiAnalyses': trimmedAi,
+        if (trimmedAi.isNotEmpty) 'aiAnalyses': trimmedAi,
         'updatedAt': nowIso,
         'updatedAtServer': FieldValue.serverTimestamp(),
-      });
+      };
+
+      try {
+        await docRef.set(payload, SetOptions(merge: true));
+      } on FirebaseException catch (e) {
+        if (e.code == 'permission-denied') {
+          await _refreshAuthToken(user);
+          await docRef.set(payload, SetOptions(merge: true));
+        } else {
+          rethrow;
+        }
+      }
 
       _loopbackStore[normalizedCode] = snapshot;
       return snapshot;
@@ -625,7 +643,7 @@ class CloudSyncService {
           'inviteCode': snapshot.inviteCode,
           'ownerName': snapshot.ownerName,
           'events': events.map((e) => e.toInsertMap()).toList(),
-          'aiAnalyses': trimmedAi,
+          if (trimmedAi.isNotEmpty) 'aiAnalyses': trimmedAi,
         }),
       );
       if (resp.statusCode != 200) {
@@ -637,6 +655,65 @@ class CloudSyncService {
 
     _loopbackStore[normalizedCode] = snapshot;
     return snapshot;
+  }
+
+  /// Merges the crew member's monthly AI analysis reports into Firestore
+  /// `shared_rosters/{inviteCode}.aiAnalyses` without overwriting `events` or
+  /// other months' AI reports.
+  Future<bool> publishAiAnalyses({
+    required String inviteCode,
+    required String ownerName,
+    required Map<String, Map<String, dynamic>> aiAnalyses,
+  }) async {
+    final normalizedCode = inviteCode.trim().toUpperCase();
+    final trimmedAi = _trimRecentAiAnalyses(aiAnalyses);
+    if (normalizedCode.isEmpty || trimmedAi.isEmpty) return false;
+
+    final safeOwnerName =
+        ownerName.trim().isEmpty ? '我的飛行班表' : ownerName.trim();
+    final nowIso = DateTime.now().toUtc().toIso8601String();
+
+    final firestore = this.firestore;
+    final auth = this.auth;
+    if (firestore != null && auth != null) {
+      final user = await ensureAnonymousSession();
+      final docRef =
+          firestore.collection(collectionSharedRosters).doc(normalizedCode);
+      final payload = <String, dynamic>{
+        'inviteCode': normalizedCode,
+        'ownerUid': user!.uid,
+        'ownerEmail': user.email ?? '',
+        'ownerName': safeOwnerName,
+        'aiAnalyses': trimmedAi,
+        'updatedAt': nowIso,
+        'updatedAtServer': FieldValue.serverTimestamp(),
+      };
+
+      try {
+        await docRef.set(payload, SetOptions(merge: true));
+      } on FirebaseException catch (e) {
+        if (e.code == 'permission-denied') {
+          await _refreshAuthToken(user);
+          await docRef.set(payload, SetOptions(merge: true));
+        } else {
+          rethrow;
+        }
+      }
+    }
+
+    final existing = _loopbackStore[normalizedCode];
+    final mergedAi = <String, Map<String, dynamic>>{
+      if (existing != null) ...existing.aiAnalyses,
+      ...trimmedAi,
+    };
+    _loopbackStore[normalizedCode] = SharedSubscription(
+      inviteCode: normalizedCode,
+      ownerName: existing?.ownerName ?? safeOwnerName,
+      updatedAt: nowIso,
+      events: existing?.events ?? const [],
+      aiAnalyses: _trimRecentAiAnalyses(mergedAi),
+    );
+    return true;
   }
 
   /// Publishes the roster to Firebase Firestore and immediately queries the
@@ -692,11 +769,14 @@ class CloudSyncService {
         );
       }
 
+      final aiNote = verifiedRemote.aiAnalyses.isNotEmpty
+          ? '、${verifiedRemote.aiAnalyses.length} 個月 AI 報告'
+          : '';
       return CloudPublishResult(
         success: true,
         verified: true,
         message:
-            '上傳成功！已與 Firebase 雲端比對確認（共 ${verifiedRemote.events.length} 筆行程），親友端開啟 App 或手動同步時將自動更新。',
+            '上傳成功！已與 Firebase 雲端比對確認（共 ${verifiedRemote.events.length} 筆行程$aiNote），親友端開啟或手動同步時將自動更新。',
         subscription: verifiedRemote,
       );
     } catch (e) {
