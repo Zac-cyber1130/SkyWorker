@@ -61,10 +61,14 @@ class CloudSyncService {
   static const String _inviteChars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
   static final RegExp _inviteCodeRegex = RegExp(r'^SKY-[A-Z2-9]{6}$');
   static const String collectionSharedRosters = 'shared_rosters';
+  static const Duration _restReadTimeout = Duration(seconds: 6);
+  static const Duration _serverReadTimeout = Duration(seconds: 8);
 
   final FirebaseFirestore? firestore;
   final FirebaseAuth? auth;
   final String? syncBaseUrl;
+  final http.Client? httpClient;
+  final String? _firestoreProjectIdOverride;
 
   /// Local loopback store when no remote Firebase / REST endpoint is configured.
   final Map<String, SharedSubscription> _loopbackStore = {};
@@ -77,7 +81,9 @@ class CloudSyncService {
     this.firestore,
     this.auth,
     this.syncBaseUrl,
-  });
+    this.httpClient,
+    String? firestoreProjectId,
+  }) : _firestoreProjectIdOverride = firestoreProjectId;
 
   /// Generates a cryptographically secure 6-char invite code in format `SKY-XXXXXX`.
   static String generateSecureInviteCode() {
@@ -302,7 +308,9 @@ class CloudSyncService {
     Future<QuerySnapshot<Map<String, dynamic>>?> runOwnerQuery() async {
       if (preferServer) {
         try {
-          return await ownerQuery.get(const GetOptions(source: Source.server));
+          return await ownerQuery
+              .get(const GetOptions(source: Source.server))
+              .timeout(_serverReadTimeout);
         } on FirebaseException catch (e) {
           if (e.code == 'permission-denied') rethrow;
           return await ownerQuery.get();
@@ -363,7 +371,9 @@ class CloudSyncService {
         DocumentSnapshot<Map<String, dynamic>> snap;
         if (preferServer) {
           try {
-            snap = await docRef.get(const GetOptions(source: Source.server));
+            snap = await docRef
+                .get(const GetOptions(source: Source.server))
+                .timeout(_serverReadTimeout);
           } catch (_) {
             snap = await docRef.get();
           }
@@ -816,13 +826,128 @@ class CloudSyncService {
     return normalized.join(';;');
   }
 
+  String? _resolveFirestoreProjectId() {
+    final override = _firestoreProjectIdOverride?.trim();
+    if (override != null && override.isNotEmpty) return override;
+    final firestore = this.firestore;
+    if (firestore == null) return null;
+    try {
+      final projectId = firestore.app.options.projectId.trim();
+      return projectId.isEmpty ? null : projectId;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  /// Fast single-document read via Firestore REST API (`allow get: if true`).
+  /// Completely bypasses Firestore WebChannel streaming handshakes, IndexedDB
+  /// tab-lease waits, and mobile gRPC cold reconnects.
+  Future<({bool handled, SharedSubscription? subscription})>
+      _fetchSubscribedRosterViaRest(
+    String projectId,
+    String normalizedCode,
+  ) async {
+    final uri = Uri.https(
+      'firestore.googleapis.com',
+      '/v1/projects/$projectId/databases/(default)/documents/$collectionSharedRosters/$normalizedCode',
+    );
+    try {
+      final client = httpClient;
+      final resp = client != null
+          ? await client.get(uri).timeout(_restReadTimeout)
+          : await http.get(uri).timeout(_restReadTimeout);
+      if (resp.statusCode == 200) {
+        final body = jsonDecode(resp.body);
+        if (body is Map<String, dynamic>) {
+          final rawFields = body['fields'];
+          if (rawFields is Map) {
+            final decoded = decodeFirestoreRestFields(
+              Map<String, dynamic>.from(rawFields),
+            );
+            return (
+              handled: true,
+              subscription: _parseFirestoreDoc(normalizedCode, decoded),
+            );
+          }
+        }
+        return (handled: false, subscription: null);
+      }
+      if (resp.statusCode == 404) {
+        return (handled: true, subscription: null);
+      }
+      return (handled: false, subscription: null);
+    } catch (_) {
+      return (handled: false, subscription: null);
+    }
+  }
+
+  /// Decodes a Firestore REST v1 document `fields` object into a plain Dart
+  /// `Map<String, dynamic>` compatible with [_parseFirestoreDoc].
+  static Map<String, dynamic> decodeFirestoreRestFields(
+    Map<String, dynamic> fields,
+  ) {
+    final out = <String, dynamic>{};
+    fields.forEach((key, value) {
+      out[key] = _decodeFirestoreRestValue(value);
+    });
+    return out;
+  }
+
+  static dynamic _decodeFirestoreRestValue(Object? raw) {
+    if (raw is! Map) return raw;
+    if (raw.containsKey('stringValue')) {
+      return raw['stringValue'] as String?;
+    }
+    if (raw.containsKey('booleanValue')) {
+      return raw['booleanValue'] as bool?;
+    }
+    if (raw.containsKey('integerValue')) {
+      final v = raw['integerValue'];
+      if (v is int) return v;
+      if (v is String) return int.tryParse(v) ?? 0;
+      if (v is num) return v.toInt();
+      return 0;
+    }
+    if (raw.containsKey('doubleValue')) {
+      final v = raw['doubleValue'];
+      if (v is num) return v.toDouble();
+      if (v is String) return double.tryParse(v) ?? 0.0;
+      return 0.0;
+    }
+    if (raw.containsKey('timestampValue')) {
+      return raw['timestampValue'] as String?;
+    }
+    if (raw.containsKey('nullValue')) {
+      return null;
+    }
+    if (raw.containsKey('arrayValue')) {
+      final arr = raw['arrayValue'];
+      if (arr is Map && arr['values'] is List) {
+        return (arr['values'] as List)
+            .map(_decodeFirestoreRestValue)
+            .toList();
+      }
+      return <dynamic>[];
+    }
+    if (raw.containsKey('mapValue')) {
+      final map = raw['mapValue'];
+      if (map is Map && map['fields'] is Map) {
+        return decodeFirestoreRestFields(
+          Map<String, dynamic>.from(map['fields'] as Map),
+        );
+      }
+      return <String, dynamic>{};
+    }
+    return null;
+  }
+
   /// Fetches the latest subscribed roster snapshot by exact invite code.
   /// Works without login for Family Mode.
   ///
-  /// When [forceServer] is true, strictly reads from Firestore server (used for
-  /// post-upload verification). When [preferServer] is true (default), tries
-  /// server first so Web/mobile never get stuck on stale cache, falling back to
-  /// local Firestore cache if offline.
+  /// When [forceServer] or [preferServer] is true (default), tries the
+  /// Firestore REST API first (single HTTPS GET, ~0.3-1s) so Web/mobile never
+  /// stall on WebChannel handshakes or stale cache, then falls back to the
+  /// Firestore SDK with an 8s server timeout and local cache if offline.
   Future<SharedSubscription?> fetchSubscribedRoster(
     String inviteCode, {
     bool forceServer = false,
@@ -831,16 +956,31 @@ class CloudSyncService {
     final normalizedCode = inviteCode.trim().toUpperCase();
     if (normalizedCode.isEmpty) return null;
 
+    final projectId = _resolveFirestoreProjectId();
+    if ((forceServer || preferServer) &&
+        projectId != null &&
+        projectId.isNotEmpty) {
+      final restResult =
+          await _fetchSubscribedRosterViaRest(projectId, normalizedCode);
+      if (restResult.handled) {
+        return restResult.subscription;
+      }
+    }
+
     final firestore = this.firestore;
     if (firestore != null) {
       final docRef =
           firestore.collection(collectionSharedRosters).doc(normalizedCode);
       DocumentSnapshot<Map<String, dynamic>> snap;
       if (forceServer) {
-        snap = await docRef.get(const GetOptions(source: Source.server));
+        snap = await docRef
+            .get(const GetOptions(source: Source.server))
+            .timeout(_serverReadTimeout);
       } else if (preferServer) {
         try {
-          snap = await docRef.get(const GetOptions(source: Source.server));
+          snap = await docRef
+              .get(const GetOptions(source: Source.server))
+              .timeout(_serverReadTimeout);
         } catch (_) {
           snap = await docRef.get();
         }
@@ -855,7 +995,10 @@ class CloudSyncService {
       final uri = Uri.parse(
         '${syncBaseUrl!.trim()}/api/share/subscribe/${Uri.encodeComponent(normalizedCode)}',
       );
-      final resp = await http.get(uri);
+      final client = httpClient;
+      final resp = client != null
+          ? await client.get(uri).timeout(_restReadTimeout)
+          : await http.get(uri).timeout(_restReadTimeout);
       if (resp.statusCode == 200) {
         final data = jsonDecode(resp.body) as Map<String, dynamic>;
         final rawEvents = (data['events'] as List<dynamic>? ?? [])

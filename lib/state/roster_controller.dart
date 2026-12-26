@@ -113,6 +113,9 @@ class RosterController extends ChangeNotifier {
   String _lastAiCloudSyncedAt = '';
   String get lastAiCloudSyncedAt => _lastAiCloudSyncedAt;
 
+  String? _verifiedCloudOwnerCode;
+  String? _verifiedCloudOwnerUid;
+
   bool _isWebAccessUnlocked = false;
   bool get isWebAccessUnlocked => _isWebAccessUnlocked;
 
@@ -335,6 +338,9 @@ class RosterController extends ChangeNotifier {
       if (aiChanged) changed = true;
     }
 
+    _verifiedCloudOwnerCode = _ownerShareCode;
+    _verifiedCloudOwnerUid = _cloudSync.currentUserId;
+
     if (changed) {
       _safeNotify();
     }
@@ -369,6 +375,8 @@ class RosterController extends ChangeNotifier {
           aiAnalyses: _exportSelfAiAnalysesForCloud(),
         );
         _ownerShareCode = profile.inviteCode;
+        _verifiedCloudOwnerCode = _ownerShareCode;
+        _verifiedCloudOwnerUid = _cloudSync.currentUserId;
         await _db.setSetting('owner_share_code', _ownerShareCode);
         if (profile.aiAnalyses.isNotEmpty) {
           await _importAiAnalysesFromCloud(
@@ -419,6 +427,8 @@ class RosterController extends ChangeNotifier {
     _appMode = AppUserMode.crew;
     _activeSubscriptionCode = null;
     _ownerShareCode = profile.inviteCode;
+    _verifiedCloudOwnerCode = _ownerShareCode;
+    _verifiedCloudOwnerUid = _cloudSync.currentUserId;
     _ownerDisplayName = profile.ownerName;
     _ownerEmail = profile.ownerEmail.isNotEmpty
         ? profile.ownerEmail
@@ -466,6 +476,8 @@ class RosterController extends ChangeNotifier {
     _ownerEmail = '';
     _lastPublishedAt = '';
     _ownerShareCode = freshCode;
+    _verifiedCloudOwnerCode = null;
+    _verifiedCloudOwnerUid = null;
     _appMode = AppUserMode.unset;
     _activeSubscriptionCode = null;
 
@@ -482,6 +494,8 @@ class RosterController extends ChangeNotifier {
       aiAnalyses: _exportSelfAiAnalysesForCloud(),
     );
     _ownerShareCode = newCode;
+    _verifiedCloudOwnerCode = newCode;
+    _verifiedCloudOwnerUid = _cloudSync.currentUserId;
     await _db.setSetting('owner_share_code', _ownerShareCode);
     notifyListeners();
     return newCode;
@@ -710,6 +724,36 @@ class RosterController extends ChangeNotifier {
     _safeNotify();
   }
 
+  /// Ensures the crew member's cloud invite code is registered once per
+  /// session/UID, avoiding redundant `where('ownerUid')` collection queries on
+  /// every subsequent roster or AI upload.
+  Future<void> _ensureOwnerInviteCodeIfNeeded(
+    Map<String, Map<String, dynamic>> aiAnalyses,
+  ) async {
+    if (!_cloudSync.isFirebaseReady) return;
+    final currentUid = _cloudSync.currentUserId;
+    if (currentUid != null &&
+        _verifiedCloudOwnerUid == currentUid &&
+        _verifiedCloudOwnerCode == _ownerShareCode &&
+        CloudSyncService.isValidInviteCode(_ownerShareCode)) {
+      return;
+    }
+
+    final profile = await _cloudSync.ensureCloudOwnerInviteCode(
+      preferredCode: _ownerShareCode,
+      ownerName: _ownerDisplayName,
+      localEvents: _events,
+      aiAnalyses: aiAnalyses,
+    );
+    if (profile.inviteCode.isNotEmpty &&
+        profile.inviteCode != _ownerShareCode) {
+      _ownerShareCode = profile.inviteCode;
+      await _db.setSetting('owner_share_code', _ownerShareCode);
+    }
+    _verifiedCloudOwnerCode = _ownerShareCode;
+    _verifiedCloudOwnerUid = _cloudSync.currentUserId;
+  }
+
   /// Uploads the crew member's cached monthly AI analyses to Firestore using
   /// `SetOptions(merge: true)` (never blocked by `_autoCloudSync` and never
   /// overwrites `events`). Records any error in [lastAiCloudSyncError].
@@ -723,19 +767,7 @@ class RosterController extends ChangeNotifier {
     _safeNotify();
 
     try {
-      if (_cloudSync.isFirebaseReady) {
-        final profile = await _cloudSync.ensureCloudOwnerInviteCode(
-          preferredCode: _ownerShareCode,
-          ownerName: _ownerDisplayName,
-          localEvents: _events,
-          aiAnalyses: aiAnalyses,
-        );
-        if (profile.inviteCode.isNotEmpty &&
-            profile.inviteCode != _ownerShareCode) {
-          _ownerShareCode = profile.inviteCode;
-          await _db.setSetting('owner_share_code', _ownerShareCode);
-        }
-      }
+      await _ensureOwnerInviteCodeIfNeeded(aiAnalyses);
 
       final ok = await _cloudSync.publishAiAnalyses(
         inviteCode: _ownerShareCode,
@@ -797,18 +829,7 @@ class RosterController extends ChangeNotifier {
 
   Future<SharedSubscription> publishMyRoster() async {
     final aiAnalyses = _exportSelfAiAnalysesForCloud();
-    if (_cloudSync.isFirebaseReady) {
-      final profile = await _cloudSync.ensureCloudOwnerInviteCode(
-        preferredCode: _ownerShareCode,
-        ownerName: _ownerDisplayName,
-        localEvents: _events,
-        aiAnalyses: aiAnalyses,
-      );
-      if (profile.inviteCode != _ownerShareCode) {
-        _ownerShareCode = profile.inviteCode;
-        await _db.setSetting('owner_share_code', _ownerShareCode);
-      }
-    }
+    await _ensureOwnerInviteCodeIfNeeded(aiAnalyses);
 
     final published = await _cloudSync.publishRoster(
       inviteCode: _ownerShareCode,
@@ -828,16 +849,7 @@ class RosterController extends ChangeNotifier {
     final aiAnalyses = _exportSelfAiAnalysesForCloud();
     if (_cloudSync.isFirebaseReady) {
       try {
-        final profile = await _cloudSync.ensureCloudOwnerInviteCode(
-          preferredCode: _ownerShareCode,
-          ownerName: _ownerDisplayName,
-          localEvents: _events,
-          aiAnalyses: aiAnalyses,
-        );
-        if (profile.inviteCode != _ownerShareCode) {
-          _ownerShareCode = profile.inviteCode;
-          await _db.setSetting('owner_share_code', _ownerShareCode);
-        }
+        await _ensureOwnerInviteCodeIfNeeded(aiAnalyses);
       } catch (e) {
         return CloudPublishResult(
           success: false,
@@ -889,8 +901,8 @@ class RosterController extends ChangeNotifier {
     return fetched;
   }
 
-  /// Pulls the latest cloud rosters for all subscriptions once (triggered
-  /// automatically once per app launch and on manual refresh tap).
+  /// Pulls the latest cloud rosters for all subscriptions once in parallel
+  /// (triggered automatically once per app launch and on manual refresh tap).
   Future<SubscriptionSyncSummary> refreshSubscriptions() async {
     if (_disposed || _subscriptions.isEmpty) {
       return const SubscriptionSyncSummary(
@@ -908,29 +920,51 @@ class RosterController extends ChangeNotifier {
     String? lastError;
 
     try {
-      for (final sub in List<SharedSubscription>.from(_subscriptions)) {
-        if (_disposed) break;
-        try {
-          final latest = await _cloudSync.fetchSubscribedRoster(
-            sub.inviteCode,
-            preferServer: true,
-          );
-          if (_disposed) break;
-          if (latest != null) {
-            await _db.saveSubscription(latest);
-            await _importAiAnalysesFromCloud(
-              ownerPrefix: latest.inviteCode,
-              aiAnalyses: latest.aiAnalyses,
-              replaceExistingForOwner: true,
+      final snapshot = List<SharedSubscription>.from(_subscriptions);
+      final results = await Future.wait<
+          ({
+            String inviteCode,
+            SharedSubscription? latest,
+            Object? error,
+          })>(
+        snapshot.map((sub) async {
+          try {
+            final latest = await _cloudSync.fetchSubscribedRoster(
+              sub.inviteCode,
+              preferServer: true,
             );
-            synced++;
-          } else {
-            failed++;
-            lastError = '找不到邀請碼 ${sub.inviteCode} 的雲端班表';
+            return (
+              inviteCode: sub.inviteCode,
+              latest: latest,
+              error: null,
+            );
+          } catch (e) {
+            return (
+              inviteCode: sub.inviteCode,
+              latest: null,
+              error: e,
+            );
           }
-        } catch (e) {
+        }),
+      );
+
+      for (final item in results) {
+        if (_disposed) break;
+        if (item.error != null) {
           failed++;
-          lastError = e.toString();
+          lastError = item.error.toString();
+        } else if (item.latest != null) {
+          final latest = item.latest!;
+          await _db.saveSubscription(latest);
+          await _importAiAnalysesFromCloud(
+            ownerPrefix: latest.inviteCode,
+            aiAnalyses: latest.aiAnalyses,
+            replaceExistingForOwner: true,
+          );
+          synced++;
+        } else {
+          failed++;
+          lastError = '找不到邀請碼 ${item.inviteCode} 的雲端班表';
         }
       }
       if (!_disposed) {

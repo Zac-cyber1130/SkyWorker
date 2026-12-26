@@ -1,6 +1,7 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:firebase_core/firebase_core.dart';
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:material_ui/material_ui.dart';
 
 import 'firebase_options.dart';
@@ -23,7 +24,10 @@ Future<void> main() async {
     }
     firestore = FirebaseFirestore.instance;
     try {
-      firestore.settings = const Settings(persistenceEnabled: true);
+      // SkyWorker already persists data locally in localStorage on Web;
+      // disabling Firestore IndexedDB persistence on Web prevents 30s+
+      // primary-tab lease locks and WebChannel stalls on mobile Safari/PWA.
+      firestore.settings = const Settings(persistenceEnabled: !kIsWeb);
     } catch (_) {
       // Ignore persistence errors on restricted browser modes (e.g. Safari Private).
     }
