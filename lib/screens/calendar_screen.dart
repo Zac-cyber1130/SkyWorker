@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../models/calendar_event.dart';
+import '../services/ai_analysis_service.dart';
 import '../state/roster_controller.dart';
 import '../theme/app_theme.dart';
 import '../utils/display_text.dart';
@@ -93,7 +94,16 @@ class _CalendarScreenState extends State<CalendarScreen> {
     }
   }
 
-  Future<void> _openAiAnalysis() async {
+  Future<void> _openAiAnalysis({bool forceReanalyze = false}) async {
+    final cached = widget.controller.cachedAiAnalysis(
+      _focusedMonth.year,
+      _focusedMonth.month,
+    );
+    if (!forceReanalyze && cached != null && cached.usedGemini) {
+      await _showAiResultDialog(cached);
+      return;
+    }
+
     showDialog<void>(
       context: context,
       barrierDismissible: false,
@@ -115,47 +125,72 @@ class _CalendarScreenState extends State<CalendarScreen> {
       );
       if (!mounted) return;
       Navigator.of(context).pop();
-
-      await showDialog<void>(
-        context: context,
-        builder: (context) => AlertDialog(
-          title: Text(
-            '${_focusedMonth.month}月 ${result.usedGemini ? 'AI 分析' : '班表統計'}',
-          ),
-          content: SingleChildScrollView(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Wrap(
-                  spacing: 8,
-                  runSpacing: 8,
-                  children: [
-                    Chip(label: Text('飛行 ${result.stats.flightDays} 天')),
-                    Chip(label: Text('外站 ${result.stats.layoverDays} 天')),
-                    Chip(label: Text('休假 ${result.stats.offDays} 天')),
-                    Chip(label: Text('飛時 ${result.stats.formattedFlightHours}')),
-                  ],
-                ),
-                const SizedBox(height: 12),
-                Text(result.summaryText),
-              ],
-            ),
-          ),
-          actions: [
-            FilledButton(
-              onPressed: () => Navigator.of(context).pop(),
-              child: const Text('關閉'),
-            ),
-          ],
-        ),
-      );
+      await _showAiResultDialog(result);
     } catch (e) {
       if (!mounted) return;
       Navigator.of(context).pop();
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(content: Text('AI 分析失敗：$e')),
       );
+    }
+  }
+
+  Future<void> _showAiResultDialog(AiAnalysisResult result) async {
+    final reanalyzeRequested = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: Text(
+          '${_focusedMonth.month}月 ${result.usedGemini ? 'AI 分析' : '班表統計'}',
+        ),
+        content: SingleChildScrollView(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              if (result.usedGemini) ...[
+                Text(
+                  result.formattedAnalyzedDate.isNotEmpty
+                      ? '分析日期：${result.formattedAnalyzedDate}'
+                      : '分析日期：先前紀錄',
+                  style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                        color: Theme.of(context).colorScheme.primary,
+                        fontWeight: FontWeight.w600,
+                      ),
+                ),
+                const SizedBox(height: 10),
+              ],
+              Wrap(
+                spacing: 8,
+                runSpacing: 8,
+                children: [
+                  Chip(label: Text('飛行 ${result.stats.flightDays} 天')),
+                  Chip(label: Text('外站 ${result.stats.layoverDays} 天')),
+                  Chip(label: Text('休假 ${result.stats.offDays} 天')),
+                  Chip(label: Text('飛時 ${result.stats.formattedFlightHours}')),
+                ],
+              ),
+              const SizedBox(height: 12),
+              Text(result.summaryText),
+            ],
+          ),
+        ),
+        actions: [
+          if (!widget.controller.isFamilyMode &&
+              !widget.controller.isViewingSharedRoster)
+            TextButton.icon(
+              onPressed: () => Navigator.of(context).pop(true),
+              icon: const Icon(Icons.refresh_rounded, size: 18),
+              label: const Text('重新分析'),
+            ),
+          FilledButton(
+            onPressed: () => Navigator.of(context).pop(false),
+            child: const Text('關閉'),
+          ),
+        ],
+      ),
+    );
+    if (reanalyzeRequested == true && mounted) {
+      await _openAiAnalysis(forceReanalyze: true);
     }
   }
 

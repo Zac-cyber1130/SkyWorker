@@ -474,31 +474,53 @@ class _FlightStatsScreenState extends State<FlightStatsScreen> {
                               ),
                             ),
                             const Spacer(),
-                            if (hasAiApplied &&
-                                cachedAi.formattedAnalyzedAt.isNotEmpty)
-                              Text(
-                                isReadOnlyAi
-                                    ? '雲端同步 · ${cachedAi.formattedAnalyzedAt}'
-                                    : '更新於 ${cachedAi.formattedAnalyzedAt}',
-                                style: theme.textTheme.labelSmall?.copyWith(
-                                  color: sky.mutedText,
-                                  fontFeatures: const [
-                                    FontFeature.tabularFigures(),
-                                  ],
-                                ),
+                            if (hasAiApplied)
+                              SkyStatusPill(
+                                label: cachedAi.formattedAnalyzedDate.isNotEmpty
+                                    ? (isReadOnlyAi
+                                        ? '雲端分析日期 ${cachedAi.formattedAnalyzedDate}'
+                                        : '分析日期 ${cachedAi.formattedAnalyzedDate}')
+                                    : (isReadOnlyAi ? '雲端已分析' : '已分析'),
+                                backgroundColor: sky.surfaceTint,
+                                foregroundColor: sky.mutedText,
                               ),
                           ],
                         ),
                       ),
                       const SizedBox(height: 10),
                       if (!isReadOnlyAi) ...[
-                        // AI Control Card (Crew mode only)
+                        // AI Control Card (Crew mode only — always allows re-analysis)
                         SkySurfaceCard(
                           showTopAccent: true,
                           padding: const EdgeInsets.all(15),
                           child: Column(
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
+                              if (hasAiApplied) ...[
+                                Row(
+                                  children: [
+                                    Icon(
+                                      Icons.schedule_rounded,
+                                      size: 15,
+                                      color: sky.accentBrand,
+                                    ),
+                                    const SizedBox(width: 6),
+                                    Expanded(
+                                      child: Text(
+                                        cachedAi.formattedAnalyzedDate.isNotEmpty
+                                            ? '上次分析日期：${cachedAi.formattedAnalyzedDate}（可隨時重新分析更新）'
+                                            : '本月已有分析紀錄（可隨時重新分析更新）',
+                                        style:
+                                            theme.textTheme.bodySmall?.copyWith(
+                                          color: sky.accentBrand,
+                                          fontWeight: FontWeight.w600,
+                                        ),
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                                const SizedBox(height: 10),
+                              ],
                               FilledButton.icon(
                                 onPressed: _isAnalyzing ? null : _runAiAnalysis,
                                 icon: _isAnalyzing
@@ -511,7 +533,9 @@ class _FlightStatsScreenState extends State<FlightStatsScreen> {
                                         ),
                                       )
                                     : Icon(
-                                        Icons.auto_awesome_rounded,
+                                        hasAiApplied
+                                            ? Icons.refresh_rounded
+                                            : Icons.auto_awesome_rounded,
                                         size: 18,
                                         color: sky.accentSoft,
                                       ),
@@ -529,7 +553,7 @@ class _FlightStatsScreenState extends State<FlightStatsScreen> {
                               const SizedBox(height: 8),
                               Text(
                                 hasApiKey
-                                    ? '依 Google 資料查核已執飛準點率與機型時數，並查詢未執飛航班當日天氣與穿衣建議（分析結果會自動保留並同步至雲端供親友查看）。'
+                                    ? '結合 TDX 實際起降準點統計與 Open-Meteo 16 天目的地天氣，由 AI 產出精簡總結與穿衣建議（結果自動保留並同步至雲端供親友查看）。'
                                     : AiAnalysisService.missingApiKeyMessage,
                                 style: theme.textTheme.bodySmall?.copyWith(
                                   color: sky.mutedText,
@@ -767,7 +791,7 @@ class _FlightStatsScreenState extends State<FlightStatsScreen> {
           if (!result.usedGoogleSearch) ...[
             const SizedBox(height: 6),
             Text(
-              '※ Google Search 聯網免費額度已達上限，本次以標準 AI 模式依班表資料推估。',
+              '※ 結合 TDX 實測起降／班表基準與 Open-Meteo 16 天氣象預報，由純文字 AI 彙整。',
               style: theme.textTheme.labelSmall?.copyWith(
                 color: sky.mutedText.withValues(alpha: 0.85),
                 fontWeight: FontWeight.w500,

@@ -197,6 +197,19 @@ class AiAnalysisResult {
     return '$m/$d $hh:$mm';
   }
 
+  /// Full local date + time label (e.g. `2026/12/27 14:30`) shown on cached AI
+  /// reports so crew & family can tell when the analysis was generated.
+  String get formattedAnalyzedDate {
+    final dt = DateTime.tryParse(analyzedAtIso)?.toLocal();
+    if (dt == null) return '';
+    final y = dt.year.toString().padLeft(4, '0');
+    final m = dt.month.toString().padLeft(2, '0');
+    final d = dt.day.toString().padLeft(2, '0');
+    final hh = dt.hour.toString().padLeft(2, '0');
+    final mm = dt.minute.toString().padLeft(2, '0');
+    return '$y/$m/$d $hh:$mm';
+  }
+
   Map<String, dynamic> toJson() => {
         'stats': stats.toJson(),
         'delaySummary': delaySummary,
