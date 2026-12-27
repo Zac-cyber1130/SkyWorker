@@ -65,6 +65,9 @@ flowchart LR
 | D36 | AI 體驗 | **各月 AI 分析結果持久化保留 ＋ 執飛機型下方雙卡片結構化報告**：修復切換月份（或重開 App）AI 結果消失 BUG（依班表對象＋年月持久化存於本機設定）；將「執飛機型時數」下方完整獨立為 AI 分析專區，依序以 **「本月已執飛航班」** 與 **「本月未執飛航班」** 兩張卡片清晰呈現 | `lib/services/ai_analysis_service.dart`、`lib/state/roster_controller.dart`、`lib/screens/flight_stats_screen.dart` |
 | D37 | 實機 UI 精修 | **登機證排版與組員 Email 雙行優化**：修正登機證航班編號（如 `JX822`）被 `Spacer` 擠壓換行問題並統一所有登機證皆附虛線撕裂線與吉祥物存根；將備註中的「機型」與「城市航線說明」依 `｜` 自動分行顯示；將設定頁組員 Email 拆分為 `@` 前靠左、`@`（含）後靠右兩行錯落排版 | `lib/widgets/sky/sky_widgets.dart`、`lib/screens/calendar_screen.dart`、`lib/screens/settings_screen.dart` |
 | D38 | AI 雲端共用 | **親友模式移除 AI 觸發／API Key 介面 ＋ 組員 AI 報告雲端同步共用（iOS → Web 強化）**：親友模式下隱藏「設定 → 連接 AI (API KEY)」、月曆右上 AI 鈕與統計頁「開始分析」鈕；組員分析完成強制以 Firestore `SetOptions(merge: true)` 獨立合併上傳（不受「編輯後自動同步」開關限制、支援權杖過期重試且多裝置發佈班表絕不洗白既有 AI 報告），啟動時自動補傳本機既有 AI 快取並於統計頁顯示同步狀態與「立即同步」鈕；親友端切換模式自動同步，並於統計頁提供「立即同步雲端」與已同步月份快速切換膠囊 | `lib/models/shared_subscription.dart`、`lib/services/cloud_sync_service.dart`、`lib/services/ai_analysis_service.dart`、`lib/state/roster_controller.dart`、`lib/screens/flight_stats_screen.dart`、`lib/screens/settings_screen.dart`、`lib/screens/calendar_screen.dart` |
+| D39 | 同步效能 | **親友／組員雲端同步秒級加速**：Web 端關閉 Firestore IndexedDB 持久化避免分頁鎖定、親友端改優先透過 Firestore REST API 單一 HTTPS GET 拉取（6s 逾時＋SDK 8s 降級）、組員端快取本工作階段已驗證邀請碼並改以 `Future.wait` 並行同步多位訂閱者 | `lib/main.dart`、`lib/services/cloud_sync_service.dart`、`lib/state/roster_controller.dart`、`test/cloud_sync_rest_test.dart` |
+| D40 | OTA 代碼庫 | **航班代碼庫 OTA 熱更新底座 ＋ AirLabs 每週自動同步**：App 啟動 24 小時節流靜默檢查 `data/flight_codes.json` 並保留使用者自訂代碼；GitHub Actions 每週自動透過 AirLabs 基地拆分＋缺口補齊查詢更新 118 班星宇時刻表（含 `JX001` 冬季時刻）並發佈至 GitHub Pages | `lib/services/flight_code_ota_service.dart`、`lib/screens/code_database_screen.dart`、`web/data/flight_codes.json`、`scripts/update_flight_codes_ota.py`、`.github/workflows/update-flight-codes-ota.yml`、`test/flight_code_ota_test.dart` |
+| D41 | AI 降耗架構 | **台灣交通部 TDX 中央實際起降快取 ＋ Open-Meteo 16 天免費天氣 ＋ 純文字 Gemini（關閉 Search）**：GitHub Actions 每日 2 次向交通部 TDX 抓取 TPE/RMQ 星宇實際起降與延誤寫入 `web/data/flight_status/YYYY-MM.json` 供百人共享；App 程式精準計算準點率與飛時、透過免 Key 的 Open-Meteo 取得未執飛 16 天目的地預報，並以純文字 JSON 模式呼叫 Gemini（關閉 Google Search Grounding 徹底避開免費層 429 限流） | `scripts/collect_tdx_flight_status.py`、`.github/workflows/collect-tdx-flight-status.yml`、`lib/services/flight_status_service.dart`、`lib/services/weather_service.dart`、`lib/services/ai_analysis_service.dart`、`test/tdx_weather_ai_test.dart` |
 
 ---
 
@@ -95,6 +98,7 @@ flowchart LR
 | I7 | 🟢 | 時區處理 | 起降時間未考慮外站時區 | 代碼資料加入時區欄位 |
 | I8 | 🟢 | 套件版本 | 套件定期有新版釋出 | 定期 `flutter pub outdated` 評估升級 |
 | I9 | 🟢 | 原型與 App 雙軌維護 | `tools/` 與 `lib/` 邏輯重複，易不同步 | 功能移植完成後將原型定位為測試工具或移除 |
+| I11 | 🟢 | GitHub 輕量方案（未來評估） | TDX 每日同步 `web/data/flight_status/YYYY-MM.json` 長期累積可能增加 Git 歷史體積 | 未來評估：① 自動只保留最近 12 個月月檔並清除舊檔；② 調整為每日凌晨單次結算減少 commit 數；③ 將資料檔改存獨立 `gh-pages` 分支或 Firestore（免費 1 GB）以保持 `main` 歷史精簡 |
 
 ---
 

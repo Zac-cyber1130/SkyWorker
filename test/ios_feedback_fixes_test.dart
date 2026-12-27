@@ -747,7 +747,7 @@ void main() {
               .first['text'] as String;
           if (promptText.contains('【已執飛航班明細') &&
               promptText.contains('【尚未執飛航班明細') &&
-              promptText.contains('當地天氣狀況') &&
+              promptText.contains('天氣') &&
               promptText.contains('穿著')) {
             sawSplitPromptSections = true;
           }
@@ -830,13 +830,16 @@ void main() {
         ],
         apiKey: 'test-api-key',
         httpClient: mockClient,
+        enableGoogleSearch: true,
+        fetchExternalData: false,
       );
 
       expect(sawGoogleSearchTool, isTrue);
       expect(sawSplitPromptSections, isTrue);
       expect(result.usedGemini, isTrue);
       expect(result.usedGoogleSearch, isTrue);
-      expect(result.stats.totalFlightMinutes, 420);
+      // Deterministic Dart sum: JX804 (3h15m=195) + JX032 (10h45m=645) = 840 min
+      expect(result.stats.totalFlightMinutes, 840);
       expect(result.completedFlightMinutes, 195);
       expect(result.formattedCompletedFlightHours, '3 小時 15 分鐘');
       expect(result.delaySummary, contains('準點率'));
@@ -922,11 +925,14 @@ void main() {
         ],
         apiKey: 'test-api-key',
         httpClient: mockClient,
+        enableGoogleSearch: true,
+        fetchExternalData: false,
       );
 
       expect(result.usedGemini, isTrue);
       expect(result.usedGoogleSearch, isFalse);
-      expect(result.stats.totalFlightMinutes, 360);
+      // Deterministic Dart duration for JX822 (2h30m = 150 min)
+      expect(result.stats.totalFlightMinutes, 150);
       expect(result.summaryText, contains('標準 AI 分析報告'));
     });
 

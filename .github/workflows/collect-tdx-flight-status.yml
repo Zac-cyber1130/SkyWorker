@@ -1,0 +1,73 @@
+name: Collect TDX Flight Status (Daily Central Cache)
+
+on:
+  schedule:
+    # 每日台灣時間 14:30 (UTC 06:30) 與 23:45 (UTC 15:45) 收集當日星宇實際起降與延誤紀錄
+    # 全體 100+ 位組員共享同份 GitHub Pages 靜態月檔，零額外 API 耗用
+    - cron: "30 6 * * *"
+    - cron: "45 15 * * *"
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: "試跑模式（只產出報告，不寫入檔案）"
+        required: false
+        default: false
+        type: boolean
+
+permissions:
+  contents: write
+  actions: write
+
+jobs:
+  collect_tdx_status:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Verify TDX secrets
+        env:
+          TDX_CLIENT_ID: ${{ secrets.TDX_CLIENT_ID }}
+          TDX_CLIENT_SECRET: ${{ secrets.TDX_CLIENT_SECRET }}
+        run: |
+          if [ -z "$TDX_CLIENT_ID" ] || [ -z "$TDX_CLIENT_SECRET" ]; then
+            echo "::error::尚未設定 TDX_CLIENT_ID 或 TDX_CLIENT_SECRET！請於交通部 TDX (https://tdx.transportdata.tw/) 免費申請 API 金鑰並新增至 GitHub Secrets。"
+            exit 1
+          fi
+
+      - name: Collect Starlux (JX) actual FIDS status from TDX
+        env:
+          TDX_CLIENT_ID: ${{ secrets.TDX_CLIENT_ID }}
+          TDX_CLIENT_SECRET: ${{ secrets.TDX_CLIENT_SECRET }}
+        run: |
+          ARGS=()
+          if [ "${{ inputs.dry_run }}" = "true" ]; then
+            ARGS+=(--dry-run)
+          fi
+          python3 scripts/collect_tdx_flight_status.py "${ARGS[@]}"
+          if [ -f tdx_status_summary.md ]; then
+            cat tdx_status_summary.md >> "$GITHUB_STEP_SUMMARY"
+          fi
+
+      - name: Commit and publish monthly flight_status JSON
+        if: ${{ inputs.dry_run != true }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if [ -z "$(git status --porcelain web/data/flight_status)" ]; then
+            echo "No flight status updates to publish."
+            exit 0
+          fi
+
+          DATE_TAG=$(date -u +"%Y%m%d-%H%M")
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add web/data/flight_status/
+          git commit -m "chore(tdx): sync Starlux actual flight status (${DATE_TAG})"
+          git push origin main
+          gh workflow run deploy-web.yml --ref main
