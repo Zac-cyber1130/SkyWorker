@@ -28,9 +28,11 @@ DEFAULT_OTA_PATH = pathlib.Path("web/data/flight_codes.json")
 DEFAULT_ASSET_PATH = pathlib.Path("assets/default_flight_codes.json")
 DEFAULT_SUMMARY_PATH = pathlib.Path("ota_update_summary.md")
 
-MODEL_CHAIN = [
+FALLBACK_MODEL_CHAIN = [
+    "gemini-3.5-flash",
+    "gemini-3.5-flash-lite",
+    "gemini-3.0-flash",
     "gemini-2.5-flash",
-    "gemini-2.0-flash",
     "gemini-2.5-flash-lite",
 ]
 
@@ -43,6 +45,48 @@ UPDATABLE_FIELDS = (
     "destination_terminal",
     "notes",
 )
+
+
+def _model_version_sort_key(model_id: str) -> tuple[int, float, int]:
+    """Prefer higher Gemini version numbers and standard Flash over Lite/Preview."""
+    m = re.search(r"gemini-(\d+(?:\.\d+)?)", model_id)
+    ver = float(m.group(1)) if m else 0.0
+    is_stable = 1 if ("preview" not in model_id and "exp" not in model_id) else 0
+    is_non_lite = 1 if "lite" not in model_id else 0
+    return (is_stable, ver, is_non_lite)
+
+
+def discover_flash_models(api_key: str, timeout: int = 20) -> list[str]:
+    """Queries Gemini /v1beta/models so deprecated model IDs never break updates."""
+    url = f"https://generativelanguage.googleapis.com/v1beta/models?key={api_key}"
+    try:
+        with urllib.request.urlopen(url, timeout=timeout) as resp:
+            body = json.loads(resp.read().decode("utf-8"))
+        discovered: list[str] = []
+        for item in body.get("models") or []:
+            if not isinstance(item, dict):
+                continue
+            methods = item.get("supportedGenerationMethods") or []
+            if "generateContent" not in methods:
+                continue
+            raw_name = str(item.get("name") or "")
+            model_id = raw_name.removeprefix("models/").strip()
+            lower = model_id.lower()
+            if "flash" not in lower:
+                continue
+            if any(
+                bad in lower
+                for bad in ("image", "tts", "audio", "embedding", "robotics", "thinking")
+            ):
+                continue
+            discovered.append(model_id)
+        if discovered:
+            discovered.sort(key=_model_version_sort_key, reverse=True)
+            print(f"Discovered live Gemini Flash models: {discovered[:5]}")
+            return discovered[:6]
+    except Exception as e:
+        print(f"[warn] /v1beta/models discovery failed ({e}), using fallback list.", file=sys.stderr)
+    return list(FALLBACK_MODEL_CHAIN)
 
 
 def is_commercial_flight(entry: dict[str, Any]) -> bool:
@@ -58,10 +102,19 @@ def validate_time_value(value: str) -> bool:
     return bool(TIME_RE.match(value.strip()))
 
 
+def _flight_search_alias(code: str) -> str:
+    """Turns JX001 -> 'JX 1' so Google Search matches Cirium/FlightAware cards."""
+    m = re.match(r"^([A-Z]{2})0*(\d+)$", code.strip().upper())
+    if not m:
+        return code
+    return f"{m.group(1)} {int(m.group(2))}"
+
+
 def build_batch_prompt(batch: list[dict[str, Any]], season: str) -> str:
     compact = [
         {
             "code": item.get("code", ""),
+            "search_alias": _flight_search_alias(str(item.get("code", ""))),
             "airline": item.get("airline", ""),
             "origin": item.get("origin", ""),
             "origin_terminal": item.get("origin_terminal", ""),
@@ -77,14 +130,15 @@ def build_batch_prompt(batch: list[dict[str, Any]], season: str) -> str:
     today = dt.datetime.now(dt.timezone.utc).strftime("%Y-%m-%d")
     season_hint = f"（目標季別：{season}）" if season else ""
     return (
-        f"今天是 {today}{season_hint}。請查核以下航班目前的最新時刻表、航廈與主要執飛機型。\n"
-        "請只回傳「確定有異動」的航班（若時間、航廈、機型都與輸入一致，或查無可靠公開資料，請不要列入）。\n"
+        f"今天是 {today}{season_hint}。請使用 Google 搜尋查核以下航班「目前當季最新」的預定起飛／抵達當地時間、總飛時、起降航廈與主要執飛機型。\n"
+        "注意：例如資料庫代碼 JX001 在 Google 航班與 FlightAware 常顯示為 JX 1（已提供 search_alias 供搜尋）。\n"
+        "請只回傳「確定與資料庫舊值不同」的航班（若時間、航廈、機型都與輸入一致，或查無可靠公開資料，請不要列入）。\n"
         "格式規範：\n"
         "1. 僅回傳純 JSON 陣列（不要加 markdown 圍欄以外的說明文字），若全部無異動請回傳 []。\n"
-        "2. 每筆物件只包含：\n"
-        '   {"code": "JX800", "start_time": "08:30", "end_time": "12:40", "duration": "3小時10分鐘", '
-        '"origin_terminal": "1", "destination_terminal": "2", "notes": "機型：A350-900｜...", "reason": "夏季班表調整"}\n'
-        "3. start_time 與 end_time 必須為 24 小時制 HH:MM，跨日可加 (+1) 或 (+2)（例如 05:40(+2)）。\n"
+        "2. 每筆物件的 code 必須與輸入的 code 完全一致（例如保留前導零 JX001）：\n"
+        '   {"code": "JX001", "start_time": "22:50", "end_time": "05:30(+2)", "duration": "14小時40分鐘", '
+        '"origin_terminal": "TBIT", "destination_terminal": "2", "notes": "機型：A350-900｜...", "reason": "冬季班表時間調整"}\n'
+        "3. start_time 與 end_time 必須為 24 小時制 HH:MM，跨日請加 (+1) 或 (+2)（例如 05:30(+2)）。\n"
         "4. 只填寫有變動且確定正確的欄位，沒有變動的欄位可省略。\n\n"
         f"待查核航班清單：\n{json.dumps(compact, ensure_ascii=False)}"
     )
@@ -108,13 +162,14 @@ def extract_json_array(text: str) -> list[dict[str, Any]]:
 def call_gemini(
     api_key: str,
     prompt: str,
+    model_chain: list[str],
     use_google_search: bool,
     timeout: int = 60,
-) -> list[dict[str, Any]]:
+) -> tuple[list[dict[str, Any]], str]:
     last_error: Exception | None = None
     search_modes = [True, False] if use_google_search else [False]
 
-    for model in MODEL_CHAIN:
+    for model in model_chain:
         for with_search in search_modes:
             url = (
                 f"https://generativelanguage.googleapis.com/v1beta/models/"
@@ -141,12 +196,12 @@ def call_gemini(
                         body = json.loads(resp.read().decode("utf-8"))
                     candidates = body.get("candidates") or []
                     if not candidates:
-                        return []
+                        return [], f"{model} (search={with_search})"
                     parts = (candidates[0].get("content") or {}).get("parts") or []
                     text = "\n".join(
                         p.get("text", "") for p in parts if isinstance(p, dict)
                     )
-                    return extract_json_array(text)
+                    return extract_json_array(text), f"{model} (search={with_search})"
                 except urllib.error.HTTPError as e:
                     err_body = ""
                     try:
@@ -182,10 +237,14 @@ def apply_verified_updates(
     by_code = {
         str(item.get("code") or "").strip().upper(): item for item in codes
     }
+    alias_to_code = {
+        _flight_search_alias(k).replace(" ", ""): k for k in by_code
+    }
     changes: list[dict[str, Any]] = []
 
     for suggestion in suggestions:
-        code_key = str(suggestion.get("code") or "").strip().upper()
+        raw_code = str(suggestion.get("code") or "").strip().upper().replace(" ", "")
+        code_key = raw_code if raw_code in by_code else alias_to_code.get(raw_code, "")
         if not code_key or code_key not in by_code:
             continue
         target = by_code[code_key]
@@ -230,12 +289,14 @@ def render_summary_markdown(
     season: str,
     checked_count: int,
     changes: list[dict[str, Any]],
+    succeeded_batches: int = 0,
+    total_batches: int = 0,
 ) -> str:
     lines = [
         f"## ✈️ 航班代碼庫每月定期核對報告（v{old_version} → v{new_version}）",
         "",
         f"- **季別標記**：`{season or '未指定'}`",
-        f"- **核對航班數**：{checked_count} 班",
+        f"- **核對航班數**：{checked_count} 班（成功批次：{succeeded_batches}/{total_batches}）",
         f"- **偵測到異動**：{len(changes)} 班",
         "",
     ]
@@ -297,6 +358,7 @@ def main() -> int:
         print(f"ERROR: Unexpectedly small flight code list ({len(codes)}).", file=sys.stderr)
         return 1
 
+    model_chain = discover_flash_models(api_key)
     old_version = int(manifest.get("version") or 0)
     season = args.season.strip() or str(manifest.get("season") or "")
     commercial = [c for c in codes if is_commercial_flight(c)]
@@ -310,25 +372,35 @@ def main() -> int:
     )
 
     all_suggestions: list[dict[str, Any]] = []
+    succeeded_batches = 0
     for idx in range(total_batches):
         start = idx * batch_size
         batch = commercial[start : start + batch_size]
         print(f"[Batch {idx + 1}/{total_batches}] Checking {len(batch)} flights...")
         prompt = build_batch_prompt(batch, season)
         try:
-            suggestions = call_gemini(
+            suggestions, used_model = call_gemini(
                 api_key=api_key,
                 prompt=prompt,
+                model_chain=model_chain,
                 use_google_search=not args.no_google_search,
             )
-            print(f"  -> {len(suggestions)} suggested updates")
+            succeeded_batches += 1
+            print(f"  -> OK via {used_model}: {len(suggestions)} suggested updates")
             all_suggestions.extend(suggestions)
         except Exception as e:
-            print(f"  -> Batch {idx + 1} failed (continuing safely): {e}", file=sys.stderr)
+            print(f"  -> Batch {idx + 1} failed: {e}", file=sys.stderr)
 
         if idx < total_batches - 1 and delay_seconds > 0:
             print(f"  Waiting {delay_seconds}s to respect Gemini free-tier rate limits...")
             time.sleep(delay_seconds)
+
+    if succeeded_batches == 0:
+        print(
+            "ERROR: All Gemini batches failed (0 succeeded). Check API key, quota, or model availability.",
+            file=sys.stderr,
+        )
+        return 1
 
     changes = apply_verified_updates(codes, all_suggestions)
     today_ver = int(dt.datetime.now(dt.timezone.utc).strftime("%Y%m%d"))
@@ -340,6 +412,8 @@ def main() -> int:
         season=season,
         checked_count=len(commercial),
         changes=changes,
+        succeeded_batches=succeeded_batches,
+        total_batches=total_batches,
     )
     args.summary_path.write_text(summary_md, encoding="utf-8")
     print("\n" + summary_md)
