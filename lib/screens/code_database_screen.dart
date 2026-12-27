@@ -62,6 +62,15 @@ class _CodeDatabaseScreenState extends State<CodeDatabaseScreen> {
     }
   }
 
+  Future<void> _checkOtaUpdate() async {
+    final result =
+        await widget.controller.checkAndApplyFlightCodeOta(force: true);
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(content: Text(result.message)),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
@@ -80,10 +89,28 @@ class _CodeDatabaseScreenState extends State<CodeDatabaseScreen> {
               item.notes.toLowerCase().contains(q);
         }).toList();
 
+        final otaVer = widget.controller.otaFlightCodesVersion;
+        final otaSeason = widget.controller.otaFlightCodesSeason;
+        final isCheckingOta = widget.controller.isCheckingFlightCodeOta;
+        final versionLabel = otaVer > 0
+            ? '雲端代碼庫 v$otaVer${otaSeason.isNotEmpty ? ' · $otaSeason' : ''}'
+            : '內建代碼庫 · 支援自動熱更新';
+
         return Scaffold(
           appBar: AppBar(
             title: const Text('代碼資料庫'),
             actions: [
+              IconButton(
+                tooltip: '檢查雲端代碼庫更新 (OTA)',
+                icon: isCheckingOta
+                    ? const SizedBox(
+                        width: 18,
+                        height: 18,
+                        child: CircularProgressIndicator(strokeWidth: 2),
+                      )
+                    : const Icon(Icons.cloud_download_outlined),
+                onPressed: isCheckingOta ? null : _checkOtaUpdate,
+              ),
               IconButton(
                 tooltip: '重新匯入最新內建代碼',
                 icon: const Icon(Icons.system_update_alt),
@@ -106,7 +133,7 @@ class _CodeDatabaseScreenState extends State<CodeDatabaseScreen> {
           body: Column(
             children: [
               Padding(
-                padding: const EdgeInsets.fromLTRB(16, 10, 16, 8),
+                padding: const EdgeInsets.fromLTRB(16, 10, 16, 6),
                 child: TextField(
                   controller: _searchCtrl,
                   decoration: InputDecoration(
@@ -128,6 +155,40 @@ class _CodeDatabaseScreenState extends State<CodeDatabaseScreen> {
                     isDense: true,
                   ),
                   onChanged: (val) => setState(() => _query = val),
+                ),
+              ),
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+                child: Row(
+                  children: [
+                    Icon(
+                      otaVer > 0
+                          ? Icons.cloud_done_outlined
+                          : Icons.inventory_2_outlined,
+                      size: 15,
+                      color: theme.colorScheme.onSurfaceVariant,
+                    ),
+                    const SizedBox(width: 6),
+                    Expanded(
+                      child: Text(
+                        versionLabel,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: theme.textTheme.bodySmall?.copyWith(
+                          color: theme.colorScheme.onSurfaceVariant,
+                        ),
+                      ),
+                    ),
+                    TextButton.icon(
+                      style: TextButton.styleFrom(
+                        visualDensity: VisualDensity.compact,
+                        padding: const EdgeInsets.symmetric(horizontal: 8),
+                      ),
+                      onPressed: isCheckingOta ? null : _checkOtaUpdate,
+                      icon: const Icon(Icons.refresh_rounded, size: 15),
+                      label: Text(isCheckingOta ? '檢查中…' : '檢查更新'),
+                    ),
+                  ],
                 ),
               ),
               Expanded(

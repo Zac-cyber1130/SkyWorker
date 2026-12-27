@@ -117,6 +117,42 @@ class LocalDatabase {
     return count;
   }
 
+  /// Applies an OTA flight-code update while preserving any codes that the user
+  /// manually edited or created (listed in [preserveUserCodes]).
+  Future<({int updatedCount, int preservedCount})> applyOtaFlightCodes(
+    List<FlightCode> remoteCodes, {
+    Set<String> preserveUserCodes = const {},
+  }) async {
+    await _ensureInitialized();
+    final normalizedPreserve =
+        preserveUserCodes.map((c) => c.trim().toUpperCase()).toSet();
+    var updatedCount = 0;
+    var preservedCount = 0;
+
+    for (final fc in remoteCodes) {
+      final codeKey = fc.normalizedCode;
+      if (codeKey.isEmpty) continue;
+      if (normalizedPreserve.contains(codeKey)) {
+        preservedCount++;
+        continue;
+      }
+      final existingIdx = _flightCodes.indexWhere(
+        (c) => c.normalizedCode == codeKey,
+      );
+      if (existingIdx >= 0) {
+        _flightCodes[existingIdx] = fc.copyWith(
+          id: _flightCodes[existingIdx].id,
+        );
+      } else {
+        _flightCodes.add(fc.copyWith(id: _nextCodeId++));
+      }
+      updatedCount++;
+    }
+
+    _persistToStorage();
+    return (updatedCount: updatedCount, preservedCount: preservedCount);
+  }
+
   Future<int> _upsertBundledCodes({required bool overwriteExisting}) async {
     List<FlightCode> seedItems;
     try {

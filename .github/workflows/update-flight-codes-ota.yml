@@ -1,0 +1,113 @@
+name: Update Flight Codes OTA (Monthly Manual - Plan A)
+
+on:
+  workflow_dispatch:
+    inputs:
+      season:
+        description: "季別標記（選填，例如 2027-S 夏季 / 2027-W 冬季；留空沿用目前季別）"
+        required: false
+        default: ""
+        type: string
+      batch_size:
+        description: "每批核對航班數（建議 20，共約 6 批）"
+        required: false
+        default: "20"
+        type: string
+      delay_seconds:
+        description: "每批間隔秒數（預設 10 秒，避免觸發 Gemini 免費層限流）"
+        required: false
+        default: "10"
+        type: string
+      use_google_search:
+        description: "啟用 Google Search 聯網查核最新時刻"
+        required: false
+        default: true
+        type: boolean
+      sync_bundled_asset:
+        description: "同時更新 App 內建離線檔（勾選後合併 PR 會一併重包 APK/IPA；平時建議不勾選，僅更新 OTA）"
+        required: false
+        default: false
+        type: boolean
+      dry_run:
+        description: "試跑模式（只產出差異報告，不建立 PR）"
+        required: false
+        default: false
+        type: boolean
+
+permissions:
+  contents: write
+  pull-requests: write
+
+jobs:
+  update_flight_codes_ota:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Verify GEMINI_API_KEY secret
+        env:
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+        run: |
+          if [ -z "$GEMINI_API_KEY" ]; then
+            echo "::error::尚未設定 GEMINI_API_KEY Secret！請到 GitHub Repository → Settings → Secrets and variables → Actions → New repository secret 新增 GEMINI_API_KEY。"
+            exit 1
+          fi
+
+      - name: Run batched Gemini flight-code check (10s spacing)
+        env:
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+        run: |
+          ARGS=(
+            --batch-size "${{ inputs.batch_size }}"
+            --delay-seconds "${{ inputs.delay_seconds }}"
+          )
+          if [ -n "${{ inputs.season }}" ]; then
+            ARGS+=(--season "${{ inputs.season }}")
+          fi
+          if [ "${{ inputs.use_google_search }}" != "true" ]; then
+            ARGS+=(--no-google-search)
+          fi
+          if [ "${{ inputs.sync_bundled_asset }}" = "true" ]; then
+            ARGS+=(--sync-bundled-asset)
+          fi
+          if [ "${{ inputs.dry_run }}" = "true" ]; then
+            ARGS+=(--dry-run)
+          fi
+          python3 scripts/update_flight_codes_ota.py "${ARGS[@]}"
+          if [ -f ota_update_summary.md ]; then
+            cat ota_update_summary.md >> "$GITHUB_STEP_SUMMARY"
+          fi
+
+      - name: Open Pull Request if flight codes changed
+        if: ${{ inputs.dry_run != true }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if git diff --quiet web/data/flight_codes.json assets/default_flight_codes.json; then
+            echo "No flight code updates detected. Skipping PR creation."
+            exit 0
+          fi
+
+          DATE_TAG=$(date -u +"%Y%m%d")
+          BRANCH="ota/flight-codes-${DATE_TAG}-${GITHUB_RUN_ID}"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git checkout -b "$BRANCH"
+          git add web/data/flight_codes.json
+          if ! git diff --quiet assets/default_flight_codes.json; then
+            git add assets/default_flight_codes.json
+          fi
+          git commit -m "chore(ota): update seasonal flight codes (${DATE_TAG})"
+          git push origin "$BRANCH"
+
+          gh pr create \
+            --base main \
+            --head "$BRANCH" \
+            --title "✈️ 每月代碼庫 OTA 更新核對 (${DATE_TAG})" \
+            --body-file ota_update_summary.md

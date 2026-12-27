@@ -9,6 +9,7 @@ import '../models/flight_code.dart';
 import '../models/shared_subscription.dart';
 import '../services/ai_analysis_service.dart';
 import '../services/cloud_sync_service.dart';
+import '../services/flight_code_ota_service.dart';
 import '../services/secure_storage_service.dart';
 import '../theme/app_theme.dart';
 
@@ -60,6 +61,7 @@ class RosterController extends ChangeNotifier {
   final LocalDatabase _db;
   final CloudSyncService _cloudSync;
   final SecureStorageService _secureStorage;
+  final FlightCodeOtaService _flightCodeOta;
 
   bool _disposed = false;
 
@@ -67,9 +69,11 @@ class RosterController extends ChangeNotifier {
     LocalDatabase? database,
     CloudSyncService? cloudSync,
     SecureStorageService? secureStorage,
+    FlightCodeOtaService? flightCodeOtaService,
   })  : _db = database ?? LocalDatabase(),
         _cloudSync = cloudSync ?? CloudSyncService(),
-        _secureStorage = secureStorage ?? SecureStorageService();
+        _secureStorage = secureStorage ?? SecureStorageService(),
+        _flightCodeOta = flightCodeOtaService ?? const FlightCodeOtaService();
 
   bool _isLoading = true;
   bool get isLoading => _isLoading;
@@ -115,6 +119,25 @@ class RosterController extends ChangeNotifier {
 
   String? _verifiedCloudOwnerCode;
   String? _verifiedCloudOwnerUid;
+
+  int _otaFlightCodesVersion = 0;
+  int get otaFlightCodesVersion => _otaFlightCodesVersion;
+
+  String _otaFlightCodesSeason = '';
+  String get otaFlightCodesSeason => _otaFlightCodesSeason;
+
+  String _otaFlightCodesUpdatedAt = '';
+  String get otaFlightCodesUpdatedAt => _otaFlightCodesUpdatedAt;
+
+  String _otaFlightCodesCheckedAt = '';
+  String get otaFlightCodesCheckedAt => _otaFlightCodesCheckedAt;
+
+  bool _isCheckingFlightCodeOta = false;
+  bool get isCheckingFlightCodeOta => _isCheckingFlightCodeOta;
+
+  Set<String> _userEditedFlightCodes = <String>{};
+  Set<String> get userEditedFlightCodes =>
+      Set.unmodifiable(_userEditedFlightCodes);
 
   bool _isWebAccessUnlocked = false;
   bool get isWebAccessUnlocked => _isWebAccessUnlocked;
@@ -186,6 +209,13 @@ class RosterController extends ChangeNotifier {
     _autoCloudSync = (settings['auto_cloud_sync'] ?? '1') == '1';
     _lastPublishedAt = settings['last_published_at'] ?? '';
     _isWebAccessUnlocked = (settings['web_access_unlocked'] ?? '0') == '1';
+    _otaFlightCodesVersion =
+        int.tryParse((settings['ota_flight_codes_version'] ?? '').trim()) ?? 0;
+    _otaFlightCodesSeason = settings['ota_flight_codes_season'] ?? '';
+    _otaFlightCodesUpdatedAt = settings['ota_flight_codes_updated_at'] ?? '';
+    _otaFlightCodesCheckedAt = settings['ota_flight_codes_checked_at'] ?? '';
+    _userEditedFlightCodes =
+        _parseUserEditedFlightCodes(settings['user_edited_flight_codes']);
 
     // Load Gemini API key from encrypted flutter_secure_storage and migrate/wipe
     // any legacy plaintext copy from SQLite / localStorage.
@@ -249,6 +279,15 @@ class RosterController extends ChangeNotifier {
       } catch (_) {
         // Offline-safe: keep local cached subscriptions.
       }
+    }
+
+    if (_disposed) return;
+
+    // Silently check for seasonal OTA flight-code updates at most once per 24h.
+    try {
+      await checkAndApplyFlightCodeOta(force: false);
+    } catch (_) {
+      // Offline-safe: keep bundled or previously synced flight codes.
     }
   }
 
@@ -1043,8 +1082,148 @@ class RosterController extends ChangeNotifier {
     return count;
   }
 
+  static Set<String> _parseUserEditedFlightCodes(String? raw) {
+    if (raw == null || raw.trim().isEmpty) return <String>{};
+    try {
+      final decoded = jsonDecode(raw);
+      if (decoded is List) {
+        return decoded
+            .map((e) => e.toString().trim().toUpperCase())
+            .where((e) => e.isNotEmpty)
+            .toSet();
+      }
+    } catch (_) {
+      // Ignore corrupted settings JSON gracefully.
+    }
+    return <String>{};
+  }
+
+  /// Checks the remote static OTA JSON for a newer seasonal flight-code
+  /// database and merges updates into the local database without overwriting
+  /// codes manually edited by the user.
+  ///
+  /// When [force] is false, automatically throttles checks to once every 24h.
+  Future<OtaFlightCodeSyncResult> checkAndApplyFlightCodeOta({
+    bool force = false,
+  }) async {
+    if (_disposed) {
+      return const OtaFlightCodeSyncResult(
+        status: OtaSyncStatus.skipped,
+        message: '控制器已釋放，略過檢查',
+      );
+    }
+    if (_isCheckingFlightCodeOta) {
+      return const OtaFlightCodeSyncResult(
+        status: OtaSyncStatus.skipped,
+        message: '正在檢查代碼庫更新，請稍候…',
+      );
+    }
+
+    if (!force && _otaFlightCodesCheckedAt.isNotEmpty) {
+      final lastChecked = DateTime.tryParse(_otaFlightCodesCheckedAt);
+      if (lastChecked != null &&
+          DateTime.now().toUtc().difference(lastChecked.toUtc()) <
+              const Duration(hours: 24)) {
+        return OtaFlightCodeSyncResult(
+          status: OtaSyncStatus.skipped,
+          version: _otaFlightCodesVersion,
+          season: _otaFlightCodesSeason,
+          message: '24 小時內已檢查過代碼庫更新',
+        );
+      }
+    }
+
+    _isCheckingFlightCodeOta = true;
+    _safeNotify();
+
+    try {
+      final payload = await _flightCodeOta.fetchRemotePayload(
+        bypassCache: force,
+      );
+      if (_disposed) {
+        return const OtaFlightCodeSyncResult(
+          status: OtaSyncStatus.skipped,
+          message: '控制器已釋放',
+        );
+      }
+
+      final checkedIso = DateTime.now().toUtc().toIso8601String();
+      _otaFlightCodesCheckedAt = checkedIso;
+      await _db.setSetting('ota_flight_codes_checked_at', checkedIso);
+
+      if (_otaFlightCodesVersion > 0 &&
+          payload.version <= _otaFlightCodesVersion) {
+        final seasonTag =
+            payload.season.isNotEmpty ? '（${payload.season}）' : '';
+        return OtaFlightCodeSyncResult(
+          status: OtaSyncStatus.upToDate,
+          version: _otaFlightCodesVersion,
+          season: _otaFlightCodesSeason.isNotEmpty
+              ? _otaFlightCodesSeason
+              : payload.season,
+          message: '已是最新代碼庫 v$_otaFlightCodesVersion$seasonTag',
+        );
+      }
+
+      final merged = await _db.applyOtaFlightCodes(
+        payload.codes,
+        preserveUserCodes: _userEditedFlightCodes,
+      );
+      if (_disposed) {
+        return const OtaFlightCodeSyncResult(
+          status: OtaSyncStatus.skipped,
+          message: '控制器已釋放',
+        );
+      }
+
+      _otaFlightCodesVersion = payload.version;
+      _otaFlightCodesSeason = payload.season;
+      _otaFlightCodesUpdatedAt = payload.updatedAt;
+      await _db.setSetting(
+        'ota_flight_codes_version',
+        payload.version.toString(),
+      );
+      await _db.setSetting('ota_flight_codes_season', payload.season);
+      await _db.setSetting('ota_flight_codes_updated_at', payload.updatedAt);
+
+      _flightCodes = await _db.getAllFlightCodes();
+
+      final seasonTag = payload.season.isNotEmpty ? '（${payload.season}）' : '';
+      final preservedNote = merged.preservedCount > 0
+          ? '，保留 ${merged.preservedCount} 筆自訂代碼'
+          : '';
+      return OtaFlightCodeSyncResult(
+        status: OtaSyncStatus.updated,
+        version: payload.version,
+        season: payload.season,
+        updatedCount: merged.updatedCount,
+        preservedCount: merged.preservedCount,
+        message:
+            '代碼庫已更新至 v${payload.version}$seasonTag（更新 ${merged.updatedCount} 筆$preservedNote）',
+      );
+    } catch (e) {
+      final msg = e.toString().replaceFirst(RegExp(r'^Exception:\s*'), '');
+      return OtaFlightCodeSyncResult(
+        status: OtaSyncStatus.failed,
+        version: _otaFlightCodesVersion,
+        season: _otaFlightCodesSeason,
+        message: '檢查雲端代碼庫失敗：$msg',
+      );
+    } finally {
+      _isCheckingFlightCodeOta = false;
+      _safeNotify();
+    }
+  }
+
   Future<void> saveFlightCode(FlightCode code) async {
     await _db.upsertFlightCode(code);
+    final key = code.normalizedCode;
+    if (key.isNotEmpty && _userEditedFlightCodes.add(key)) {
+      await _db.setSetting(
+        'user_edited_flight_codes',
+        jsonEncode(_userEditedFlightCodes.toList()..sort()),
+      );
+    }
     _flightCodes = await _db.getAllFlightCodes();
     _safeNotify();
   }

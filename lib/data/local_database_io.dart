@@ -182,6 +182,39 @@ class LocalDatabase {
     return count;
   }
 
+  /// Applies an OTA flight-code update while preserving any codes that the user
+  /// manually edited or created (listed in [preserveUserCodes]).
+  Future<({int updatedCount, int preservedCount})> applyOtaFlightCodes(
+    List<FlightCode> remoteCodes, {
+    Set<String> preserveUserCodes = const {},
+  }) async {
+    final db = await database;
+    final normalizedPreserve =
+        preserveUserCodes.map((c) => c.trim().toUpperCase()).toSet();
+    final batch = db.batch();
+    var updatedCount = 0;
+    var preservedCount = 0;
+
+    for (final fc in remoteCodes) {
+      final codeKey = fc.normalizedCode;
+      if (codeKey.isEmpty) continue;
+      if (normalizedPreserve.contains(codeKey)) {
+        preservedCount++;
+        continue;
+      }
+      final map = fc.toMap()..remove('id');
+      batch.insert(
+        tableFlightCodes,
+        map,
+        conflictAlgorithm: ConflictAlgorithm.replace,
+      );
+      updatedCount++;
+    }
+
+    await batch.commit(noResult: true);
+    return (updatedCount: updatedCount, preservedCount: preservedCount);
+  }
+
   Future<int> _upsertBundledCodes(
     Database db, {
     required bool overwriteExisting,
