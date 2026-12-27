@@ -353,49 +353,78 @@ def parse_airlabs_records(
 def fetch_airlabs_schedules(
     api_key: str,
     airline_iata: str = STARLUX_IATA,
+    expected_codes: list[dict[str, Any]] | None = None,
+    hubs: tuple[str, ...] = DEFAULT_HUBS,
 ) -> dict[str, dict[str, str]]:
     merged: dict[str, dict[str, str]] = {}
     calls = 0
 
-    # 1. Routes database covers the full recurring airline network in 1-2 calls
-    for endpoint in ("routes", "schedules"):
-        offset = 0
-        for _ in range(3):
-            params = urllib.parse.urlencode(
-                {
-                    "airline_iata": airline_iata,
-                    "api_key": api_key,
-                    **({"offset": offset} if offset > 0 else {}),
-                }
+    def query_airlabs(endpoint: str, extra_params: dict[str, str], label: str) -> None:
+        nonlocal calls
+        params = urllib.parse.urlencode(
+            {
+                "airline_iata": airline_iata,
+                "api_key": api_key,
+                **extra_params,
+            }
+        )
+        url = f"https://airlabs.co/api/v9/{endpoint}?{params}"
+        try:
+            data = _http_get_json(url)
+            calls += 1
+        except urllib.error.HTTPError as e:
+            body = e.read().decode("utf-8", errors="ignore")[:250]
+            raise RuntimeError(f"AirLabs /{endpoint} ({label}) HTTP {e.code}: {body}") from e
+
+        if isinstance(data, dict) and data.get("error"):
+            err_msg = data["error"].get("message") or str(data["error"])
+            print(
+                f"  [AirLabs] /{endpoint} ({label}) API error: {err_msg}",
+                file=sys.stderr,
+                flush=True,
             )
-            url = f"https://airlabs.co/api/v9/{endpoint}?{params}"
-            try:
-                data = _http_get_json(url)
-                calls += 1
-            except urllib.error.HTTPError as e:
-                body = e.read().decode("utf-8", errors="ignore")[:250]
-                raise RuntimeError(f"AirLabs /{endpoint} HTTP {e.code}: {body}") from e
+            return
 
-            if isinstance(data, dict) and data.get("error"):
-                err_msg = data["error"].get("message") or str(data["error"])
-                # Free keys may restrict /routes or /schedules; log and continue if other works
-                print(f"  [AirLabs] /{endpoint} returned API error: {err_msg}", file=sys.stderr, flush=True)
-                break
+        resp_list = data.get("response") if isinstance(data, dict) else []
+        if isinstance(resp_list, list):
+            parsed = parse_airlabs_records(resp_list, airline_iata=airline_iata)
+            for alias, rec in parsed.items():
+                merged.setdefault(alias, {}).update(rec)
+            print(
+                f"  [AirLabs] /{endpoint} ({label}) -> {len(resp_list)} rows, total {len(merged)} flights",
+                flush=True,
+            )
 
-            resp_list = data.get("response") if isinstance(data, dict) else []
-            if isinstance(resp_list, list):
-                parsed = parse_airlabs_records(resp_list, airline_iata=airline_iata)
-                for alias, rec in parsed.items():
-                    merged.setdefault(alias, {}).update(rec)
-                print(
-                    f"  [AirLabs] /{endpoint} (offset={offset}) -> {len(resp_list)} rows, total {len(merged)} flights",
-                    flush=True,
-                )
+    # 1. Hub-filtered /routes queries stay under AirLabs free-tier 50-row cap
+    for hub in hubs:
+        query_airlabs("routes", {"dep_iata": hub}, f"dep={hub}")
+        query_airlabs("routes", {"arr_iata": hub}, f"arr={hub}")
 
-            has_more = bool((data.get("request") or {}).get("has_more")) if isinstance(data, dict) else False
-            if not has_more or not resp_list:
-                break
-            offset += len(resp_list)
+    # 2. Smart gap-filler: if any expected flights (e.g. LAX/ONT/SFO/SEA/PHX
+    #    return legs like JX001) were still truncated by codeshares in arr=TPE,
+    #    query their origin airport directly (each has only 1-2 JX flights).
+    if expected_codes:
+        missing_origins: list[str] = []
+        seen_origins = set(hubs)
+        for entry in expected_codes:
+            if entry.get("is_all_day"):
+                continue
+            code_str = str(entry.get("code") or "").strip().upper()
+            origin = str(entry.get("origin") or "").strip().upper()
+            if not code_str or not origin or origin in seen_origins:
+                continue
+            if _flight_alias_key(code_str) not in merged:
+                seen_origins.add(origin)
+                missing_origins.append(origin)
+
+        # Prioritize long-haul US/Canada origins first, cap at 12 extra calls
+        priority_origins = {"LAX", "ONT", "SFO", "SEA", "PHX", "YVR", "JFK"}
+        missing_origins.sort(key=lambda a: (0 if a in priority_origins else 1, a))
+        for origin in missing_origins[:12]:
+            query_airlabs("routes", {"dep_iata": origin}, f"gap dep={origin}")
+
+    # 3. Live /schedules enriches /routes with exact dates (+1/+2), terminals & aircraft
+    query_airlabs("schedules", {}, "live")
 
     print(f"[AirLabs] Completed in {calls} API calls ({len(merged)} flights).", flush=True)
     return merged
@@ -579,7 +608,10 @@ def main() -> int:
 
     if airlabs_key:
         try:
-            airlabs_data = fetch_airlabs_schedules(airlabs_key)
+            airlabs_data = fetch_airlabs_schedules(
+                airlabs_key,
+                expected_codes=codes,
+            )
             for alias, rec in airlabs_data.items():
                 fetched.setdefault(alias, {}).update(rec)
             providers_used.append("AirLabs")
