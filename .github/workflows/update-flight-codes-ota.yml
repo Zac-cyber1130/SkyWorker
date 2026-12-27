@@ -1,35 +1,29 @@
-name: Update Flight Codes OTA (Monthly Manual - Plan A)
+name: Update Flight Codes OTA (Flight Schedule API)
 
 on:
+  schedule:
+    # 每週一 台灣時間 10:00 (UTC 02:00) 自動拉取星宇最新時刻表
+    # AirLabs 每月僅用 ~12 / 1,000 次；AeroDataBox 每月僅用 ~16 / 200 次
+    - cron: "0 2 * * 1"
   workflow_dispatch:
     inputs:
       season:
-        description: "季別標記（選填，例如 2027-S 夏季 / 2027-W 冬季；留空沿用目前季別）"
+        description: "季別標記（選填，留空會依日期自動判斷 2026-W / 2027-S）"
         required: false
         default: ""
         type: string
-      batch_size:
-        description: "每批核對航班數（建議 20，共約 6 批）"
+      create_pr:
+        description: "改為建立 Pull Request 人工審核（不勾選則直接寫入 main 並自動發佈 OTA）"
         required: false
-        default: "20"
-        type: string
-      delay_seconds:
-        description: "每批間隔秒數（預設 10 秒，避免觸發 Gemini 免費層限流）"
-        required: false
-        default: "10"
-        type: string
-      use_google_search:
-        description: "啟用 Google Search 聯網查核最新時刻"
-        required: false
-        default: true
+        default: false
         type: boolean
       sync_bundled_asset:
-        description: "同時更新 App 內建離線檔（勾選後合併 PR 會一併重包 APK/IPA；平時建議不勾選，僅更新 OTA）"
+        description: "同時更新 App 內建離線檔（平時建議不勾選，僅更新 OTA）"
         required: false
         default: false
         type: boolean
       dry_run:
-        description: "試跑模式（只產出差異報告，不建立 PR）"
+        description: "試跑模式（只產出差異報告，不修改任何檔案）"
         required: false
         default: false
         type: boolean
@@ -37,6 +31,7 @@ on:
 permissions:
   contents: write
   pull-requests: write
+  actions: write
 
 jobs:
   update_flight_codes_ota:
@@ -50,28 +45,24 @@ jobs:
         with:
           python-version: "3.12"
 
-      - name: Verify GEMINI_API_KEY secret
+      - name: Verify Flight API secret
         env:
-          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          AERODATABOX_RAPIDAPI_KEY: ${{ secrets.AERODATABOX_RAPIDAPI_KEY }}
+          AIRLABS_API_KEY: ${{ secrets.AIRLABS_API_KEY }}
         run: |
-          if [ -z "$GEMINI_API_KEY" ]; then
-            echo "::error::尚未設定 GEMINI_API_KEY Secret！請到 GitHub Repository → Settings → Secrets and variables → Actions → New repository secret 新增 GEMINI_API_KEY。"
+          if [ -z "$AERODATABOX_RAPIDAPI_KEY" ] && [ -z "$AIRLABS_API_KEY" ]; then
+            echo "::error::尚未設定航班時刻 API Secret！請到 Settings → Secrets and variables → Actions 新增 AIRLABS_API_KEY（免費 1,000 次/月，免信用卡）或 AERODATABOX_RAPIDAPI_KEY（RapidAPI 免費 200 次/月）。"
             exit 1
           fi
 
-      - name: Run batched Gemini flight-code check (10s spacing)
+      - name: Fetch Starlux (JX) schedule and update flight_codes.json
         env:
-          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          AERODATABOX_RAPIDAPI_KEY: ${{ secrets.AERODATABOX_RAPIDAPI_KEY }}
+          AIRLABS_API_KEY: ${{ secrets.AIRLABS_API_KEY }}
         run: |
-          ARGS=(
-            --batch-size "${{ inputs.batch_size }}"
-            --delay-seconds "${{ inputs.delay_seconds }}"
-          )
+          ARGS=()
           if [ -n "${{ inputs.season }}" ]; then
             ARGS+=(--season "${{ inputs.season }}")
-          fi
-          if [ "${{ inputs.use_google_search }}" != "true" ]; then
-            ARGS+=(--no-google-search)
           fi
           if [ "${{ inputs.sync_bundled_asset }}" = "true" ]; then
             ARGS+=(--sync-bundled-asset)
@@ -84,30 +75,41 @@ jobs:
             cat ota_update_summary.md >> "$GITHUB_STEP_SUMMARY"
           fi
 
-      - name: Open Pull Request if flight codes changed
+      - name: Publish updated flight_codes.json
         if: ${{ inputs.dry_run != true }}
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           if git diff --quiet web/data/flight_codes.json assets/default_flight_codes.json; then
-            echo "No flight code updates detected. Skipping PR creation."
+            echo "No flight schedule changes detected. Nothing to publish."
             exit 0
           fi
 
           DATE_TAG=$(date -u +"%Y%m%d")
-          BRANCH="ota/flight-codes-${DATE_TAG}-${GITHUB_RUN_ID}"
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git checkout -b "$BRANCH"
-          git add web/data/flight_codes.json
-          if ! git diff --quiet assets/default_flight_codes.json; then
-            git add assets/default_flight_codes.json
-          fi
-          git commit -m "chore(ota): update seasonal flight codes (${DATE_TAG})"
-          git push origin "$BRANCH"
 
-          gh pr create \
-            --base main \
-            --head "$BRANCH" \
-            --title "✈️ 每月代碼庫 OTA 更新核對 (${DATE_TAG})" \
-            --body-file ota_update_summary.md
+          if [ "${{ inputs.create_pr }}" = "true" ]; then
+            BRANCH="ota/flight-codes-${DATE_TAG}-${GITHUB_RUN_ID}"
+            git checkout -b "$BRANCH"
+            git add web/data/flight_codes.json
+            if ! git diff --quiet assets/default_flight_codes.json; then
+              git add assets/default_flight_codes.json
+            fi
+            git commit -m "chore(ota): sync Starlux flight schedule (${DATE_TAG})"
+            git push origin "$BRANCH"
+            gh pr create \
+              --base main \
+              --head "$BRANCH" \
+              --title "✈️ 星宇航班時刻表 OTA 同步核對 (${DATE_TAG})" \
+              --body-file ota_update_summary.md
+          else
+            git add web/data/flight_codes.json
+            if ! git diff --quiet assets/default_flight_codes.json; then
+              git add assets/default_flight_codes.json
+            fi
+            git commit -m "chore(ota): sync Starlux flight schedule (${DATE_TAG})"
+            git push origin main
+            # Explicitly trigger GitHub Pages deployment so the updated JSON goes live immediately
+            gh workflow run deploy-web.yml --ref main
+          fi

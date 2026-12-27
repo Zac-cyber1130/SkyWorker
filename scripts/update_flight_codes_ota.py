@@ -1,13 +1,17 @@
 #!/usr/bin/env python3
 """
-Plan A: Monthly manual OTA flight-code updater using Gemini API.
+Automated Starlux (JX) OTA flight-code updater backed by real aviation
+schedule APIs (AeroDataBox via RapidAPI and/or AirLabs).
 
-Designed to stay safely inside Gemini free-tier rate limits:
-- Splits commercial flights into batches (default: 20 flights/batch)
-- Waits `delay_seconds` (default: 10s) between batches
-- Retries gracefully on HTTP 429/503 and falls back across Flash models
-- Validates time formats strictly so malformed AI output never corrupts JSON
-- Writes a Markdown diff summary for GitHub Pull Request human review
+Free-tier friendly design:
+- AeroDataBox (RapidAPI, 200 free req/mo): fetches 24h departures + arrivals
+  for Starlux hubs (TPE, RMQ) in just 4 API calls total (2 x 12h windows each),
+  filtering airline IATA == "JX".
+- AirLabs (1,000 free req/mo, no credit card): fetches /api/v9/routes and
+  /api/v9/schedules for airline_iata=JX in just 2-3 API calls total.
+- Never deletes existing codes; preserves Chinese route descriptions while
+  updating scheduled times, day offsets (+1/+2), flight durations, terminals,
+  and aircraft models.
 """
 
 from __future__ import annotations
@@ -19,8 +23,8 @@ import os
 import pathlib
 import re
 import sys
-import time
 import urllib.error
+import urllib.parse
 import urllib.request
 from typing import Any
 
@@ -28,255 +32,452 @@ DEFAULT_OTA_PATH = pathlib.Path("web/data/flight_codes.json")
 DEFAULT_ASSET_PATH = pathlib.Path("assets/default_flight_codes.json")
 DEFAULT_SUMMARY_PATH = pathlib.Path("ota_update_summary.md")
 
-FALLBACK_MODEL_CHAIN = [
-    "gemini-3.5-flash",
-    "gemini-3.5-flash-lite",
-    "gemini-3.0-flash",
-    "gemini-2.5-flash",
-    "gemini-2.5-flash-lite",
-]
-
+STARLUX_IATA = "JX"
+DEFAULT_HUBS = ("TPE", "RMQ")
 TIME_RE = re.compile(r"^\d{2}:\d{2}(\([+-][12]\))?$")
-UPDATABLE_FIELDS = (
-    "start_time",
-    "end_time",
-    "duration",
-    "origin_terminal",
-    "destination_terminal",
-    "notes",
-)
 
 
-def _model_version_sort_key(model_id: str) -> tuple[int, float, int]:
-    """Prefer higher Gemini version numbers and standard Flash over Lite/Preview."""
-    m = re.search(r"gemini-(\d+(?:\.\d+)?)", model_id)
-    ver = float(m.group(1)) if m else 0.0
-    is_stable = 1 if ("preview" not in model_id and "exp" not in model_id) else 0
-    is_non_lite = 1 if "lite" not in model_id else 0
-    return (is_stable, ver, is_non_lite)
+def _flight_alias_key(code: str) -> str:
+    """Normalizes 'JX001', 'JX 1', 'jx01' -> 'JX1' for reliable matching."""
+    cleaned = re.sub(r"\s+", "", code.strip().upper())
+    m = re.match(r"^([A-Z0-9]{2})0*(\d+)$", cleaned)
+    if not m:
+        return cleaned
+    return f"{m.group(1)}{int(m.group(2))}"
 
 
-def discover_flash_models(api_key: str, timeout: int = 20) -> list[str]:
-    """Queries Gemini /v1beta/models so deprecated model IDs never break updates."""
-    url = f"https://generativelanguage.googleapis.com/v1beta/models?key={api_key}"
+def format_duration_zh(minutes: int) -> str:
+    if minutes <= 0 or minutes > 30 * 60:
+        return ""
+    h, m = divmod(minutes, 60)
+    return f"{h}小時{m:02d}分鐘"
+
+
+def parse_iso_datetime(raw: str) -> dt.datetime | None:
+    text = (raw or "").strip()
+    if not text:
+        return None
+    text = text.replace(" ", "T")
+    if text.endswith("Z"):
+        text = text[:-1] + "+00:00"
     try:
-        with urllib.request.urlopen(url, timeout=timeout) as resp:
-            body = json.loads(resp.read().decode("utf-8"))
-        discovered: list[str] = []
-        for item in body.get("models") or []:
+        return dt.datetime.fromisoformat(text)
+    except ValueError:
+        return None
+
+
+def format_local_time_with_offset(
+    dep_dt: dt.datetime | None,
+    arr_dt: dt.datetime | None,
+) -> tuple[str, str]:
+    if dep_dt is None or arr_dt is None:
+        return "", ""
+    start_str = dep_dt.strftime("%H:%M")
+    end_hm = arr_dt.strftime("%H:%M")
+    day_diff = (arr_dt.date() - dep_dt.date()).days
+    if day_diff in (1, 2):
+        end_str = f"{end_hm}(+{day_diff})"
+    elif day_diff in (-1, -2):
+        end_str = f"{end_hm}({day_diff})"
+    else:
+        end_str = end_hm
+    return start_str, end_str
+
+
+def normalize_aircraft_label(raw_model: str) -> str:
+    text = (raw_model or "").strip()
+    if not text:
+        return ""
+    # Shorten "Airbus A350-900" -> "A350-900", "Airbus A321neo" -> "A321neo"
+    text = re.sub(r"^(Airbus|Boeing)\s+", "", text, flags=re.IGNORECASE).strip()
+    # Map common ICAO/short forms
+    mapping = {
+        "A359": "A350-900",
+        "A35K": "A350-1000",
+        "A339": "A330-900neo",
+        "A21N": "A321neo",
+    }
+    return mapping.get(text.upper(), text)
+
+
+def update_aircraft_in_notes(existing_notes: str, aircraft: str) -> str:
+    aircraft = normalize_aircraft_label(aircraft)
+    if not aircraft:
+        return existing_notes
+    if not existing_notes.strip():
+        return f"機型：{aircraft}"
+    if re.search(r"機型：[^｜|\n]+", existing_notes):
+        return re.sub(r"機型：[^｜|\n]+", f"機型：{aircraft}", existing_notes, count=1)
+    return f"機型：{aircraft}｜{existing_notes}"
+
+
+def _http_get_json(
+    url: str,
+    headers: dict[str, str] | None = None,
+    timeout: int = 30,
+) -> Any:
+    req = urllib.request.Request(
+        url,
+        headers={
+            "Accept": "application/json",
+            "User-Agent": "SkyWorker-OTA-Updater/1.0",
+            **(headers or {}),
+        },
+        method="GET",
+    )
+    with urllib.request.urlopen(req, timeout=timeout) as resp:
+        return json.loads(resp.read().decode("utf-8"))
+
+
+# ---------------------------------------------------------------------------
+# Provider 1: AeroDataBox (RapidAPI)
+# ---------------------------------------------------------------------------
+
+
+def parse_aerodatabox_response(
+    payload: dict[str, Any],
+    hub_iata: str,
+    airline_iata: str = STARLUX_IATA,
+) -> dict[str, dict[str, str]]:
+    """Extracts normalized schedule updates keyed by alias (e.g. 'JX1')."""
+    updates: dict[str, dict[str, str]] = {}
+    airline_upper = airline_iata.strip().upper()
+    hub_upper = hub_iata.strip().upper()
+
+    def process_list(items: list[Any], direction: str) -> None:
+        for item in items:
             if not isinstance(item, dict):
                 continue
-            methods = item.get("supportedGenerationMethods") or []
-            if "generateContent" not in methods:
+            if item.get("codeshareStatus") == "IsCodeshared":
                 continue
-            raw_name = str(item.get("name") or "")
-            model_id = raw_name.removeprefix("models/").strip()
-            lower = model_id.lower()
-            if "flash" not in lower:
+            airline = item.get("airline") or {}
+            if str(airline.get("iata") or "").strip().upper() != airline_upper:
                 continue
-            if any(
-                bad in lower
-                for bad in ("image", "tts", "audio", "embedding", "robotics", "thinking")
-            ):
+            raw_number = str(item.get("number") or "").strip()
+            if not raw_number:
                 continue
-            discovered.append(model_id)
-        if discovered:
-            discovered.sort(key=_model_version_sort_key, reverse=True)
-            print(f"Discovered live Gemini Flash models: {discovered[:5]}")
-            return discovered[:6]
-    except Exception as e:
-        print(f"[warn] /v1beta/models discovery failed ({e}), using fallback list.", file=sys.stderr)
-    return list(FALLBACK_MODEL_CHAIN)
+            alias = _flight_alias_key(raw_number)
+
+            dep = item.get("departure") or {}
+            arr = item.get("arrival") or {}
+            dep_airport = str((dep.get("airport") or {}).get("iata") or "").strip().upper()
+            arr_airport = str((arr.get("airport") or {}).get("iata") or "").strip().upper()
+            if direction == "departures" and not dep_airport:
+                dep_airport = hub_upper
+            if direction == "arrivals" and not arr_airport:
+                arr_airport = hub_upper
+
+            dep_sched = dep.get("scheduledTime") or {}
+            arr_sched = arr.get("scheduledTime") or {}
+            dep_local = parse_iso_datetime(str(dep_sched.get("local") or ""))
+            arr_local = parse_iso_datetime(str(arr_sched.get("local") or ""))
+            dep_utc = parse_iso_datetime(str(dep_sched.get("utc") or ""))
+            arr_utc = parse_iso_datetime(str(arr_sched.get("utc") or ""))
+
+            start_time, end_time = format_local_time_with_offset(dep_local, arr_local)
+            duration_str = ""
+            if dep_utc and arr_utc:
+                mins = int(round((arr_utc - dep_utc).total_seconds() / 60))
+                duration_str = format_duration_zh(mins)
+            elif dep_local and arr_local and dep_local.tzinfo and arr_local.tzinfo:
+                mins = int(round((arr_local - dep_local).total_seconds() / 60))
+                duration_str = format_duration_zh(mins)
+
+            record: dict[str, str] = updates.get(alias, {})
+            if dep_airport:
+                record["origin"] = dep_airport
+            if arr_airport:
+                record["destination"] = arr_airport
+            if start_time and TIME_RE.match(start_time):
+                record["start_time"] = start_time
+            if end_time and TIME_RE.match(end_time):
+                record["end_time"] = end_time
+            if duration_str:
+                record["duration"] = duration_str
+            dep_term = str(dep.get("terminal") or "").strip()
+            arr_term = str(arr.get("terminal") or "").strip()
+            if dep_term:
+                record["origin_terminal"] = dep_term
+            if arr_term:
+                record["destination_terminal"] = arr_term
+            aircraft_model = str((item.get("aircraft") or {}).get("model") or "").strip()
+            if aircraft_model:
+                record["aircraft"] = normalize_aircraft_label(aircraft_model)
+            record["source"] = "AeroDataBox"
+            updates[alias] = record
+
+    process_list(payload.get("departures") or [], "departures")
+    process_list(payload.get("arrivals") or [], "arrivals")
+    return updates
 
 
-def is_commercial_flight(entry: dict[str, Any]) -> bool:
-    if entry.get("is_all_day"):
-        return False
-    origin = str(entry.get("origin") or "").strip()
-    dest = str(entry.get("destination") or "").strip()
-    code = str(entry.get("code") or "").strip().upper()
-    return bool(code and origin and dest)
-
-
-def validate_time_value(value: str) -> bool:
-    return bool(TIME_RE.match(value.strip()))
-
-
-def _flight_search_alias(code: str) -> str:
-    """Turns JX001 -> 'JX 1' so Google Search matches Cirium/FlightAware cards."""
-    m = re.match(r"^([A-Z]{2})0*(\d+)$", code.strip().upper())
-    if not m:
-        return code
-    return f"{m.group(1)} {int(m.group(2))}"
-
-
-def build_batch_prompt(batch: list[dict[str, Any]], season: str) -> str:
-    compact = [
-        {
-            "code": item.get("code", ""),
-            "search_alias": _flight_search_alias(str(item.get("code", ""))),
-            "airline": item.get("airline", ""),
-            "origin": item.get("origin", ""),
-            "origin_terminal": item.get("origin_terminal", ""),
-            "destination": item.get("destination", ""),
-            "destination_terminal": item.get("destination_terminal", ""),
-            "start_time": item.get("start_time", ""),
-            "end_time": item.get("end_time", ""),
-            "duration": item.get("duration", ""),
-            "notes": item.get("notes", ""),
-        }
-        for item in batch
+def fetch_aerodatabox_schedules(
+    rapidapi_key: str,
+    target_date: dt.date,
+    hubs: tuple[str, ...] = DEFAULT_HUBS,
+    airline_iata: str = STARLUX_IATA,
+) -> dict[str, dict[str, str]]:
+    headers = {
+        "X-RapidAPI-Key": rapidapi_key,
+        "X-RapidAPI-Host": "aerodatabox.p.rapidapi.com",
+    }
+    windows = [
+        (f"{target_date.isoformat()}T00:00", f"{target_date.isoformat()}T11:59"),
+        (f"{target_date.isoformat()}T12:00", f"{target_date.isoformat()}T23:59"),
     ]
-    today = dt.datetime.now(dt.timezone.utc).strftime("%Y-%m-%d")
-    season_hint = f"（目標季別：{season}）" if season else ""
-    return (
-        f"今天是 {today}{season_hint}。請使用 Google 搜尋查核以下航班「目前當季最新」的預定起飛／抵達當地時間、總飛時、起降航廈與主要執飛機型。\n"
-        "注意：例如資料庫代碼 JX001 在 Google 航班與 FlightAware 常顯示為 JX 1（已提供 search_alias 供搜尋）。\n"
-        "請只回傳「確定與資料庫舊值不同」的航班（若時間、航廈、機型都與輸入一致，或查無可靠公開資料，請不要列入）。\n"
-        "格式規範：\n"
-        "1. 僅回傳純 JSON 陣列（不要加 markdown 圍欄以外的說明文字），若全部無異動請回傳 []。\n"
-        "2. 每筆物件的 code 必須與輸入的 code 完全一致（例如保留前導零 JX001）：\n"
-        '   {"code": "JX001", "start_time": "22:50", "end_time": "05:30(+2)", "duration": "14小時40分鐘", '
-        '"origin_terminal": "TBIT", "destination_terminal": "2", "notes": "機型：A350-900｜...", "reason": "冬季班表時間調整"}\n'
-        "3. start_time 與 end_time 必須為 24 小時制 HH:MM，跨日請加 (+1) 或 (+2)（例如 05:30(+2)）。\n"
-        "4. 只填寫有變動且確定正確的欄位，沒有變動的欄位可省略。\n\n"
-        f"待查核航班清單：\n{json.dumps(compact, ensure_ascii=False)}"
-    )
+    merged: dict[str, dict[str, str]] = {}
+    calls = 0
 
-
-def extract_json_array(text: str) -> list[dict[str, Any]]:
-    cleaned = text.strip()
-    fence = re.search(r"```(?:json)?\s*([\s\S]*?)```", cleaned)
-    if fence:
-        cleaned = fence.group(1).strip()
-    start = cleaned.find("[")
-    end = cleaned.rfind("]")
-    if start == -1 or end == -1 or end < start:
-        return []
-    parsed = json.loads(cleaned[start : end + 1])
-    if not isinstance(parsed, list):
-        return []
-    return [item for item in parsed if isinstance(item, dict)]
-
-
-def call_gemini(
-    api_key: str,
-    prompt: str,
-    model_chain: list[str],
-    use_google_search: bool,
-    timeout: int = 60,
-) -> tuple[list[dict[str, Any]], str]:
-    last_error: Exception | None = None
-    search_modes = [True, False] if use_google_search else [False]
-
-    for model in model_chain:
-        for with_search in search_modes:
+    for hub in hubs:
+        for w_start, w_end in windows:
+            params = urllib.parse.urlencode(
+                {
+                    "withLeg": "true",
+                    "direction": "Both",
+                    "withCancelled": "false",
+                    "withCodeshared": "false",
+                    "withCargo": "false",
+                    "withPrivate": "false",
+                }
+            )
             url = (
-                f"https://generativelanguage.googleapis.com/v1beta/models/"
-                f"{model}:generateContent?key={api_key}"
+                f"https://aerodatabox.p.rapidapi.com/flights/airports/iata/"
+                f"{hub}/{w_start}/{w_end}?{params}"
             )
-            payload: dict[str, Any] = {
-                "contents": [{"parts": [{"text": prompt}]}],
-                "generationConfig": {"temperature": 0.1},
-            }
-            if with_search:
-                payload["tools"] = [{"google_search": {}}]
+            try:
+                data = _http_get_json(url, headers=headers)
+                calls += 1
+                if isinstance(data, dict):
+                    parsed = parse_aerodatabox_response(
+                        data, hub_iata=hub, airline_iata=airline_iata
+                    )
+                    for alias, rec in parsed.items():
+                        merged.setdefault(alias, {}).update(rec)
+                print(
+                    f"  [AeroDataBox] {hub} {w_start[-5:]}-{w_end[-5:]} -> total {len(merged)} {airline_iata} flights",
+                    flush=True,
+                )
+            except urllib.error.HTTPError as e:
+                body = e.read().decode("utf-8", errors="ignore")[:250]
+                raise RuntimeError(
+                    f"AeroDataBox HTTP {e.code} on {hub} ({w_start}): {body}"
+                ) from e
 
-            data = json.dumps(payload).encode("utf-8")
-            req = urllib.request.Request(
-                url,
-                data=data,
-                headers={"Content-Type": "application/json"},
-                method="POST",
+    print(f"[AeroDataBox] Completed in {calls} API calls ({len(merged)} flights).", flush=True)
+    return merged
+
+
+# ---------------------------------------------------------------------------
+# Provider 2: AirLabs (Free 1,000 req/mo, no credit card)
+# ---------------------------------------------------------------------------
+
+
+def parse_airlabs_records(
+    records: list[Any],
+    airline_iata: str = STARLUX_IATA,
+) -> dict[str, dict[str, str]]:
+    updates: dict[str, dict[str, str]] = {}
+    airline_upper = airline_iata.strip().upper()
+
+    for item in records:
+        if not isinstance(item, dict):
+            continue
+        if str(item.get("airline_iata") or "").strip().upper() != airline_upper:
+            continue
+        # Skip codeshare marketed flights operated by another carrier
+        cs_airline = str(item.get("cs_airline_iata") or "").strip().upper()
+        if cs_airline and cs_airline != airline_upper:
+            continue
+
+        flight_iata = str(item.get("flight_iata") or "").strip()
+        if not flight_iata:
+            num = str(item.get("flight_number") or "").strip()
+            flight_iata = f"{airline_upper}{num}" if num else ""
+        if not flight_iata:
+            continue
+        alias = _flight_alias_key(flight_iata)
+
+        record = updates.get(alias, {})
+        dep_iata = str(item.get("dep_iata") or "").strip().upper()
+        arr_iata = str(item.get("arr_iata") or "").strip().upper()
+        if dep_iata:
+            record["origin"] = dep_iata
+        if arr_iata:
+            record["destination"] = arr_iata
+
+        raw_dep_time = str(item.get("dep_time") or "").strip()
+        raw_arr_time = str(item.get("arr_time") or "").strip()
+        dep_dt = parse_iso_datetime(raw_dep_time) if len(raw_dep_time) >= 16 else None
+        arr_dt = parse_iso_datetime(raw_arr_time) if len(raw_arr_time) >= 16 else None
+
+        if dep_dt and arr_dt:
+            start_str, end_str = format_local_time_with_offset(dep_dt, arr_dt)
+            if start_str:
+                record["start_time"] = start_str
+            if end_str:
+                record["end_time"] = end_str
+        else:
+            # /routes returns "HH:MM" without date
+            if re.match(r"^\d{2}:\d{2}$", raw_dep_time):
+                record["start_time"] = raw_dep_time
+            if re.match(r"^\d{2}:\d{2}$", raw_arr_time):
+                record["end_time_hm_only"] = raw_arr_time
+
+        raw_dur = item.get("duration")
+        if isinstance(raw_dur, (int, float)) and raw_dur > 0:
+            dur_str = format_duration_zh(int(round(raw_dur)))
+            if dur_str:
+                record["duration"] = dur_str
+
+        dep_term = item.get("dep_terminal") or item.get("dep_terminals")
+        arr_term = item.get("arr_terminal") or item.get("arr_terminals")
+        if isinstance(dep_term, list) and dep_term:
+            dep_term = dep_term[0]
+        if isinstance(arr_term, list) and arr_term:
+            arr_term = arr_term[0]
+        if dep_term and str(dep_term).strip():
+            record["origin_terminal"] = str(dep_term).strip()
+        if arr_term and str(arr_term).strip():
+            record["destination_terminal"] = str(arr_term).strip()
+
+        aircraft = str(item.get("aircraft_icao") or "").strip()
+        if aircraft:
+            record["aircraft"] = normalize_aircraft_label(aircraft)
+
+        record["source"] = "AirLabs"
+        updates[alias] = record
+
+    return updates
+
+
+def fetch_airlabs_schedules(
+    api_key: str,
+    airline_iata: str = STARLUX_IATA,
+) -> dict[str, dict[str, str]]:
+    merged: dict[str, dict[str, str]] = {}
+    calls = 0
+
+    # 1. Routes database covers the full recurring airline network in 1-2 calls
+    for endpoint in ("routes", "schedules"):
+        offset = 0
+        for _ in range(3):
+            params = urllib.parse.urlencode(
+                {
+                    "airline_iata": airline_iata,
+                    "api_key": api_key,
+                    **({"offset": offset} if offset > 0 else {}),
+                }
             )
+            url = f"https://airlabs.co/api/v9/{endpoint}?{params}"
+            try:
+                data = _http_get_json(url)
+                calls += 1
+            except urllib.error.HTTPError as e:
+                body = e.read().decode("utf-8", errors="ignore")[:250]
+                raise RuntimeError(f"AirLabs /{endpoint} HTTP {e.code}: {body}") from e
 
-            for attempt in range(2):
-                try:
-                    with urllib.request.urlopen(req, timeout=timeout) as resp:
-                        body = json.loads(resp.read().decode("utf-8"))
-                    candidates = body.get("candidates") or []
-                    if not candidates:
-                        return [], f"{model} (search={with_search})"
-                    parts = (candidates[0].get("content") or {}).get("parts") or []
-                    text = "\n".join(
-                        p.get("text", "") for p in parts if isinstance(p, dict)
-                    )
-                    return extract_json_array(text), f"{model} (search={with_search})"
-                except urllib.error.HTTPError as e:
-                    err_body = ""
-                    try:
-                        err_body = e.read().decode("utf-8", errors="ignore")[:300]
-                    except Exception:
-                        pass
-                    last_error = RuntimeError(
-                        f"{model} (search={with_search}) HTTP {e.code}: {err_body}"
-                    )
-                    if e.code in (429, 503):
-                        if attempt == 0:
-                            print(
-                                f"  [rate-limit] {model} HTTP {e.code}, waiting 15s before retry...",
-                                file=sys.stderr,
-                            )
-                            time.sleep(15)
-                            continue
-                        break  # Try without search or next model
-                    if e.code == 404:
-                        break  # Try next model
-                    break
-                except Exception as e:
-                    last_error = e
-                    break
+            if isinstance(data, dict) and data.get("error"):
+                err_msg = data["error"].get("message") or str(data["error"])
+                # Free keys may restrict /routes or /schedules; log and continue if other works
+                print(f"  [AirLabs] /{endpoint} returned API error: {err_msg}", file=sys.stderr, flush=True)
+                break
 
-    raise RuntimeError(f"All Gemini models failed for batch: {last_error}")
+            resp_list = data.get("response") if isinstance(data, dict) else []
+            if isinstance(resp_list, list):
+                parsed = parse_airlabs_records(resp_list, airline_iata=airline_iata)
+                for alias, rec in parsed.items():
+                    merged.setdefault(alias, {}).update(rec)
+                print(
+                    f"  [AirLabs] /{endpoint} (offset={offset}) -> {len(resp_list)} rows, total {len(merged)} flights",
+                    flush=True,
+                )
+
+            has_more = bool((data.get("request") or {}).get("has_more")) if isinstance(data, dict) else False
+            if not has_more or not resp_list:
+                break
+            offset += len(resp_list)
+
+    print(f"[AirLabs] Completed in {calls} API calls ({len(merged)} flights).", flush=True)
+    return merged
 
 
-def apply_verified_updates(
+# ---------------------------------------------------------------------------
+# Merge & Summary
+# ---------------------------------------------------------------------------
+
+
+def apply_schedule_updates(
     codes: list[dict[str, Any]],
-    suggestions: list[dict[str, Any]],
+    fetched: dict[str, dict[str, str]],
 ) -> list[dict[str, Any]]:
-    by_code = {
-        str(item.get("code") or "").strip().upper(): item for item in codes
-    }
-    alias_to_code = {
-        _flight_search_alias(k).replace(" ", ""): k for k in by_code
-    }
     changes: list[dict[str, Any]] = []
 
-    for suggestion in suggestions:
-        raw_code = str(suggestion.get("code") or "").strip().upper().replace(" ", "")
-        code_key = raw_code if raw_code in by_code else alias_to_code.get(raw_code, "")
-        if not code_key or code_key not in by_code:
+    for entry in codes:
+        if entry.get("is_all_day"):
             continue
-        target = by_code[code_key]
-        field_diffs: list[tuple[str, str, str]] = []
+        code_str = str(entry.get("code") or "").strip().upper()
+        origin = str(entry.get("origin") or "").strip().upper()
+        dest = str(entry.get("destination") or "").strip().upper()
+        if not code_str or not origin or not dest:
+            continue
 
-        for field in UPDATABLE_FIELDS:
-            if field not in suggestion:
-                continue
-            raw_new = suggestion[field]
-            if raw_new is None:
-                continue
-            new_val = str(raw_new).strip()
+        alias = _flight_alias_key(code_str)
+        rec = fetched.get(alias)
+        if not rec:
+            continue
+
+        # Safety guard: only apply if route matches existing origin/destination
+        rec_origin = rec.get("origin", "").upper()
+        rec_dest = rec.get("destination", "").upper()
+        if rec_origin and rec_origin != origin:
+            continue
+        if rec_dest and rec_dest != dest:
+            continue
+
+        diffs: list[tuple[str, str, str]] = []
+
+        # Resolve end_time: prefer full date-aware end_time; otherwise preserve existing (+1/+2) suffix
+        new_end = rec.get("end_time", "")
+        if not new_end and rec.get("end_time_hm_only"):
+            old_end = str(entry.get("end_time") or "").strip()
+            suffix_m = re.search(r"(\([+-][12]\))$", old_end)
+            suffix = suffix_m.group(1) if suffix_m else ""
+            new_end = f"{rec['end_time_hm_only']}{suffix}"
+
+        field_candidates = {
+            "start_time": rec.get("start_time", ""),
+            "end_time": new_end,
+            "duration": rec.get("duration", ""),
+            "origin_terminal": rec.get("origin_terminal", ""),
+            "destination_terminal": rec.get("destination_terminal", ""),
+        }
+
+        for field, new_val in field_candidates.items():
+            new_val = (new_val or "").strip()
             if not new_val:
                 continue
-            if field in ("start_time", "end_time") and not validate_time_value(new_val):
-                print(
-                    f"  [skip invalid time] {code_key}.{field} = {new_val!r}",
-                    file=sys.stderr,
-                )
+            if field in ("start_time", "end_time") and not TIME_RE.match(new_val):
                 continue
-            old_val = str(target.get(field) or "").strip()
+            old_val = str(entry.get(field) or "").strip()
             if new_val != old_val:
-                target[field] = new_val
-                field_diffs.append((field, old_val, new_val))
+                entry[field] = new_val
+                diffs.append((field, old_val, new_val))
 
-        if field_diffs:
+        aircraft = rec.get("aircraft", "").strip()
+        if aircraft:
+            old_notes = str(entry.get("notes") or "").strip()
+            new_notes = update_aircraft_in_notes(old_notes, aircraft)
+            if new_notes != old_notes:
+                entry["notes"] = new_notes
+                diffs.append(("notes", old_notes, new_notes))
+
+        if diffs:
             changes.append(
                 {
-                    "code": code_key,
-                    "route": f"{target.get('origin', '')} → {target.get('destination', '')}",
-                    "diffs": field_diffs,
-                    "reason": str(suggestion.get("reason") or "").strip(),
+                    "code": code_str,
+                    "route": f"{origin} → {dest}",
+                    "diffs": diffs,
+                    "source": rec.get("source", "API"),
                 }
             )
 
@@ -287,67 +488,76 @@ def render_summary_markdown(
     old_version: int,
     new_version: int,
     season: str,
-    checked_count: int,
+    providers_used: list[str],
+    fetched_count: int,
     changes: list[dict[str, Any]],
-    succeeded_batches: int = 0,
-    total_batches: int = 0,
 ) -> str:
     lines = [
-        f"## ✈️ 航班代碼庫每月定期核對報告（v{old_version} → v{new_version}）",
+        f"## ✈️ 星宇航班時刻表自動同步報告（v{old_version} → v{new_version}）",
         "",
+        f"- **資料來源**：{', '.join(providers_used)}",
         f"- **季別標記**：`{season or '未指定'}`",
-        f"- **核對航班數**：{checked_count} 班（成功批次：{succeeded_batches}/{total_batches}）",
-        f"- **偵測到異動**：{len(changes)} 班",
+        f"- **API 抓回星宇航班數**：{fetched_count} 班",
+        f"- **偵測到時刻／航廈／機型異動**：{len(changes)} 班",
         "",
     ]
     if not changes:
-        lines.append("本次核對未發現航班時刻、航廈或機型異動。")
+        lines.append("本次比對未發現航班異動，代碼庫已與最新時刻一致。")
         return "\n".join(lines) + "\n"
 
     lines.extend(
         [
-            "### 異動明細（請人工確認後再 Merge）",
+            "### 異動明細",
             "",
-            "| 航班 | 航線 | 欄位 | 舊值 | 新值 | 備註 |",
+            "| 航班 | 航線 | 欄位 | 舊值 | 新值 | 來源 |",
             "| :--- | :--- | :--- | :--- | :--- | :--- |",
         ]
     )
     for ch in changes:
-        reason = ch["reason"].replace("|", "／")
         for idx, (field, old_v, new_v) in enumerate(ch["diffs"]):
             code_col = ch["code"] if idx == 0 else ""
             route_col = ch["route"] if idx == 0 else ""
-            reason_col = reason if idx == 0 else ""
+            src_col = ch["source"] if idx == 0 else ""
             lines.append(
-                f"| `{code_col}` | {route_col} | `{field}` | {old_v or '—'} | **{new_v}** | {reason_col} |"
+                f"| `{code_col}` | {route_col} | `{field}` | {old_v or '—'} | **{new_v}** | {src_col} |"
             )
 
     lines.extend(
         [
             "",
-            "> Merge 此 PR 後，GitHub Pages 會自動發佈新版 `data/flight_codes.json`，所有 iOS / Android / Web 裝置將在下次開啟（或手動點「檢查更新」）時自動套用，且會保留使用者自訂的代碼。",
+            "> 更新至 `main` 後，GitHub Pages 會自動發佈新版 `data/flight_codes.json`，所有 iOS / Android / Web App 下次開啟或手動點「檢查更新」即會自動熱更新（並保留使用者自訂代碼）。",
         ]
     )
     return "\n".join(lines) + "\n"
 
 
+def infer_iata_season(date_obj: dt.date) -> str:
+    # IATA Summer: late March to late October; Winter: late October to late March
+    if 4 <= date_obj.month <= 9 or (date_obj.month == 3 and date_obj.day >= 25):
+        return f"{date_obj.year}-S"
+    return f"{date_obj.year}-W"
+
+
 def main() -> int:
-    parser = argparse.ArgumentParser(description="Update SkyWorker OTA flight codes via Gemini")
+    parser = argparse.ArgumentParser(
+        description="Sync SkyWorker OTA flight_codes.json from AeroDataBox / AirLabs"
+    )
     parser.add_argument("--ota-path", type=pathlib.Path, default=DEFAULT_OTA_PATH)
     parser.add_argument("--asset-path", type=pathlib.Path, default=DEFAULT_ASSET_PATH)
     parser.add_argument("--summary-path", type=pathlib.Path, default=DEFAULT_SUMMARY_PATH)
     parser.add_argument("--season", default="", help="Optional season label, e.g. 2027-S")
-    parser.add_argument("--batch-size", type=int, default=20)
-    parser.add_argument("--delay-seconds", type=int, default=10)
-    parser.add_argument("--no-google-search", action="store_true")
     parser.add_argument("--sync-bundled-asset", action="store_true")
     parser.add_argument("--dry-run", action="store_true")
     args = parser.parse_args()
 
-    api_key = os.environ.get("GEMINI_API_KEY", "").strip()
-    if not api_key:
+    aerodatabox_key = os.environ.get("AERODATABOX_RAPIDAPI_KEY", "").strip()
+    airlabs_key = os.environ.get("AIRLABS_API_KEY", "").strip()
+
+    if not aerodatabox_key and not airlabs_key:
         print(
-            "ERROR: GEMINI_API_KEY secret is not set. Please add it in GitHub Repo Settings -> Secrets and variables -> Actions.",
+            "ERROR: 請先在 GitHub Secrets 設定至少一組免費航班 API Key：\n"
+            "  - AIRLABS_API_KEY（AirLabs 免費 1,000 次/月，免信用卡）\n"
+            "  - 或 AERODATABOX_RAPIDAPI_KEY（RapidAPI AeroDataBox 免費 200 次/月）",
             file=sys.stderr,
         )
         return 2
@@ -358,72 +568,61 @@ def main() -> int:
         print(f"ERROR: Unexpectedly small flight code list ({len(codes)}).", file=sys.stderr)
         return 1
 
-    model_chain = discover_flash_models(api_key)
+    # Use Taiwan local date (UTC+8) for TPE/RMQ schedule windows
+    tw_today = (dt.datetime.now(dt.timezone.utc) + dt.timedelta(hours=8)).date()
     old_version = int(manifest.get("version") or 0)
-    season = args.season.strip() or str(manifest.get("season") or "")
-    commercial = [c for c in codes if is_commercial_flight(c)]
-    batch_size = max(5, min(args.batch_size, 30))
-    delay_seconds = max(0, args.delay_seconds)
-    total_batches = (len(commercial) + batch_size - 1) // batch_size
+    season = args.season.strip() or infer_iata_season(tw_today)
 
-    print(
-        f"Checking {len(commercial)} commercial flights in {total_batches} batches "
-        f"(batch_size={batch_size}, delay={delay_seconds}s, search={not args.no_google_search})..."
-    )
+    fetched: dict[str, dict[str, str]] = {}
+    providers_used: list[str] = []
+    errors: list[str] = []
 
-    all_suggestions: list[dict[str, Any]] = []
-    succeeded_batches = 0
-    for idx in range(total_batches):
-        start = idx * batch_size
-        batch = commercial[start : start + batch_size]
-        print(f"[Batch {idx + 1}/{total_batches}] Checking {len(batch)} flights...")
-        prompt = build_batch_prompt(batch, season)
+    if airlabs_key:
         try:
-            suggestions, used_model = call_gemini(
-                api_key=api_key,
-                prompt=prompt,
-                model_chain=model_chain,
-                use_google_search=not args.no_google_search,
-            )
-            succeeded_batches += 1
-            print(f"  -> OK via {used_model}: {len(suggestions)} suggested updates")
-            all_suggestions.extend(suggestions)
+            airlabs_data = fetch_airlabs_schedules(airlabs_key)
+            for alias, rec in airlabs_data.items():
+                fetched.setdefault(alias, {}).update(rec)
+            providers_used.append("AirLabs")
         except Exception as e:
-            print(f"  -> Batch {idx + 1} failed: {e}", file=sys.stderr)
+            errors.append(str(e))
+            print(f"[warn] AirLabs fetch failed: {e}", file=sys.stderr, flush=True)
 
-        if idx < total_batches - 1 and delay_seconds > 0:
-            print(f"  Waiting {delay_seconds}s to respect Gemini free-tier rate limits...")
-            time.sleep(delay_seconds)
+    if aerodatabox_key:
+        try:
+            adb_data = fetch_aerodatabox_schedules(aerodatabox_key, target_date=tw_today)
+            # AeroDataBox includes exact UTC durations & aircraft models, so let it enrich/override
+            for alias, rec in adb_data.items():
+                fetched.setdefault(alias, {}).update(rec)
+            providers_used.append("AeroDataBox")
+        except Exception as e:
+            errors.append(str(e))
+            print(f"[warn] AeroDataBox fetch failed: {e}", file=sys.stderr, flush=True)
 
-    if succeeded_batches == 0:
-        print(
-            "ERROR: All Gemini batches failed (0 succeeded). Check API key, quota, or model availability.",
-            file=sys.stderr,
-        )
+    if not providers_used:
+        print("ERROR: All configured flight schedule APIs failed:\n" + "\n".join(errors), file=sys.stderr)
         return 1
 
-    changes = apply_verified_updates(codes, all_suggestions)
-    today_ver = int(dt.datetime.now(dt.timezone.utc).strftime("%Y%m%d"))
+    changes = apply_schedule_updates(codes, fetched)
+    today_ver = int(tw_today.strftime("%Y%m%d"))
     new_version = max(today_ver, old_version + 1) if changes else old_version
 
     summary_md = render_summary_markdown(
         old_version=old_version,
         new_version=new_version,
         season=season,
-        checked_count=len(commercial),
+        providers_used=providers_used,
+        fetched_count=len(fetched),
         changes=changes,
-        succeeded_batches=succeeded_batches,
-        total_batches=total_batches,
     )
     args.summary_path.write_text(summary_md, encoding="utf-8")
-    print("\n" + summary_md)
+    print("\n" + summary_md, flush=True)
 
     if args.dry_run:
         print("[dry-run] No JSON files modified.")
         return 0
 
     if not changes:
-        print("No flight changes detected; leaving JSON untouched.")
+        print("No flight schedule changes detected; leaving JSON untouched.")
         return 0
 
     manifest["version"] = new_version
