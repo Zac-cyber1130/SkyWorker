@@ -128,16 +128,16 @@ void main() {
         monthEvents: all,
       );
 
-      // Official STARLUX CSV durations:
-      // JX032 (10h45m=645) + JX031 (12h55m=775) + JX800 (3h10m=190) + JX801 (4h05m=245) = 1855 min = 30h55m
+      // 2026-W STARLUX winter schedule durations:
+      // JX032 (10h35m=635) + JX031 (13h10m=790) + JX800 (3h10m=190) + JX801 (4h05m=245) = 1860 min = 31h00m
       expect(stats.flightLegs, 4);
-      expect(stats.totalFlightMinutes, 1855);
+      expect(stats.totalFlightMinutes, 1860);
       expect(stats.layoverDays, 3);
       expect(stats.formattedLayoverHours, '72小時');
       expect(stats.offDays, 1);
       expect(
         MonthlyRosterStats.formatAircraftDuration(stats.aircraftMinutes['A350-900']!),
-        '1天6小時55分',
+        '1天2小時55分',
       );
       expect(
         MonthlyRosterStats.formatAircraftDuration(190),
