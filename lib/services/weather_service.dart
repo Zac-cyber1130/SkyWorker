@@ -39,7 +39,10 @@ class DestinationWeather {
     required this.isExactDate,
   });
 
+  static const String noForecastLabel = '尚無當天氣象預報';
+
   String get weatherSummary {
+    if (!isExactDate) return noForecastLabel;
     final parts = <String>[];
     if (minTempC != null && maxTempC != null) {
       parts.add('${minTempC!.round()}°C–${maxTempC!.round()}°C');
@@ -50,8 +53,7 @@ class DestinationWeather {
     if (precipitationProbability != null && precipitationProbability! >= 20) {
       parts.add('降雨機率 $precipitationProbability%');
     }
-    final base = parts.isEmpty ? '暫無預報資料' : parts.join(' · ');
-    return isExactDate ? base : '$base（近期趨勢參考）';
+    return parts.isEmpty ? noForecastLabel : parts.join(' · ');
   }
 }
 
@@ -169,17 +171,14 @@ class WeatherService {
         if (exact != null) {
           result[key] = exact;
         } else {
-          // Date is beyond the 16-day forecast horizon; use the latest forecast day as trend reference.
-          final sortedKeys = dailyMap.keys.toList()..sort();
-          final fallback = dailyMap[sortedKeys.last]!;
+          // Date is beyond the 16-day forecast horizon; do not borrow day-16
+          // values so users are never shown misleading weather for later dates.
+          final loc = airportLocations[dest]!;
           result[key] = DestinationWeather(
-            iata: fallback.iata,
-            cityZh: fallback.cityZh,
+            iata: loc.iata,
+            cityZh: loc.cityZh,
             dateKey: ev.dateKey,
-            minTempC: fallback.minTempC,
-            maxTempC: fallback.maxTempC,
-            precipitationProbability: fallback.precipitationProbability,
-            conditionZh: fallback.conditionZh,
+            conditionZh: '',
             isExactDate: false,
           );
         }

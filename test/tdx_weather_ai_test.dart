@@ -262,5 +262,97 @@ void main() {
       expect(result.upcomingFlights.first.destinationCity, '札幌');
       expect(result.upcomingFlights.first.clothingAdvice, contains('羽絨外套'));
     });
+
+    test(
+        'Flights beyond Open-Meteo 16-day window return 尚無當天氣象預報 and override Gemini guesses',
+        () async {
+      final mockClient = MockClient((request) async {
+        if (request.url.host == 'api.open-meteo.com') {
+          return http.Response(
+            jsonEncode({
+              'daily': {
+                'time': ['2026-12-28', '2027-01-12'],
+                'temperature_2m_max': [20.0, 24.0],
+                'temperature_2m_min': [14.0, 22.0],
+                'weather_code': [51, 51],
+                'precipitation_probability_max': [30, 40],
+              },
+            }),
+            200,
+            headers: {'content-type': 'application/json; charset=utf-8'},
+          );
+        }
+        if (request.url.host == 'generativelanguage.googleapis.com') {
+          return http.Response(
+            jsonEncode({
+              'candidates': [
+                {
+                  'content': {
+                    'parts': [
+                      {
+                        'text': jsonEncode({
+                          'delaySummary': '本月尚無已執飛航班。',
+                          'upcomingFlights': [
+                            {
+                              'date': '01/27',
+                              'flightCode': 'JX703',
+                              'route': 'TPE → DAD',
+                              'destinationCity': '峴港',
+                              // Simulate Gemini hallucinating a temperature
+                              'weather': '22°C–24°C · 毛毛雨',
+                              'clothingAdvice': '峴港 1 月氣候溫和偏涼，建議薄長袖配輕便外套。',
+                            },
+                          ],
+                          'weatherClothingAdvice': '遠期航班請接近出發再查詢預報。',
+                          'summaryText': '1 月末航班尚無當日預報。',
+                        }),
+                      },
+                    ],
+                  },
+                },
+              ],
+            }),
+            200,
+            headers: {'content-type': 'application/json; charset=utf-8'},
+          );
+        }
+        return http.Response('Not Found', 404);
+      });
+
+      const farFlight = CalendarEvent(
+        dateKey: '2027-01-27',
+        code: 'JX703',
+        origin: 'TPE',
+        destination: 'DAD',
+        title: 'JX703',
+        startTime: '15:20',
+        endTime: '17:20',
+        duration: '3小時00分鐘',
+      );
+
+      final weatherMap = await WeatherService.fetchForUpcomingFlights(
+        const [farFlight],
+        httpClient: mockClient,
+      );
+      final dadWeather = weatherMap['2027-01-27|JX703'];
+      expect(dadWeather, isNotNull);
+      expect(dadWeather!.isExactDate, isFalse);
+      expect(dadWeather.minTempC, isNull);
+      expect(dadWeather.maxTempC, isNull);
+      expect(dadWeather.weatherSummary, '尚無當天氣象預報');
+
+      final result = await AiAnalysisService.analyzeMonth(
+        year: 2027,
+        month: 1,
+        apiKey: 'test-key',
+        httpClient: mockClient,
+        referenceDate: DateTime(2026, 12, 28),
+        monthEvents: const [farFlight],
+      );
+
+      expect(result.upcomingFlights, hasLength(1));
+      expect(result.upcomingFlights.first.weather, '尚無當天氣象預報');
+      expect(result.upcomingFlights.first.destinationCity, '峴港');
+    });
   });
 }

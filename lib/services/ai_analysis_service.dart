@@ -537,7 +537,7 @@ class AiAnalysisService {
 - 飛時與機型分鐘數請直接沿用下方系統計算結果。
 
 【任務 2：本月未執飛航班（日期 > $todayKey）】
-- 依實際未執飛明細，逐班（或同日去回程合併為一筆）列出尚未執飛的航班，直接引用下方提供的 Open-Meteo 氣象預報（若無預報再依季節氣候簡短提示），並提供精簡實用的穿著／攜帶建議（每項 1 句即可）。
+- 依實際未執飛明細，逐班（或同日去回程合併為一筆）列出尚未執飛的航班，直接引用下方提供的 Open-Meteo 氣象預報；若標示「${DestinationWeather.noForecastLabel}」（超過 16 天預報範圍），weather 欄位請固定填寫「${DestinationWeather.noForecastLabel}」，切勿自行臆測氣溫，clothingAdvice 則可依該城市當月季節氣候提供 1 句簡短穿著參考。
 
 請只回傳一個合法 JSON 物件（不要多餘前言或說明）：
 {
@@ -553,7 +553,7 @@ class AiAnalysisService {
       "flightCode": "<航班編號，如 JX804>",
       "route": "<起降航線，如 TPE → NRT>",
       "destinationCity": "<目的地城市，如 東京>",
-      "weather": "<精簡當日天氣與氣溫，直接沿用 Open-Meteo 預報>",
+      "weather": "<精簡當日天氣與氣溫，直接沿用 Open-Meteo 預報；若無當日預報請固定填寫「${DestinationWeather.noForecastLabel}」>",
       "clothingAdvice": "<精簡 1 句穿衣建議，如 洋蔥式穿搭，內搭發熱衣外配防風大衣>"
     }
   ],
@@ -718,9 +718,36 @@ $upcomingLines
   }) {
     if (parsedUpcoming.isNotEmpty) {
       return parsedUpcoming.map((item) {
-        if (item.weather.isNotEmpty) return item;
-        final matched = weatherMap.entries.where((e) => e.key.endsWith('|${item.flightCode.trim().toUpperCase()}')).firstOrNull?.value;
+        final codeUpper = item.flightCode.trim().toUpperCase();
+        final normDate = item.date.trim().replaceAll('/', '-');
+        // Prefer exact date + flightCode match, then fallback to flightCode only.
+        final matched = weatherMap.entries
+                .where(
+                  (e) =>
+                      e.key.endsWith('|$codeUpper') &&
+                      (normDate.isEmpty || e.value.dateKey.endsWith(normDate)),
+                )
+                .firstOrNull
+                ?.value ??
+            weatherMap.entries
+                .where((e) => e.key.endsWith('|$codeUpper'))
+                .firstOrNull
+                ?.value;
         if (matched == null) return item;
+        // Beyond the 16-day Open-Meteo window: never allow guessed temperatures.
+        if (!matched.isExactDate) {
+          return UpcomingFlightAdvice(
+            date: item.date,
+            flightCode: item.flightCode,
+            route: item.route,
+            destinationCity: item.destinationCity.isNotEmpty
+                ? item.destinationCity
+                : matched.cityZh,
+            weather: DestinationWeather.noForecastLabel,
+            clothingAdvice: item.clothingAdvice,
+          );
+        }
+        if (item.weather.isNotEmpty) return item;
         return UpcomingFlightAdvice(
           date: item.date,
           flightCode: item.flightCode,
