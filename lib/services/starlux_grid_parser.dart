@@ -10,6 +10,7 @@ enum _BarColor {
   red,
   blue,
   green,
+  tan,
   lightGray,
   darkGray,
 }
@@ -71,6 +72,95 @@ class StarluxGridParseResult {
     required this.gridLeft,
     required this.gridRight,
   });
+}
+
+class StarluxVisualSegment {
+  final int colStart;
+  final int colEnd;
+  final String colorName;
+
+  const StarluxVisualSegment({
+    required this.colStart,
+    required this.colEnd,
+    required this.colorName,
+  });
+
+  int get spanDays => colEnd - colStart + 1;
+  bool get isMultiDay => colEnd > colStart;
+}
+
+class StarluxVisualWeek {
+  final int weekIndex;
+  final int y0;
+  final int y1;
+  final List<StarluxVisualSegment> segments;
+  final List<({int col, String colorName})> subRowBars;
+
+  const StarluxVisualWeek({
+    required this.weekIndex,
+    this.y0 = 0,
+    this.y1 = 0,
+    required this.segments,
+    this.subRowBars = const [],
+  });
+}
+
+/// Pure-pixel structural blueprint of a STARLUX monthly calendar grid.
+/// Works identically on Android, iOS, and Web without requiring ML Kit.
+class StarluxVisualGrid {
+  final List<StarluxVisualWeek> weeks;
+  final double gridLeft;
+  final double gridRight;
+
+  const StarluxVisualGrid({
+    required this.weeks,
+    required this.gridLeft,
+    required this.gridRight,
+  });
+
+  static const List<String> _dayNames = [
+    'Sun',
+    'Mon',
+    'Tue',
+    'Wed',
+    'Thu',
+    'Fri',
+    'Sat',
+  ];
+
+  /// Formats a concise, unambiguous per-week layout hint for Gemini Vision so
+  /// the model never misaligns columns or truncates continuous multi-day bars.
+  String toPromptBlueprint() {
+    final buf = StringBuffer()
+      ..writeln(
+        'PIXEL-VERIFIED STARLUX GRID STRUCTURE (${weeks.length} rows, columns Sun..Sat):',
+      );
+    for (var i = 0; i < weeks.length; i++) {
+      final week = weeks[i];
+      final parts = <String>[];
+      for (final seg in week.segments) {
+        final cLabel = seg.colorName == 'lightGray' || seg.colorName == 'darkGray'
+            ? 'gray'
+            : seg.colorName;
+        if (seg.isMultiDay) {
+          final spanLabel = '${_dayNames[seg.colStart]}-${_dayNames[seg.colEnd]}';
+          parts.add(
+            '$spanLabel=${cLabel.toUpperCase()}_${seg.spanDays}DAY_CONTINUOUS_BAR',
+          );
+        } else {
+          parts.add('${_dayNames[seg.colStart]}=$cLabel(1d)');
+        }
+      }
+      if (week.subRowBars.isNotEmpty) {
+        final subs = week.subRowBars
+            .map((s) => '${_dayNames[s.col]}(2nd-row ${s.colorName})')
+            .join(', ');
+        parts.add('SUB_ROW: [$subs]');
+      }
+      buf.writeln('- Row ${i + 1}: ${parts.join(', ')}');
+    }
+    return buf.toString().trim();
+  }
 }
 
 /// On-device parser for STARLUX monthly calendar roster screenshots.
@@ -140,9 +230,272 @@ class StarluxGridParser {
   );
 
   static final RegExp _dutyCodeRegex = RegExp(
-    r'\b(HDO|DO|OFF|AIC|CCD|MTM|SH\d{2}|SBY|STBY|REST|TRN|RDO|AL|SL|PT\d)\b',
+    r'(?<![A-Z0-9])((?:HDO|DO|OFF|ANL|ICRT|ICT|AIC|CCD|MTM|SH\d{2}|SBY|STBY|REST|TRN|SIM|CBT|GTD|CRM|SEP|OJT|REC|GRD|RDO|AL|SL|VAC|LOA|PT\d)(?:\([A-Z0-9]{1,3}\))?)(?![A-Z0-9(])',
     caseSensitive: false,
   );
+
+  static final RegExp _compoundDutyRegex = RegExp(
+    r'(?<![A-Z0-9])([A-Z]{2,6}\d{0,2}\+[A-Z]{2,6}\d{0,2}(?:\([A-Z0-9]{1,3}\))?)(?![A-Z0-9(])',
+    caseSensitive: false,
+  );
+
+  static final RegExp _flightOnlyRegex = RegExp(r'^[A-Z]{2}\d{2,4}$');
+  static const Set<String> _offDayCodes = {'DO', 'HDO', 'OFF', 'REST', 'RDO'};
+
+  /// Extracts a pure-pixel structural blueprint of a STARLUX monthly calendar
+  /// grid (bands, column bounds, single/multi-day colored bar segments, and
+  /// sub-row secondary bars). Runs in pure Dart with zero ML Kit dependency,
+  /// enabling pixel-guided OCR & post-validation on BOTH Mobile and Web.
+  static StarluxVisualGrid? extractVisualGrid({
+    required Uint8List rgbaBytes,
+    required int width,
+    required int height,
+  }) {
+    if (width < 140 || height < 140 || rgbaBytes.length < width * height * 4) {
+      return null;
+    }
+
+    final bands = _findBarBands(rgbaBytes, width, height);
+    if (bands.length < 3) {
+      return null;
+    }
+
+    final (gridLeft, gridRight) = _detectGridHorizontalBounds(
+      rgbaBytes,
+      width,
+      height,
+      bands,
+    );
+    final gridWidth = gridRight - gridLeft;
+    final colW = gridWidth / 7.0;
+
+    final visualWeeks = <StarluxVisualWeek>[];
+    for (var i = 0; i < bands.length; i++) {
+      final band = bands[i];
+      final rawSegments = _segmentBand(
+        rgbaBytes,
+        width,
+        height,
+        band,
+        gridLeft: gridLeft,
+        colW: colW,
+      );
+      final segments = rawSegments
+          .map(
+            (s) => StarluxVisualSegment(
+              colStart: s.colStart,
+              colEnd: s.colEnd,
+              colorName: s.color.name,
+            ),
+          )
+          .toList();
+
+      // Detect any colored sub-row bars sitting directly under this week band.
+      final subRowBars = <({int col, String colorName})>[];
+      final subTop = (band.y1 + 3).clamp(0, height - 1);
+      final subBottom = (band.y1 + (band.height * 1.45).round()).clamp(
+        subTop,
+        height - 1,
+      );
+      if (subBottom - subTop >= 10) {
+        for (var c = 0; c < 7; c++) {
+          final xStart =
+              (gridLeft + c * colW + colW * 0.12).round().clamp(0, width - 1);
+          final xEnd = (gridLeft + (c + 1) * colW - colW * 0.12)
+              .round()
+              .clamp(xStart, width - 1);
+          final counts = <_BarColor, int>{};
+          var total = 0;
+          final stepX = math.max(1, (xEnd - xStart) ~/ 14);
+          final stepY = math.max(1, (subBottom - subTop + 1) ~/ 8);
+          for (var y = subTop; y <= subBottom; y += stepY) {
+            for (var x = xStart; x <= xEnd; x += stepX) {
+              total++;
+              final color = _pixelColorAt(rgbaBytes, width, height, x, y);
+              if (color != null) {
+                counts[color] = (counts[color] ?? 0) + 1;
+              }
+            }
+          }
+          if (counts.isNotEmpty && total > 0) {
+            final top =
+                counts.entries.reduce((a, b) => a.value >= b.value ? a : b);
+            if (top.value / total >= 0.35) {
+              subRowBars.add((col: c, colorName: top.key.name));
+            }
+          }
+        }
+      }
+
+      visualWeeks.add(
+        StarluxVisualWeek(
+          weekIndex: i,
+          y0: band.y0,
+          y1: band.y1,
+          segments: segments,
+          subRowBars: subRowBars,
+        ),
+      );
+    }
+
+    if (visualWeeks.every((w) => w.segments.isEmpty)) {
+      return null;
+    }
+
+    return StarluxVisualGrid(
+      weeks: visualWeeks,
+      gridLeft: gridLeft,
+      gridRight: gridRight,
+    );
+  }
+
+  /// Reconciles AI-extracted `(dateKey, code)` items against a pixel-verified
+  /// [StarluxVisualGrid] so continuous multi-day colored bars (e.g. a 2-day
+  /// continuous red `JX862|SDJ` bar spanning Wed–Thu) are never truncated into
+  /// a single day or overwritten by a shifted `DO` on the remaining day(s).
+  static List<String> reconcileAiItemsWithVisualGrid({
+    required List<({String dateKey, String code})> aiItems,
+    required StarluxVisualGrid visualGrid,
+    Map<String, FlightCode>? codeLookup,
+  }) {
+    if (aiItems.isEmpty) return const [];
+
+    // 1. Identify dominant (year, month) from AI items.
+    final ymCounts = <(int, int), int>{};
+    for (final item in aiItems) {
+      final parts = item.dateKey.split('-');
+      if (parts.length != 3) continue;
+      final y = int.tryParse(parts[0]);
+      final m = int.tryParse(parts[1]);
+      if (y != null && m != null && m >= 1 && m <= 12) {
+        ymCounts[(y, m)] = (ymCounts[(y, m)] ?? 0) + 1;
+      }
+    }
+    if (ymCounts.isEmpty) {
+      return aiItems.map((e) => '${e.dateKey} ${e.code}').toList();
+    }
+    final dominantYm =
+        ymCounts.entries.reduce((a, b) => a.value >= b.value ? a : b).key;
+    final calendarWeeks = buildMonthWeekDates(dominantYm.$1, dominantYm.$2);
+    if (calendarWeeks.isEmpty) {
+      return aiItems.map((e) => '${e.dateKey} ${e.code}').toList();
+    }
+
+    // 2. Align visualGrid.weeks to calendarWeeks (exact when lengths match,
+    //    otherwise pick offset with highest date overlap).
+    final dateToCodes = <String, List<String>>{};
+    for (final item in aiItems) {
+      final list = dateToCodes.putIfAbsent(item.dateKey, () => <String>[]);
+      if (!list.contains(item.code)) {
+        list.add(item.code);
+      }
+    }
+
+    var startOffset = 0;
+    if (visualGrid.weeks.length < calendarWeeks.length) {
+      final maxOffset = calendarWeeks.length - visualGrid.weeks.length;
+      var bestHits = -1;
+      for (var off = 0; off <= maxOffset; off++) {
+        var hits = 0;
+        for (var wIdx = 0; wIdx < visualGrid.weeks.length; wIdx++) {
+          final weekDates = calendarWeeks[wIdx + off];
+          for (final seg in visualGrid.weeks[wIdx].segments) {
+            for (var c = seg.colStart; c <= seg.colEnd; c++) {
+              final dk = CalendarEvent.formatDateKey(weekDates[c]);
+              if (dateToCodes.containsKey(dk)) hits++;
+            }
+          }
+        }
+        if (hits > bestHits) {
+          bestHits = hits;
+          startOffset = off;
+        }
+      }
+    }
+
+    // 3. Enforce pixel-verified continuous multi-day bar spans.
+    for (var wIdx = 0; wIdx < visualGrid.weeks.length; wIdx++) {
+      final calIdx = wIdx + startOffset;
+      if (calIdx < 0 || calIdx >= calendarWeeks.length) continue;
+      final weekDates = calendarWeeks[calIdx];
+      final vWeek = visualGrid.weeks[wIdx];
+      final subRowCols = {for (final s in vWeek.subRowBars) s.col};
+
+      for (final seg in vWeek.segments) {
+        if (!seg.isMultiDay) continue;
+
+        final segDateKeys = <String>[
+          for (var c = seg.colStart; c <= seg.colEnd; c++)
+            CalendarEvent.formatDateKey(weekDates[c]),
+        ];
+
+        // Find the primary code inside this continuous bar matching its color.
+        String? chosenCode;
+        final candidateCounts = <String, int>{};
+
+        for (final dk in segDateKeys) {
+          final codes = dateToCodes[dk] ?? const <String>[];
+          for (final code in codes) {
+            final upper = code.toUpperCase();
+            final isFlight = _flightOnlyRegex.hasMatch(upper);
+            final isOff = _offDayCodes.contains(upper);
+            if (seg.colorName == 'red') {
+              if (isFlight) {
+                candidateCounts[upper] = (candidateCounts[upper] ?? 0) + 1;
+              }
+            } else if (seg.colorName == 'tan') {
+              if (!isFlight) {
+                candidateCounts[upper] = (candidateCounts[upper] ?? 0) + 1;
+              }
+            } else {
+              if (!isFlight && !isOff) {
+                candidateCounts[upper] = (candidateCounts[upper] ?? 0) + 1;
+              }
+            }
+          }
+        }
+
+        if (candidateCounts.isNotEmpty) {
+          chosenCode = candidateCounts.entries
+              .reduce((a, b) => a.value >= b.value ? a : b)
+              .key;
+        }
+
+        if (chosenCode == null) continue;
+
+        // Enforce chosenCode on EVERY day spanned by this continuous bar,
+        // replacing any mis-aligned off-day (like a shifted DO) while keeping
+        // genuine secondary sub-row duties (e.g. PT5).
+        for (var i = 0; i < segDateKeys.length; i++) {
+          final dk = segDateKeys[i];
+          final col = seg.colStart + i;
+          final existing = dateToCodes[dk] ?? <String>[];
+          final preservedSubRow = subRowCols.contains(col)
+              ? existing
+                  .where((c) =>
+                      c.toUpperCase() != chosenCode &&
+                      !_offDayCodes.contains(c.toUpperCase()) &&
+                      !_flightOnlyRegex.hasMatch(c.toUpperCase()))
+                  .toList()
+              : const <String>[];
+          dateToCodes[dk] = <String>[chosenCode, ...preservedSubRow];
+        }
+      }
+    }
+
+    final sortedDates = dateToCodes.keys.toList()..sort();
+    final lines = <String>[];
+    final seen = <String>{};
+    for (final dk in sortedDates) {
+      for (final code in dateToCodes[dk]!) {
+        final line = '$dk $code';
+        if (seen.add(line)) {
+          lines.add(line);
+        }
+      }
+    }
+    return lines;
+  }
 
   /// Attempts to parse a STARLUX calendar grid screenshot into normalized
   /// `YYYY-MM-DD CODE` lines ready for [RosterParser.parse].
@@ -286,9 +639,17 @@ class StarluxGridParser {
           outputLines.add('$dateKey $finalCode');
         }
 
+        final upperFinal = finalCode.toUpperCase();
+        final baseFinal = upperFinal.split('(').first;
+        final compoundMatched = upperFinal.contains('+') &&
+            upperFinal
+                .split('+')
+                .any((p) => codeLookup?.containsKey(p.split('(').first) ?? false);
         final unmatchedInDb = codeLookup != null &&
             codeLookup.isNotEmpty &&
-            !codeLookup.containsKey(finalCode.toUpperCase());
+            !codeLookup.containsKey(upperFinal) &&
+            !codeLookup.containsKey(baseFinal) &&
+            !compoundMatched;
 
         if (extracted.usedBlindFallback ||
             extracted.code == null ||
@@ -650,6 +1011,20 @@ class StarluxGridParser {
     final minC = math.min(r, math.min(g, b));
     final delta = maxC - minC;
 
+    // Warm tan/beige bars (STARLUX Annual Leave `ANL`, typically RGB ~(180,167,151))
+    if (r >= 145 &&
+        r <= 205 &&
+        g >= 130 &&
+        g <= 192 &&
+        b >= 115 &&
+        b <= 178 &&
+        r > g &&
+        g > b &&
+        (r - b) >= 14 &&
+        (r - b) <= 48) {
+      return _BarColor.tan;
+    }
+
     // Neutral gray bars (slightly tolerant to Night Shift warm tint)
     if (delta <= 22) {
       final avg = (r + g + b) ~/ 3;
@@ -891,7 +1266,8 @@ class StarluxGridParser {
       var endCol = c;
       final canSpanMultiDay = color == _BarColor.red ||
           color == _BarColor.blue ||
-          color == _BarColor.green;
+          color == _BarColor.green ||
+          color == _BarColor.tan;
       while (canSpanMultiDay &&
           endCol + 1 < 7 &&
           colColors[endCol + 1] == color) {
@@ -1108,6 +1484,9 @@ class StarluxGridParser {
         .replaceAll(RegExp(r'\bH0O\b'), 'HDO')
         .replaceAll(RegExp(r'\b0FF\b'), 'OFF')
         .replaceAll(RegExp(r'\bA1C\b'), 'AIC')
+        .replaceAll(RegExp(r'\b1CT\b'), 'ICT')
+        .replaceAll(RegExp(r'\bLCT\b'), 'ICT')
+        .replaceAll(RegExp(r'\bIC7\b'), 'ICT')
         .replaceAll(RegExp(r'\bCC0\b'), 'CCD')
         .replaceAll(RegExp(r'\bC0D\b'), 'CCD')
         .replaceAll(RegExp(r'\bSH0G\b'), 'SH06')
@@ -1127,9 +1506,13 @@ class StarluxGridParser {
       }
     }
 
-    // For non-flight colored bars (gray DO/HDO/CCD/MTM/PT5, blue AIC, green SHxx),
-    // always prioritize duty-code matching before flight-number patterns.
+    // For non-flight colored bars (gray DO/HDO/CCD/MTM/PT5, tan ANL, blue AIC/ICT/ICRT+AIC, green SHxx),
+    // always prioritize compound & duty-code matching before flight-number patterns.
     if (color != _BarColor.red) {
+      final compoundMatch = _compoundDutyRegex.firstMatch(dutyNormalized);
+      if (compoundMatch != null) {
+        return compoundMatch.group(1)!.replaceAll(RegExp(r'\s+'), '');
+      }
       final dutyMatch = _dutyCodeRegex.firstMatch(dutyNormalized);
       if (dutyMatch != null) {
         return dutyMatch.group(1)!.replaceAll(RegExp(r'\s+'), '');
@@ -1157,8 +1540,11 @@ class StarluxGridParser {
       return dutyMatch.group(1)!.replaceAll(RegExp(r'\s+'), '');
     }
 
-    // Fallback: take compact alphanumeric token if 2..6 chars (e.g. custom airline code)
-    final tokenMatch = RegExp(r'\b([A-Z]{2,4}\d{0,4})\b').firstMatch(
+    // Fallback: take compact alphanumeric token (including parenthesized variants
+    // like AIC(A) or custom 2..6 char airline/duty codes).
+    final tokenMatch = RegExp(
+      r'(?<![A-Z0-9])([A-Z]{2,6}\d{0,4}(?:\([A-Z0-9]{1,3}\))?)(?![A-Z0-9(])',
+    ).firstMatch(
       dutyNormalized.split('|').first,
     );
     final fallbackToken = tokenMatch?.group(1);

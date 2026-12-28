@@ -68,6 +68,7 @@ flowchart LR
 | D39 | 同步效能 | **親友／組員雲端同步秒級加速**：Web 端關閉 Firestore IndexedDB 持久化避免分頁鎖定、親友端改優先透過 Firestore REST API 單一 HTTPS GET 拉取（6s 逾時＋SDK 8s 降級）、組員端快取本工作階段已驗證邀請碼並改以 `Future.wait` 並行同步多位訂閱者 | `lib/main.dart`、`lib/services/cloud_sync_service.dart`、`lib/state/roster_controller.dart`、`test/cloud_sync_rest_test.dart` |
 | D40 | OTA 代碼庫 | **航班代碼庫 OTA 熱更新底座 ＋ AirLabs 每週自動同步**：App 啟動 24 小時節流靜默檢查 `data/flight_codes.json` 並保留使用者自訂代碼；GitHub Actions 每週自動透過 AirLabs 基地拆分＋缺口補齊查詢更新 118 班星宇時刻表（含 `JX001` 冬季時刻）並發佈至 GitHub Pages | `lib/services/flight_code_ota_service.dart`、`lib/screens/code_database_screen.dart`、`web/data/flight_codes.json`、`scripts/update_flight_codes_ota.py`、`.github/workflows/update-flight-codes-ota.yml`、`test/flight_code_ota_test.dart` |
 | D41 | AI 降耗架構 | **台灣交通部 TDX 中央實際起降快取 ＋ Open-Meteo 16 天免費天氣 ＋ 純文字 Gemini（關閉 Search）**：GitHub Actions 每日 2 次向交通部 TDX 抓取 TPE/RMQ 星宇實際起降與延誤寫入 `web/data/flight_status/YYYY-MM.json` 供百人共享；App 程式精準計算準點率與飛時、透過免 Key 的 Open-Meteo 取得未執飛 16 天目的地預報，並以純文字 JSON 模式呼叫 Gemini（關閉 Google Search Grounding 徹底避開免費層 429 限流） | `scripts/collect_tdx_flight_status.py`、`.github/workflows/collect-tdx-flight-status.yml`、`lib/services/flight_status_service.dart`、`lib/services/weather_service.dart`、`lib/services/ai_analysis_service.dart`、`test/tdx_weather_ai_test.dart` |
+| D42 | 雙平台 OCR 優化 | **跨平台純像素網格藍圖＋跨日色條校對器 ＋ 通用勤務／複合／括號代碼解析**：新增純 Dart `StarluxGridParser.extractVisualGrid` 與 `reconcileAiItemsWithVisualGrid` 供 Web／iOS／Android 共用（注入 Gemini Prompt 並強制校對跨日連續紅條與 `ANL` 暖棕色條）；解除 `RosterParser` 寫死白名單並支援 `ICT`、`AIC(A)`、`ICRT+AIC`、`ANL`、`SH08`、`PT4` 與 `JX1834`/`JX1835`（自動種子版號 `2026.12.30`），7 份實機月班表（2026.06–2027.01）雙平台 100% 驗證通過 | `lib/services/starlux_grid_parser.dart`、`lib/services/gemini_vision_ocr_service.dart`、`lib/services/roster_parser.dart`、`assets/default_flight_codes.json`、`web/data/flight_codes.json`、`test/seven_rosters_verification_test.dart` |
 
 ---
 
@@ -86,6 +87,8 @@ flowchart LR
 | N6 | 🟢 | 多語系 | 目前文字寫死中文 | 1–2 天 |
 | N8 | 🟢 | 錯誤追蹤／記錄 | Crashlytics 或 Sentry | 0.5 天 |
 | N9 | 🟢 | 手機桌面行事曆小工具（未來選項） | 將班表行事曆放上手機桌面，保留三種候選實作路線：① **方案 A 原生 Widget（`home_widget`）**：支援 4×4 整月月曆＋4×2 近期航班並套用航空主題（Android `.apk` 可直接實作；iOS WidgetKit 需 App Group，免費 Apple ID 側載受限，待付費開發者帳號或上架後啟用）；② **方案 B 系統行事曆同步／`.ics`（與 N5 整合）**：雙平台與 iOS 免費側載 100% 可用，連帶支援 Apple Watch 與鎖定畫面；③ **方案 C WebCal 動態 `.ics` 訂閱網址**（透過 Cloudflare Workers 免費層代理 Firestore `SKY-XXXXXX`），讓組員與親友桌面日曆自動定時更新 | 2–3 天 |
+| N10 | 🟢 | 暗黑模式／他航像素網格（未來選項） | 擴充純 Dart 像素網格偵測（`StarluxGridParser`），支援暗黑模式反相底色截圖與他航（長榮／華航等）月曆色條與版面自適應，讓跨平台像素藍圖與校對器不只限於星宇亮色主題 | 2–3 天 |
+| N11 | 🟢 | Web 版免 API Key 離線 OCR（未來選項） | 於瀏覽器端整合 WASM 本地辨識引擎（如 Tesseract.js）並串接現有純 Dart `StarluxGridParser` 像素網格，讓 Web 版在未設定 Gemini API Key 時也能離線完成月曆班表辨識 | 2–3 天 |
 
 ---
 
@@ -172,5 +175,6 @@ flowchart LR
 | 2026-12-25 | **Style 3 精品航空專屬 GUI 改版 ＋ 品牌 App Logo 升級（`086eda7`、`bc7f0c9`、`1c95297`）**：建立 `docs/DESIGN_SYSTEM.md`、`SkyThemeExtension` 與 `lib/widgets/sky/sky_widgets.dart`（登機證卡、懸浮膠囊底部列、柔和狀態膠囊與 SkyStar Crew 吉祥物）；修正行內帳號密碼錯誤顯示與全介面無 `…` 截斷排版；以 Skywalker 諧音設計「往左拖箱狂奔星星」專屬 App Logo 並更新全平台圖示 |
 | 2026-12-26 | **實機 UI 精修、12 款日常星星擴充、放大版主 Logo、App 改名 `SkyWorker` 與雙卡片持久化 AI 報告（`e8c0959`、`9888bcf`、`100cc3e`）**：① 修正登機證編號折字並統一全部登機證附吉祥物、將機型與城市航線依 `｜` 自動分行、將組員 Email 拆分為 `@` 前靠左／`@` 後靠右雙行；② 擴充 SkyStar Crew 至 **12 款日常角色** 並將主 App Logo 放大 `1.25×` 滿版構圖；③ 全平台 App 名稱統一改為 `SkyWorker`；④ 新增 Gemini HTTP 429/503 自動模型輪換與無搜尋標準模式降級、各月份 AI 分析結果持久化保留（切換月份與重開不消失），並於「執飛機型時數」下方獨立呈現 **「本月已執飛航班」** 與 **「本月未執飛航班」** 兩張結構化卡片；`flutter analyze` 0 issues、`flutter test` 38/38 通過、GitHub Actions iOS `.ipa`（Run `#51887526884`）建置成功 |
 | 2026-12-26 | **親友模式停用 AI 呼叫、組員 AI 雲端同步共用 ＋ Android 滿版去背放大 Adaptive Icon（D38）**：① 親友模式隱藏「連接 AI (API KEY)」、月曆 AI 按鈕與統計頁執行按鈕，未有組員報告時改顯示方案 B 精簡提示；② 組員分析完成自動將最近 12 個月結構化報告同步至 `shared_rosters/{inviteCode}.aiAnalyses`（絕不上傳 API Key），親友端開啟同步或手動同步即可直接唯讀瀏覽雙卡片報告；③ Android 抽出純主角透明去背圖並建立 `mipmap-anydpi-v26/ic_launcher.xml` 滿版放大 Adaptive Icon（不動 iOS／Web）；`flutter analyze` 0 issues、`flutter test` 44/44 通過、觸發三平台正式建置打包 |
+| 2026-12-27 | **雙平台 OCR 引擎優化（D42）＋ 未來路線 N10／N11**：① 新增純 Dart 跨平台像素藍圖 `StarluxGridParser.extractVisualGrid` 與跨日色條校對器 `reconcileAiItemsWithVisualGrid` 供 Web／App 共用，補齊暖棕 `ANL`（含連續跨日年假）偵測；② 解除 `RosterParser` 寫死白名單並支援 `ICT`、`AIC(A)`、`ICRT+AIC`、`ANL`、`SH08`、`PT4` 與 `JX1834`/`JX1835`（版號 `2026.12.30`）；③ 以 7 份真實月班表（2026.06–2027.01）完成 App 離線＋Web AI 雙平台 100% 驗證；④ 將「暗黑模式／他航像素網格（N10）」與「Web 版免 API Key 離線 OCR（N11）」列入待開發清單 |
 
 > 維護方式：每次功能提交時，同步更新對應項目狀態（⬜ → 🟡 → ✅）並在此新增一筆紀錄。

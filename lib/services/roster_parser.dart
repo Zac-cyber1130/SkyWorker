@@ -12,11 +12,72 @@ class RosterParser {
     r'(?:(\d{4})[/\-.])?(\d{1,2})[/\-.月](\d{1,2})日?',
   );
 
-  // Matches flight numbers (e.g., JX800, JX002|LAX, JX 800, BR198) or duty codes (OFF, DO, HDO, AIC, CCD, MTM, PT5, SH06, SBY, REST, TRN)
+  // Matches flight numbers (e.g., JX800, JX002|LAX, JX 800, BR198) or general
+  // duty/training codes including compound '+' and parenthesized variants
+  // (e.g., OFF, DO, HDO, ANL, ICT, ICRT+AIC, AIC, AIC(A), CCD, MTM, PT4, PT5, SH06, SH08).
   static final RegExp _codePattern = RegExp(
-    r'\b([A-Z]{2}\s?\d{2,4}(?:\|[A-Z]{3})?|OFF|HDO|DO|AIC|CCD|MTM|PT\d|SH\d{2}|SBY|REST|TRN|AL|SL|RDO|STBY|LAYOVER|UNKNOWN)\b',
+    r'(?<![A-Z0-9])([A-Z]{2}\s?\d{2,4}(?:\|[A-Z]{3})?|[A-Z]{2,6}\d{0,2}(?:\+[A-Z]{2,6}\d{0,2})?(?:\([A-Z0-9]{1,3}\))?)(?![A-Z0-9(+])',
     caseSensitive: false,
   );
+
+  static final RegExp _parenVariantPattern =
+      RegExp(r'^([A-Z0-9]+)\(([A-Z0-9]{1,3})\)$');
+
+  /// Common non-duty English words that can appear in raw unstructured OCR text
+  /// (headers, weekday labels, month names, UI buttons).
+  static const Set<String> _ignoredNoiseTokens = {
+    'SUN', 'MON', 'TUE', 'WED', 'THU', 'FRI', 'SAT',
+    'JAN', 'FEB', 'MAR', 'APR', 'MAY', 'JUN',
+    'JUL', 'AUG', 'SEP', 'OCT', 'NOV', 'DEC',
+    'AM', 'PM', 'UTC', 'LT', 'HR', 'HRS', 'MIN', 'MINS',
+    'BLOCK', 'CREDIT', 'HOURS', 'ROSTER', 'TODAY', 'NEXT',
+    'PREV', 'PREVIOUS', 'STARLUX', 'TOTAL', 'MONTH', 'DATE',
+  };
+
+  /// Looks up [normalizedCode] in [codeLookup], falling back to:
+  /// 1. Parenthesized base code (`AIC(A)` -> `AIC`, preserving `AIC(A)`)
+  /// 2. Compound `+` duty codes (`ICRT+AIC` -> combines matched parts while preserving `ICRT+AIC`)
+  static FlightCode? lookupFlightCode(
+    String normalizedCode,
+    Map<String, FlightCode> codeLookup,
+  ) {
+    final upper = normalizedCode.trim().toUpperCase();
+    if (upper.isEmpty) return null;
+    final exact = codeLookup[upper];
+    if (exact != null) return exact;
+
+    if (upper.contains('+')) {
+      final parts = upper.split('+').where((p) => p.isNotEmpty).toList();
+      final matchedParts = <FlightCode>[];
+      for (final part in parts) {
+        final found = lookupFlightCode(part, codeLookup);
+        if (found != null) matchedParts.add(found);
+      }
+      if (matchedParts.isNotEmpty) {
+        final primary = matchedParts.first;
+        return primary.copyWith(
+          code: upper,
+          title: '複合地面勤務 ($upper)',
+        );
+      }
+    }
+
+    final parenMatch = _parenVariantPattern.firstMatch(upper);
+    if (parenMatch != null) {
+      final base = parenMatch.group(1)!;
+      final baseCode = codeLookup[base];
+      if (baseCode != null) {
+        final updatedTitle = baseCode.title.contains('($base)')
+            ? baseCode.title.replaceFirst('($base)', '($upper)')
+            : '${baseCode.title} ($upper)';
+        return baseCode.copyWith(
+          code: upper,
+          title: updatedTitle,
+        );
+      }
+    }
+    return null;
+  }
 
   /// Parses raw text into [OcrRosterEntry] rows and matches them against [codeLookup].
   ///
@@ -79,6 +140,7 @@ class RosterParser {
       final effectiveDate = lineDate ?? pendingDate;
 
       if (effectiveDate != null && codeMatches.isNotEmpty) {
+        var addedAny = false;
         for (final match in codeMatches) {
           final normalizedCode = match
               .group(1)!
@@ -86,8 +148,12 @@ class RosterParser {
               .first
               .replaceAll(RegExp(r'\s+'), '')
               .toUpperCase();
+          if (normalizedCode.isEmpty ||
+              _ignoredNoiseTokens.contains(normalizedCode)) {
+            continue;
+          }
 
-          final matched = codeLookup[normalizedCode];
+          final matched = lookupFlightCode(normalizedCode, codeLookup);
           results.add(
             OcrRosterEntry(
               id: 'ocr_${index++}_${effectiveDate.millisecondsSinceEpoch}_$normalizedCode',
@@ -97,9 +163,10 @@ class RosterParser {
               selected: matched != null,
             ),
           );
+          addedAny = true;
         }
         // Reset pendingDate only if we consumed a date from a previous line
-        if (lineDate == null) {
+        if (lineDate == null && addedAny) {
           pendingDate = null;
         }
       }
@@ -364,7 +431,7 @@ class RosterParser {
       if (normalized == 'LAYOVER' && entry.matchedCode != null) {
         return entry;
       }
-      final matched = codeLookup[normalized];
+      final matched = lookupFlightCode(normalized, codeLookup);
       return entry.copyWith(
         rawCode: normalized,
         matchedCode: matched,

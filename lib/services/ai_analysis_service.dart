@@ -314,16 +314,26 @@ class AiAnalysisService {
           }
           continue;
         }
-        if (ev.isOffDay || code == 'DO' || code == 'HDO' || code == 'OFF') {
+        if (ev.isOffDay ||
+            code == 'DO' ||
+            code == 'HDO' ||
+            code == 'OFF' ||
+            code == 'ANL') {
           offDays++;
           continue;
         }
-        if (code == 'AIC' ||
-            code == 'CCD' ||
-            code == 'MTM' ||
+        if (code.startsWith('AIC') ||
+            code.startsWith('ICT') ||
+            code.startsWith('ICRT') ||
+            code.contains('+') ||
+            code.startsWith('CCD') ||
+            code.startsWith('MTM') ||
             code.startsWith('PT') ||
             code.startsWith('SH') ||
-            code == 'SBY') {
+            code == 'SBY' ||
+            code == 'SIM' ||
+            code == 'TRN' ||
+            code == 'OJT') {
           dutyStandbyDays++;
           continue;
         }
@@ -433,11 +443,18 @@ class AiAnalysisService {
           code == 'DO' ||
           code == 'HDO' ||
           code == 'OFF' ||
+          code == 'ANL' ||
           code == 'LAYOVER' ||
-          code == 'AIC' ||
-          code == 'CCD' ||
-          code == 'MTM' ||
+          code.startsWith('AIC') ||
+          code.startsWith('ICT') ||
+          code.startsWith('ICRT') ||
+          code.contains('+') ||
+          code.startsWith('CCD') ||
+          code.startsWith('MTM') ||
           code == 'SBY' ||
+          code == 'SIM' ||
+          code == 'TRN' ||
+          code == 'OJT' ||
           code.startsWith('PT') ||
           code.startsWith('SH')) {
         return false;

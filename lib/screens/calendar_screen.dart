@@ -670,11 +670,17 @@ class _CalendarScreenState extends State<CalendarScreen> {
     final codeUpper = primary.code.toUpperCase();
     final isLayover = codeUpper == 'LAYOVER';
     final isDuty = codeUpper == 'SBY' ||
-        codeUpper == 'AIC' ||
-        codeUpper == 'CCD' ||
-        codeUpper == 'MTM' ||
-        codeUpper == 'PT5' ||
-        codeUpper.startsWith('SH');
+        codeUpper.startsWith('AIC') ||
+        codeUpper.startsWith('ICT') ||
+        codeUpper.startsWith('ICRT') ||
+        codeUpper.contains('+') ||
+        codeUpper.startsWith('CCD') ||
+        codeUpper.startsWith('MTM') ||
+        codeUpper.startsWith('PT') ||
+        codeUpper.startsWith('SH') ||
+        codeUpper == 'SIM' ||
+        codeUpper == 'TRN' ||
+        codeUpper == 'OJT';
 
     final Color bgColor;
     final Color fgColor;
@@ -828,11 +834,17 @@ class _CalendarScreenState extends State<CalendarScreen> {
     final codeUpper = event.code.toUpperCase();
     final isLayover = codeUpper == 'LAYOVER';
     final isDuty = codeUpper == 'SBY' ||
-        codeUpper == 'AIC' ||
-        codeUpper == 'CCD' ||
-        codeUpper == 'MTM' ||
-        codeUpper == 'PT5' ||
-        codeUpper.startsWith('SH');
+        codeUpper.startsWith('AIC') ||
+        codeUpper.startsWith('ICT') ||
+        codeUpper.startsWith('ICRT') ||
+        codeUpper.contains('+') ||
+        codeUpper.startsWith('CCD') ||
+        codeUpper.startsWith('MTM') ||
+        codeUpper.startsWith('PT') ||
+        codeUpper.startsWith('SH') ||
+        codeUpper == 'SIM' ||
+        codeUpper == 'TRN' ||
+        codeUpper == 'OJT';
 
     final Color pillBg;
     final Color pillFg;

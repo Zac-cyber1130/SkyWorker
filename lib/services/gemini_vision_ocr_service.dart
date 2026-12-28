@@ -28,6 +28,7 @@ class GeminiVisionOcrService {
     Map<String, FlightCode>? codeLookup,
     http.Client? httpClient,
     bool skipImageResize = false,
+    StarluxVisualGrid? visualGridOverride,
   }) async {
     final sw = Stopwatch()..start();
     final trimmedKey = apiKey.trim();
@@ -42,22 +43,38 @@ class GeminiVisionOcrService {
         ? (bytes: imageBytes, mimeType: _detectMimeType(imageBytes))
         : await _prepareFastImagePayload(imageBytes);
 
+    // Extract pure-pixel STARLUX calendar grid blueprint (works on BOTH Mobile
+    // and Web via dart:ui) to guide Gemini Vision and deterministically enforce
+    // continuous multi-day bar spans during post-processing.
+    final visualGrid = visualGridOverride ??
+        (skipImageResize ? null : await _tryExtractVisualGrid(imageBytes));
+
     final knownDutyHint = codeLookup == null || codeLookup.isEmpty
-        ? 'DO, HDO, OFF, AIC, CCD, MTM, PT5, SH06, SH15, SBY'
+        ? 'DO, HDO, OFF, ICT, AIC, AIC(A), CCD, MTM, PT5, SH06, SH15, SBY'
         : codeLookup.values
-            .where((c) => c.isAllDay || !RegExp(r'^[A-Z]{2}\d{3,4}$').hasMatch(c.normalizedCode))
+            .where((c) =>
+                c.isAllDay ||
+                !RegExp(r'^[A-Z]{2}\d{3,4}$').hasMatch(c.normalizedCode))
             .map((c) => c.normalizedCode)
-            .take(25)
+            .take(40)
             .join(', ');
+
+    final gridHintSection = visualGrid == null
+        ? ''
+        : '''
+
+5. Follow this PIXEL-VERIFIED grid layout strictly — NEVER shorten a multi-day continuous bar or shift a gray DO into a red/blue/green bar's column:
+${visualGrid.toPromptBlueprint()}
+''';
 
     final prompt = '''
 Extract EVERY flight and duty item from this monthly airline crew roster calendar screenshot.
 Rules:
-1. Identify the exact calendar year and month from the header (e.g. 2026.OCT = 2026-10) AND verify against the day numbers (01..31) in each Sun-Sat column, including leading previous-month and trailing next-month dates shown on the calendar.
-2. For multi-day continuous flight bars spanning multiple consecutive dates (e.g. JX032|SEA across 4 days, or JX804|NRT across 2 days), emit one entry for EACH covered date with the flight number ONLY (strip "|NRT", "|SEA", etc., e.g. "JX032", "JX804").
-3. Include ALL duty/off codes accurately (distinguish HDO vs DO, CCD vs MTM, AIC, SH06, PT5, etc.; known duty codes include: $knownDutyHint). If a date has a second-row bar below the main bar (like PT5 under JX741), emit BOTH entries for that date.
+1. Identify the exact calendar year and month from the header (e.g. 2026.JUN = 2026-06, 2026.OCT = 2026-10) AND verify against the day numbers (01..31) in each Sun-Sat column, including leading previous-month and trailing next-month dates shown on the calendar.
+2. For multi-day continuous flight bars spanning multiple consecutive dates (e.g. JX862|SDJ across 2 days, JX032|SEA across 4 days, or JX804|NRT across 2 days), emit one entry for EACH covered date with the flight number ONLY (strip "|SDJ", "|NRT", "|SEA", etc., e.g. "JX862", "JX032", "JX804"). Check the left and right edges of every bar carefully!
+3. Include ALL duty/training/off codes verbatim (distinguish HDO vs DO, ICT vs AIC, keep parenthesized variants like AIC(A), CCD vs MTM, SH06, PT5, etc.; known duty codes include: $knownDutyHint). If a date has a second-row bar below the main bar (like PT5 under JX741), emit BOTH entries for that date.
 4. Return STRICT compact JSON only, no markdown or explanation:
-{"items":[{"d":"YYYY-MM-DD","c":"CODE"}]}
+{"items":[{"d":"YYYY-MM-DD","c":"CODE"}]}$gridHintSection
 ''';
 
     final payload = jsonEncode({
@@ -100,6 +117,7 @@ Rules:
       final lines = parseCompactJsonToRosterLines(
         rawText,
         codeLookup: codeLookup,
+        visualGrid: visualGrid,
       );
       sw.stop();
 
@@ -107,6 +125,7 @@ Rules:
         return OcrRecognitionResult(
           rawText: '',
           usedGeminiVision: true,
+          usedStarluxGridMode: visualGrid != null,
           elapsedMs: sw.elapsedMilliseconds,
           errorMessage: 'Gemini AI 未能從截圖辨識出班表項目，請確認圖片是否清晰完整。',
         );
@@ -115,6 +134,7 @@ Rules:
       return OcrRecognitionResult(
         rawText: lines.join('\n'),
         usedGeminiVision: true,
+        usedStarluxGridMode: visualGrid != null,
         elapsedMs: sw.elapsedMilliseconds,
       );
     } catch (e) {
@@ -123,6 +143,7 @@ Rules:
       return OcrRecognitionResult(
         rawText: '',
         usedGeminiVision: true,
+        usedStarluxGridMode: visualGrid != null,
         elapsedMs: sw.elapsedMilliseconds,
         errorMessage: msg,
       );
@@ -133,11 +154,39 @@ Rules:
     }
   }
 
+  static Future<StarluxVisualGrid?> _tryExtractVisualGrid(
+    Uint8List imageBytes,
+  ) async {
+    try {
+      final codec = await ui.instantiateImageCodec(imageBytes);
+      final frame = await codec.getNextFrame();
+      final image = frame.image;
+      try {
+        final byteData = await image.toByteData(
+          format: ui.ImageByteFormat.rawRgba,
+        );
+        if (byteData == null) return null;
+        return StarluxGridParser.extractVisualGrid(
+          rgbaBytes: byteData.buffer.asUint8List(),
+          width: image.width,
+          height: image.height,
+        );
+      } finally {
+        image.dispose();
+        codec.dispose();
+      }
+    } catch (_) {
+      return null;
+    }
+  }
+
   /// Parses compact Gemini Vision JSON output into normalized `YYYY-MM-DD CODE`
-  /// lines ready for [RosterParser.parse].
+  /// lines ready for [RosterParser.parse]. When [visualGrid] is provided,
+  /// reconciles multi-day continuous bar spans against the pixel-verified grid.
   static List<String> parseCompactJsonToRosterLines(
     String rawText, {
     Map<String, FlightCode>? codeLookup,
+    StarluxVisualGrid? visualGrid,
   }) {
     final cleaned = rawText
         .replaceAll(RegExp(r'^```json\s*', multiLine: true), '')
@@ -159,7 +208,7 @@ Rules:
       }
 
       final dateRegex = RegExp(r'^20\d{2}-\d{2}-\d{2}$');
-      final lines = <String>[];
+      final parsedItems = <({String dateKey, String code})>[];
       final seen = <String>{};
 
       for (final item in rawItems) {
@@ -179,12 +228,23 @@ Rules:
           codeLookup: codeLookup,
         );
 
-        final line = '$rawDate $repaired';
-        if (seen.add(line)) {
-          lines.add(line);
+        final dedupKey = '$rawDate $repaired';
+        if (seen.add(dedupKey)) {
+          parsedItems.add((dateKey: rawDate, code: repaired));
         }
       }
-      return lines;
+
+      if (parsedItems.isEmpty) return const [];
+
+      if (visualGrid != null) {
+        return StarluxGridParser.reconcileAiItemsWithVisualGrid(
+          aiItems: parsedItems,
+          visualGrid: visualGrid,
+          codeLookup: codeLookup,
+        );
+      }
+
+      return parsedItems.map((e) => '${e.dateKey} ${e.code}').toList();
     } catch (_) {
       return const [];
     }
