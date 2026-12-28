@@ -251,10 +251,14 @@ def parse_tdx_fids_records(
 def merge_records_into_month_store(
     existing_flights: dict[str, dict[str, Any]],
     new_records: list[dict[str, Any]],
-) -> tuple[dict[str, dict[str, Any]], int]:
-    """Merges new FIDS records into a month map keyed by 'YYYY-MM-DD|JX800'."""
+) -> tuple[dict[str, dict[str, Any]], list[dict[str, Any]]]:
+    """Merges new FIDS records into a month map keyed by 'YYYY-MM-DD|JX800'.
+
+    Returns `(ordered_flights, changed_items)` where each changed item has
+    `{"action": "added" | "updated", "record": <merged_dict>}`.
+    """
     merged = {k: dict(v) for k, v in existing_flights.items()}
-    changed = 0
+    changed_actions: dict[str, str] = {}
 
     status_rank = {
         "scheduled": 1,
@@ -268,8 +272,8 @@ def merge_records_into_month_store(
         key = f"{rec['date']}|{rec['code']}"
         prev = merged.get(key)
         if prev is None:
-            merged[key] = rec
-            changed += 1
+            merged[key] = dict(rec)
+            changed_actions.setdefault(key, "added")
             continue
 
         updated = dict(prev)
@@ -301,11 +305,107 @@ def merge_records_into_month_store(
 
         if updated != prev:
             merged[key] = updated
-            changed += 1
+            if key not in existing_flights:
+                changed_actions[key] = "added"
+            else:
+                changed_actions[key] = "updated"
 
     # Keep deterministic key ordering for minimal git diffs
     ordered = {k: merged[k] for k in sorted(merged.keys())}
-    return ordered, changed
+    changed_items = [
+        {"action": action, "record": ordered[k]}
+        for k, action in changed_actions.items()
+        if k in ordered
+    ]
+    return ordered, changed_items
+
+
+def _short_time_str(raw: str) -> str:
+    text = (raw or "").strip()
+    if not text:
+        return ""
+    m = re.search(r"(\d{2}:\d{2})", text)
+    return m.group(1) if m else text
+
+
+def _format_delay_cell(delay_min: Any) -> str:
+    if not isinstance(delay_min, (int, float)):
+        return "—"
+    val = int(delay_min)
+    if val > 15:
+        return f"🔴 **+{val} 分**"
+    if val > 0:
+        return f"🟡 +{val} 分"
+    if val == 0:
+        return "🟢 0 分"
+    return f"🟢 {val} 分"
+
+
+def render_changed_flights_table(
+    month_label: str,
+    changed_items: list[dict[str, Any]],
+) -> list[str]:
+    """Renders a GitHub Summary Markdown table sorted by delayMin descending."""
+    if not changed_items:
+        return [f"### 📋 `{month_label}.json` 本次無新增或修改紀錄", ""]
+
+    sorted_items = sorted(
+        changed_items,
+        key=lambda item: (
+            -(
+                int(item["record"]["delayMin"])
+                if isinstance(item["record"].get("delayMin"), (int, float))
+                else -999999
+            ),
+            str(item["record"].get("date") or ""),
+            str(item["record"].get("code") or ""),
+        ),
+    )
+
+    added_cnt = sum(1 for i in changed_items if i["action"] == "added")
+    updated_cnt = len(changed_items) - added_cnt
+
+    lines = [
+        f"### 📋 `{month_label}.json` 本次異動明細（新增 {added_cnt} 筆／修改 {updated_cnt} 筆，依 Delay 由高到低排序）",
+        "",
+        "| 異動 | 日期 | 航班 | 航線 | 表定 | 實際 | Delay | 狀態／備註 | 機型 |",
+        "| :---: | :--- | :--- | :--- | :---: | :---: | :---: | :--- | :--- |",
+    ]
+    for item in sorted_items:
+        rec = item["record"]
+        action_badge = "🆕 新增" if item["action"] == "added" else "✏️ 修改"
+        date_str = str(rec.get("date") or "")
+        code_str = str(rec.get("code") or "")
+        route_str = f"{rec.get('origin', '')} → {rec.get('destination', '')}"
+
+        # Show departure or arrival scheduled/actual time cleanly
+        sched_dep = _short_time_str(str(rec.get("schedDep") or ""))
+        act_dep = _short_time_str(str(rec.get("actDep") or ""))
+        sched_arr = _short_time_str(str(rec.get("schedArr") or ""))
+        act_arr = _short_time_str(str(rec.get("actArr") or ""))
+
+        if sched_dep or act_dep:
+            sched_col = f"出發 {sched_dep}" if sched_dep else "—"
+            act_col = f"出發 {act_dep}" if act_dep else "—"
+        elif sched_arr or act_arr:
+            sched_col = f"抵達 {sched_arr}" if sched_arr else "—"
+            act_col = f"抵達 {act_arr}" if act_arr else "—"
+        else:
+            sched_col = "—"
+            act_col = "—"
+
+        delay_col = _format_delay_cell(rec.get("delayMin"))
+        status_raw = str(rec.get("status") or "")
+        remark_raw = str(rec.get("remark") or "").replace("|", "／")
+        status_col = f"{status_raw} ({remark_raw})" if remark_raw else status_raw
+        aircraft_col = str(rec.get("aircraft") or "—")
+
+        lines.append(
+            f"| {action_badge} | {date_str} | `{code_str}` | {route_str} | {sched_col} | {act_col} | {delay_col} | {status_col} | {aircraft_col} |"
+        )
+
+    lines.append("")
+    return lines
 
 
 def main() -> int:
@@ -362,16 +462,19 @@ def main() -> int:
         by_month.setdefault(ym, []).append(rec)
 
     args.output_dir.mkdir(parents=True, exist_ok=True)
-    now_iso = dt.datetime.now(dt.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+    now_utc = dt.datetime.now(dt.timezone.utc)
+    now_iso = now_utc.strftime("%Y-%m-%dT%H:%M:%SZ")
+    now_tw = (now_utc + dt.timedelta(hours=8)).strftime("%Y-%m-%d %H:%M (UTC+8)")
     summary_lines = [
         "## 🛫 TDX 星宇實際起降紀錄同步報告",
         "",
-        f"- **同步時間 (UTC)**：`{now_iso}`",
+        f"- **同步時間**：`{now_tw}`（UTC `{now_iso}`）",
         f"- **本次抓回航班筆數**：{len(all_records)} 筆（TPE / RMQ）",
         "",
     ]
 
     total_changed = 0
+    detail_sections: list[str] = []
     for ym, recs in sorted(by_month.items()):
         month_file = args.output_dir / f"{ym}.json"
         existing_flights: dict[str, dict[str, Any]] = {}
@@ -384,11 +487,17 @@ def main() -> int:
             except Exception:
                 existing_flights = {}
 
-        merged_flights, changed = merge_records_into_month_store(existing_flights, recs)
+        merged_flights, changed_items = merge_records_into_month_store(
+            existing_flights, recs
+        )
+        changed = len(changed_items)
+        added_cnt = sum(1 for i in changed_items if i["action"] == "added")
+        updated_cnt = changed - added_cnt
         total_changed += changed
         summary_lines.append(
-            f"- **`{ym}.json`**：累計 {len(merged_flights)} 筆航班紀錄（本次新增／更新 {changed} 筆）"
+            f"- **`{ym}.json`**：累計 {len(merged_flights)} 筆航班紀錄（本次新增 {added_cnt} 筆／修改 {updated_cnt} 筆）"
         )
+        detail_sections.extend(render_changed_flights_table(ym, changed_items))
 
         if not args.dry_run and changed > 0:
             doc = {
@@ -401,6 +510,9 @@ def main() -> int:
                 json.dumps(doc, ensure_ascii=False, indent=2) + "\n",
                 encoding="utf-8",
             )
+
+    summary_lines.append("")
+    summary_lines.extend(detail_sections)
 
     summary_text = "\n".join(summary_lines) + "\n"
     args.summary_path.write_text(summary_text, encoding="utf-8")
