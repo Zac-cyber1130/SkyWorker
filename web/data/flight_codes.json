@@ -1,7 +1,7 @@
 {
-  "version": 20261229,
+  "version": 20261230,
   "season": "2026-W",
-  "updatedAt": "2026-12-27T09:57:29Z",
+  "updatedAt": "2026-12-28T09:22:23Z",
   "notes": "2026 冬季班表基準資料庫（星宇航空 JX 全航線與常用執勤代碼）",
   "codes": [
     {
@@ -87,7 +87,7 @@
       "end_time": "05:15(+2)",
       "duration": "14小時05分鐘",
       "is_all_day": false,
-      "notes": "機型：A350-900｜舊金山飛往臺北市（回程）"
+      "notes": "機型：AT76｜舊金山飛往臺北市（回程）"
     },
     {
       "code": "JX012",
@@ -186,7 +186,7 @@
       "destination_terminal": "1",
       "destination_gate": "",
       "start_time": "22:20",
-      "end_time": "06:50",
+      "end_time": "06:50(+1)",
       "duration": "15小時30分鐘",
       "is_all_day": false,
       "notes": "機型：A350-900｜臺北市飛往布拉格（去程）"
@@ -253,11 +253,11 @@
       "destination": "MFM",
       "destination_terminal": "",
       "destination_gate": "",
-      "start_time": "17:25",
-      "end_time": "19:25",
+      "start_time": "16:20",
+      "end_time": "18:20",
       "duration": "2小時00分鐘",
       "is_all_day": false,
-      "notes": "機型：A330-900neo｜臺北市飛往澳門（去程）"
+      "notes": "機型：A321neo｜臺北市飛往澳門（去程）"
     },
     {
       "code": "JX206",
@@ -321,9 +321,9 @@
       "destination": "HKG",
       "destination_terminal": "1",
       "destination_gate": "",
-      "start_time": "08:50",
-      "end_time": "11:05",
-      "duration": "2小時15分鐘",
+      "start_time": "08:00",
+      "end_time": "10:10",
+      "duration": "2小時10分鐘",
       "is_all_day": false,
       "notes": "機型：A321neo｜臺北市飛往香港（去程）"
     },
@@ -338,9 +338,9 @@
       "destination": "TPE",
       "destination_terminal": "1",
       "destination_gate": "",
-      "start_time": "12:10",
-      "end_time": "13:50",
-      "duration": "1小時40分鐘",
+      "start_time": "11:55",
+      "end_time": "13:40",
+      "duration": "1小時45分鐘",
       "is_all_day": false,
       "notes": "機型：A321neo｜香港飛往臺北市（回程）"
     },
@@ -355,9 +355,9 @@
       "destination": "HKG",
       "destination_terminal": "1",
       "destination_gate": "",
-      "start_time": "16:05",
+      "start_time": "16:20",
       "end_time": "18:30",
-      "duration": "2小時25分鐘",
+      "duration": "2小時10分鐘",
       "is_all_day": false,
       "notes": "機型：A321neo｜臺北市飛往香港（去程）"
     },
@@ -801,7 +801,7 @@
       "end_time": "17:15",
       "duration": "2小時55分鐘",
       "is_all_day": false,
-      "notes": "機型：A321neo｜臺北市飛往峴港（去程）"
+      "notes": "機型：A330-900neo｜臺北市飛往峴港（去程）"
     },
     {
       "code": "JX704",
@@ -916,8 +916,8 @@
       "destination": "TPE",
       "destination_terminal": "2",
       "destination_gate": "",
-      "start_time": "15:40",
-      "end_time": "19:20",
+      "start_time": "11:40",
+      "end_time": "15:20",
       "duration": "2小時40分鐘",
       "is_all_day": false,
       "notes": "機型：A350-900｜河內飛往臺北市（回程）"
@@ -950,9 +950,9 @@
       "destination": "TPE",
       "destination_terminal": "2",
       "destination_gate": "",
-      "start_time": "16:25",
-      "end_time": "21:15",
-      "duration": "4小時50分鐘",
+      "start_time": "17:05",
+      "end_time": "22:00",
+      "duration": "4小時55分鐘",
       "is_all_day": false,
       "notes": "機型：A330-900neo｜吉隆坡飛往臺北市（回程）"
     },
@@ -1005,7 +1005,7 @@
       "end_time": "16:30",
       "duration": "4小時05分鐘",
       "is_all_day": false,
-      "notes": "機型：A330-900neo｜臺北市飛往曼谷（去程）"
+      "notes": "機型：A350-900｜臺北市飛往曼谷（去程）"
     },
     {
       "code": "JX746",
@@ -1379,7 +1379,7 @@
       "end_time": "19:00",
       "duration": "3小時00分鐘",
       "is_all_day": false,
-      "notes": "機型：A350-1000｜臺北市飛往東京都（去程）"
+      "notes": "機型：A350-900｜臺北市飛往東京都（去程）"
     },
     {
       "code": "JX805",
@@ -1511,8 +1511,8 @@
       "destination": "NGO",
       "destination_terminal": "1",
       "destination_gate": "",
-      "start_time": "14:55",
-      "end_time": "18:30",
+      "start_time": "15:30",
+      "end_time": "19:05",
       "duration": "2小時35分鐘",
       "is_all_day": false,
       "notes": "機型：A330-900neo｜臺北市飛往名古屋（去程）"
@@ -1528,8 +1528,8 @@
       "destination": "TPE",
       "destination_terminal": "1",
       "destination_gate": "",
-      "start_time": "19:40",
-      "end_time": "22:15",
+      "start_time": "20:15",
+      "end_time": "22:50",
       "duration": "3小時35分鐘",
       "is_all_day": false,
       "notes": "機型：A321neo｜名古屋飛往臺北市（回程）"
@@ -2157,9 +2157,9 @@
       "destination": "TPE",
       "destination_terminal": "1",
       "destination_gate": "",
-      "start_time": "11:30",
-      "end_time": "13:30",
-      "duration": "3小時00分鐘",
+      "start_time": "12:45",
+      "end_time": "15:05",
+      "duration": "3小時20分鐘",
       "is_all_day": false,
       "notes": "機型：A321neo｜神戶飛往臺北市加班／包機（回程）"
     }
