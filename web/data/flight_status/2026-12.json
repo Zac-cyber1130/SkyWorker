@@ -1,7 +1,7 @@
 {
   "month": "2026-12",
   "source": "TDX (MOTC Taiwan)",
-  "updatedAt": "2026-12-29T21:10:27Z",
+  "updatedAt": "2026-12-29T22:26:23Z",
   "flights": {
     "2026-12-26|JX001": {
       "date": "2026-12-26",
@@ -4044,10 +4044,11 @@
       "code": "JX001",
       "origin": "LAX",
       "destination": "TPE",
-      "status": "scheduled",
+      "status": "arrived",
       "schedArr": "2026-12-30T05:25",
-      "delayMin": 0,
-      "remark": "準時ON TIME"
+      "delayMin": -1,
+      "remark": "已到ARRIVED",
+      "actArr": "2026-12-30T05:24"
     },
     "2026-12-30|JX002": {
       "date": "2026-12-30",
@@ -4085,10 +4086,11 @@
       "code": "JX011",
       "origin": "SFO",
       "destination": "TPE",
-      "status": "scheduled",
+      "status": "arrived",
       "schedArr": "2026-12-30T05:15",
-      "delayMin": 0,
-      "remark": "準時ON TIME"
+      "delayMin": -5,
+      "remark": "已到ARRIVED",
+      "actArr": "2026-12-30T05:10"
     },
     "2026-12-30|JX012": {
       "date": "2026-12-30",
@@ -4280,7 +4282,7 @@
       "destination": "TAK",
       "status": "scheduled",
       "schedDep": "2026-12-30T08:50",
-      "remark": "準時"
+      "remark": "報到"
     },
     "2026-12-30|JX301": {
       "date": "2026-12-30",
@@ -4316,7 +4318,7 @@
       "destination": "UKB",
       "status": "scheduled",
       "schedDep": "2026-12-30T09:00",
-      "remark": "準時"
+      "remark": "報到"
     },
     "2026-12-30|JX307": {
       "date": "2026-12-30",
