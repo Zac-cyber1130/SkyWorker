@@ -157,19 +157,53 @@
   </div>
 
   <script>
-    // Dismiss instant HTML splash smoothly once Flutter paints its first frame.
+    // Dismiss instant HTML splash smoothly once Flutter paints its first frame,
+    // while guaranteeing the opening animation plays for at least 1 second.
     (function () {
-      function hideSplash() {
+      var MIN_SPLASH_MS = 1000;
+      var animStartMs = Date.now();
+      var flutterReady = false;
+      var dismissed = false;
+      var dismissTimer = null;
+
+      function doHideSplash() {
+        if (dismissed) return;
+        dismissed = true;
         var el = document.getElementById('sky-splash');
         if (!el || el.classList.contains('sky-splash-hidden')) return;
         el.classList.add('sky-splash-hidden');
         setTimeout(function () {
           if (el && el.parentNode) el.parentNode.removeChild(el);
-        }, 300);
+        }, 320);
       }
-      window.addEventListener('flutter-first-frame', hideSplash, { once: true });
+
+      function scheduleHideIfReady() {
+        if (!flutterReady || dismissed) return;
+        var elapsed = Date.now() - animStartMs;
+        var remaining = Math.max(0, MIN_SPLASH_MS - elapsed);
+        if (dismissTimer) clearTimeout(dismissTimer);
+        if (remaining === 0) {
+          doHideSplash();
+        } else {
+          dismissTimer = setTimeout(doHideSplash, remaining);
+        }
+      }
+
+      var splashImg = document.querySelector('#sky-splash img');
+      if (splashImg && !splashImg.complete) {
+        splashImg.addEventListener('load', function () {
+          animStartMs = Date.now();
+          scheduleHideIfReady();
+        }, { once: true });
+      }
+
+      window.addEventListener('flutter-first-frame', function () {
+        flutterReady = true;
+        scheduleHideIfReady();
+      }, { once: true });
+
       // Safety fallback in case the event fires before listener registration.
-      setTimeout(hideSplash, 8000);
+      setTimeout(doHideSplash, 8000);
 
       // Prevent iOS Safari native left-edge back-swipe from reloading the PWA
       // while leaving top AppBar back-button taps (y <= 96) completely untouched.
