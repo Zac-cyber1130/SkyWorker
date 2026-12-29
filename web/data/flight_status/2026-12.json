@@ -1,7 +1,7 @@
 {
   "month": "2026-12",
   "source": "TDX (MOTC Taiwan)",
-  "updatedAt": "2026-12-29T00:17:56Z",
+  "updatedAt": "2026-12-29T21:10:27Z",
   "flights": {
     "2026-12-26|JX001": {
       "date": "2026-12-26",
@@ -3031,20 +3031,22 @@
       "code": "JX002",
       "origin": "TPE",
       "destination": "LAX",
-      "status": "scheduled",
+      "status": "departed",
       "schedDep": "2026-12-29T23:40",
-      "delayMin": 0,
-      "remark": "準時ON TIME"
+      "delayMin": 26,
+      "remark": "出發DEPARTED",
+      "actDep": "2026-12-30T00:06"
     },
     "2026-12-29|JX010": {
       "date": "2026-12-29",
       "code": "JX010",
       "origin": "TPE",
       "destination": "ONT",
-      "status": "scheduled",
+      "status": "departed",
       "schedDep": "2026-12-29T20:30",
-      "delayMin": 0,
-      "remark": "準時ON TIME"
+      "delayMin": 14,
+      "remark": "出發DEPARTED",
+      "actDep": "2026-12-29T20:44"
     },
     "2026-12-29|JX011": {
       "date": "2026-12-29",
@@ -3084,10 +3086,11 @@
       "code": "JX026",
       "origin": "TPE",
       "destination": "PHX",
-      "status": "scheduled",
+      "status": "departed",
       "schedDep": "2026-12-29T20:45",
-      "delayMin": 0,
-      "remark": "準時ON TIME"
+      "delayMin": 10,
+      "remark": "出發DEPARTED",
+      "actDep": "2026-12-29T20:55"
     },
     "2026-12-29|JX031": {
       "date": "2026-12-29",
@@ -3105,80 +3108,88 @@
       "code": "JX032",
       "origin": "TPE",
       "destination": "SEA",
-      "status": "scheduled",
+      "status": "departed",
       "schedDep": "2026-12-29T20:30",
-      "delayMin": 0,
-      "remark": "準時ON TIME"
+      "delayMin": 17,
+      "remark": "出發DEPARTED",
+      "actDep": "2026-12-29T20:47"
     },
     "2026-12-29|JX202": {
       "date": "2026-12-29",
       "code": "JX202",
       "origin": "MFM",
       "destination": "TPE",
-      "status": "scheduled",
+      "status": "arrived",
       "schedArr": "2026-12-29T13:30",
-      "delayMin": 0,
-      "remark": "準時ON TIME"
+      "delayMin": -3,
+      "remark": "已到ARRIVED",
+      "actArr": "2026-12-29T13:27"
     },
     "2026-12-29|JX205": {
       "date": "2026-12-29",
       "code": "JX205",
       "origin": "TPE",
       "destination": "MFM",
-      "status": "scheduled",
+      "status": "departed",
       "schedDep": "2026-12-29T16:20",
       "delayMin": 0,
-      "remark": "準時ON TIME"
+      "remark": "出發DEPARTED",
+      "actDep": "2026-12-29T16:20"
     },
     "2026-12-29|JX206": {
       "date": "2026-12-29",
       "code": "JX206",
       "origin": "MFM",
       "destination": "TPE",
-      "status": "scheduled",
+      "status": "arrived",
       "schedArr": "2026-12-29T22:25",
-      "delayMin": 0,
-      "remark": "準時ON TIME"
+      "delayMin": 35,
+      "remark": "已到ARRIVED",
+      "actArr": "2026-12-29T23:00"
     },
     "2026-12-29|JX233": {
       "date": "2026-12-29",
       "code": "JX233",
       "origin": "TPE",
       "destination": "HKG",
-      "status": "scheduled",
+      "status": "departed",
       "schedDep": "2026-12-29T08:55",
-      "delayMin": 0,
-      "remark": "準時ON TIME"
+      "delayMin": -3,
+      "remark": "出發DEPARTED",
+      "actDep": "2026-12-29T08:52"
     },
     "2026-12-29|JX234": {
       "date": "2026-12-29",
       "code": "JX234",
       "origin": "HKG",
       "destination": "TPE",
-      "status": "scheduled",
+      "status": "arrived",
       "schedArr": "2026-12-29T13:40",
-      "delayMin": 0,
-      "remark": "準時ON TIME"
+      "delayMin": 9,
+      "remark": "已到ARRIVED",
+      "actArr": "2026-12-29T13:49"
     },
     "2026-12-29|JX235": {
       "date": "2026-12-29",
       "code": "JX235",
       "origin": "TPE",
       "destination": "HKG",
-      "status": "scheduled",
+      "status": "departed",
       "schedDep": "2026-12-29T16:20",
-      "delayMin": 0,
-      "remark": "準時ON TIME"
+      "delayMin": -5,
+      "remark": "出發DEPARTED",
+      "actDep": "2026-12-29T16:15"
     },
     "2026-12-29|JX236": {
       "date": "2026-12-29",
       "code": "JX236",
       "origin": "HKG",
       "destination": "TPE",
-      "status": "scheduled",
+      "status": "arrived",
       "schedArr": "2026-12-29T21:40",
       "delayMin": 0,
-      "remark": "準時ON TIME"
+      "remark": "已到ARRIVED",
+      "actArr": "2026-12-29T21:40"
     },
     "2026-12-29|JX3011": {
       "date": "2026-12-29",
@@ -3335,10 +3346,11 @@
       "code": "JX3201",
       "origin": "TPE",
       "destination": "MFM",
-      "status": "scheduled",
+      "status": "departed",
       "schedDep": "2026-12-29T08:55",
-      "delayMin": 0,
-      "remark": "準時ON TIME"
+      "delayMin": -11,
+      "remark": "出發DEPARTED",
+      "actDep": "2026-12-29T08:44"
     },
     "2026-12-29|JX321": {
       "date": "2026-12-29",
@@ -3372,20 +3384,22 @@
       "code": "JX703",
       "origin": "TPE",
       "destination": "DAD",
-      "status": "scheduled",
+      "status": "departed",
       "schedDep": "2026-12-29T15:20",
-      "delayMin": 0,
-      "remark": "準時ON TIME"
+      "delayMin": 4,
+      "remark": "出發DEPARTED",
+      "actDep": "2026-12-29T15:24"
     },
     "2026-12-29|JX704": {
       "date": "2026-12-29",
       "code": "JX704",
       "origin": "DAD",
       "destination": "TPE",
-      "status": "scheduled",
+      "status": "arrived",
       "schedArr": "2026-12-29T22:10",
-      "delayMin": 0,
-      "remark": "準時ON TIME"
+      "delayMin": 16,
+      "remark": "已到ARRIVED",
+      "actArr": "2026-12-29T22:26"
     },
     "2026-12-29|JX711": {
       "date": "2026-12-29",
@@ -3403,150 +3417,165 @@
       "code": "JX712",
       "origin": "SGN",
       "destination": "TPE",
-      "status": "scheduled",
+      "status": "arrived",
       "schedArr": "2026-12-29T16:10",
-      "delayMin": 0,
-      "remark": "準時ON TIME"
+      "delayMin": 3,
+      "remark": "已到ARRIVED",
+      "actArr": "2026-12-29T16:13"
     },
     "2026-12-29|JX713": {
       "date": "2026-12-29",
       "code": "JX713",
       "origin": "TPE",
       "destination": "SGN",
-      "status": "scheduled",
+      "status": "departed",
       "schedDep": "2026-12-29T14:00",
-      "delayMin": 0,
-      "remark": "準時ON TIME"
+      "delayMin": 10,
+      "remark": "出發DEPARTED",
+      "actDep": "2026-12-29T14:10"
     },
     "2026-12-29|JX714": {
       "date": "2026-12-29",
       "code": "JX714",
       "origin": "SGN",
       "destination": "TPE",
-      "status": "scheduled",
+      "status": "arrived",
       "schedArr": "2026-12-29T22:30",
-      "delayMin": 0,
-      "remark": "準時ON TIME"
+      "delayMin": 17,
+      "remark": "已到ARRIVED",
+      "actArr": "2026-12-29T22:47"
     },
     "2026-12-29|JX715": {
       "date": "2026-12-29",
       "code": "JX715",
       "origin": "TPE",
       "destination": "HAN",
-      "status": "scheduled",
+      "status": "departed",
       "schedDep": "2026-12-29T09:30",
-      "delayMin": 0,
-      "remark": "準時ON TIME"
+      "delayMin": 15,
+      "remark": "出發DEPARTED",
+      "actDep": "2026-12-29T09:45"
     },
     "2026-12-29|JX716": {
       "date": "2026-12-29",
       "code": "JX716",
       "origin": "HAN",
       "destination": "TPE",
-      "status": "scheduled",
+      "status": "arrived",
       "schedArr": "2026-12-29T16:40",
-      "delayMin": 0,
-      "remark": "準時ON TIME"
+      "delayMin": 35,
+      "remark": "已到ARRIVED",
+      "actArr": "2026-12-29T17:15"
     },
     "2026-12-29|JX725": {
       "date": "2026-12-29",
       "code": "JX725",
       "origin": "TPE",
       "destination": "KUL",
-      "status": "scheduled",
+      "status": "departed",
       "schedDep": "2026-12-29T10:15",
-      "delayMin": 0,
-      "remark": "準時ON TIME"
+      "delayMin": 38,
+      "remark": "出發DEPARTED",
+      "actDep": "2026-12-29T10:53"
     },
     "2026-12-29|JX726": {
       "date": "2026-12-29",
       "code": "JX726",
       "origin": "KUL",
       "destination": "TPE",
-      "status": "scheduled",
+      "status": "arrived",
       "schedArr": "2026-12-29T21:55",
-      "delayMin": 0,
-      "remark": "準時ON TIME"
+      "delayMin": -23,
+      "remark": "已到ARRIVED",
+      "actArr": "2026-12-29T21:32"
     },
     "2026-12-29|JX7300": {
       "date": "2026-12-29",
       "code": "JX7300",
       "origin": "AUH",
       "destination": "TPE",
-      "status": "delayed",
+      "status": "arrived",
       "schedArr": "2026-12-29T09:00",
-      "delayMin": 0,
-      "remark": "時間更改SCHEDULE CHANGE"
+      "delayMin": -18,
+      "remark": "已到ARRIVED",
+      "actArr": "2026-12-29T08:42"
     },
     "2026-12-29|JX7301": {
       "date": "2026-12-29",
       "code": "JX7301",
       "origin": "TPE",
       "destination": "AUH",
-      "status": "scheduled",
+      "status": "departed",
       "schedDep": "2026-12-29T18:30",
-      "delayMin": 0,
-      "remark": "準時ON TIME"
+      "delayMin": 18,
+      "remark": "出發DEPARTED",
+      "actDep": "2026-12-29T18:48"
     },
     "2026-12-29|JX741": {
       "date": "2026-12-29",
       "code": "JX741",
       "origin": "TPE",
       "destination": "BKK",
-      "status": "scheduled",
+      "status": "departed",
       "schedDep": "2026-12-29T09:25",
-      "delayMin": 0,
-      "remark": "準時ON TIME"
+      "delayMin": 6,
+      "remark": "出發DEPARTED",
+      "actDep": "2026-12-29T09:31"
     },
     "2026-12-29|JX742": {
       "date": "2026-12-29",
       "code": "JX742",
       "origin": "BKK",
       "destination": "TPE",
-      "status": "scheduled",
+      "status": "arrived",
       "schedArr": "2026-12-29T18:25",
-      "delayMin": 0,
-      "remark": "準時ON TIME"
+      "delayMin": 16,
+      "remark": "已到ARRIVED",
+      "actArr": "2026-12-29T18:41"
     },
     "2026-12-29|JX745": {
       "date": "2026-12-29",
       "code": "JX745",
       "origin": "TPE",
       "destination": "BKK",
-      "status": "scheduled",
+      "status": "departed",
       "schedDep": "2026-12-29T13:25",
-      "delayMin": 0,
-      "remark": "準時ON TIME"
+      "delayMin": 35,
+      "remark": "出發DEPARTED",
+      "actDep": "2026-12-29T14:00"
     },
     "2026-12-29|JX746": {
       "date": "2026-12-29",
       "code": "JX746",
       "origin": "BKK",
       "destination": "TPE",
-      "status": "scheduled",
+      "status": "arrived",
       "schedArr": "2026-12-29T22:30",
-      "delayMin": 0,
-      "remark": "準時ON TIME"
+      "delayMin": 29,
+      "remark": "已到ARRIVED",
+      "actArr": "2026-12-29T22:59"
     },
     "2026-12-29|JX751": {
       "date": "2026-12-29",
       "code": "JX751",
       "origin": "TPE",
       "destination": "CNX",
-      "status": "scheduled",
+      "status": "departed",
       "schedDep": "2026-12-29T13:05",
-      "delayMin": 0,
-      "remark": "準時ON TIME"
+      "delayMin": -8,
+      "remark": "出發DEPARTED",
+      "actDep": "2026-12-29T12:57"
     },
     "2026-12-29|JX752": {
       "date": "2026-12-29",
       "code": "JX752",
       "origin": "CNX",
       "destination": "TPE",
-      "status": "scheduled",
+      "status": "arrived",
       "schedArr": "2026-12-29T21:45",
-      "delayMin": 0,
-      "remark": "準時ON TIME"
+      "delayMin": -6,
+      "remark": "已到ARRIVED",
+      "actArr": "2026-12-29T21:39"
     },
     "2026-12-29|JX761": {
       "date": "2026-12-29",
@@ -3564,90 +3593,99 @@
       "code": "JX762",
       "origin": "CGK",
       "destination": "TPE",
-      "status": "scheduled",
+      "status": "arrived",
       "schedArr": "2026-12-29T18:55",
-      "delayMin": 0,
-      "remark": "準時ON TIME"
+      "delayMin": 9,
+      "remark": "已到ARRIVED",
+      "actArr": "2026-12-29T19:04"
     },
     "2026-12-29|JX765": {
       "date": "2026-12-29",
       "code": "JX765",
       "origin": "TPE",
       "destination": "DPS",
-      "status": "scheduled",
+      "status": "departed",
       "schedDep": "2026-12-29T10:10",
-      "delayMin": 0,
-      "remark": "準時ON TIME"
+      "delayMin": 10,
+      "remark": "出發DEPARTED",
+      "actDep": "2026-12-29T10:20"
     },
     "2026-12-29|JX766": {
       "date": "2026-12-29",
       "code": "JX766",
       "origin": "DPS",
       "destination": "TPE",
-      "status": "scheduled",
+      "status": "arrived",
       "schedArr": "2026-12-29T22:05",
-      "delayMin": 0,
-      "remark": "準時ON TIME"
+      "delayMin": -4,
+      "remark": "已到ARRIVED",
+      "actArr": "2026-12-29T22:01"
     },
     "2026-12-29|JX771": {
       "date": "2026-12-29",
       "code": "JX771",
       "origin": "TPE",
       "destination": "SIN",
-      "status": "scheduled",
+      "status": "departed",
       "schedDep": "2026-12-29T08:30",
-      "delayMin": 0,
-      "remark": "準時ON TIME"
+      "delayMin": 17,
+      "remark": "出發DEPARTED",
+      "actDep": "2026-12-29T08:47"
     },
     "2026-12-29|JX772": {
       "date": "2026-12-29",
       "code": "JX772",
       "origin": "SIN",
       "destination": "TPE",
-      "status": "scheduled",
+      "status": "arrived",
       "schedArr": "2026-12-29T19:25",
-      "delayMin": 0,
-      "remark": "準時ON TIME"
+      "delayMin": 9,
+      "remark": "已到ARRIVED",
+      "actArr": "2026-12-29T19:34"
     },
     "2026-12-29|JX783": {
       "date": "2026-12-29",
       "code": "JX783",
       "origin": "TPE",
       "destination": "CEB",
-      "status": "scheduled",
+      "status": "departed",
       "schedDep": "2026-12-29T15:40",
-      "delayMin": 0,
-      "remark": "準時ON TIME"
+      "delayMin": 5,
+      "remark": "出發DEPARTED",
+      "actDep": "2026-12-29T15:45"
     },
     "2026-12-29|JX784": {
       "date": "2026-12-29",
       "code": "JX784",
       "origin": "CEB",
       "destination": "TPE",
-      "status": "scheduled",
+      "status": "arrived",
       "schedArr": "2026-12-29T22:30",
-      "delayMin": 0,
-      "remark": "準時ON TIME"
+      "delayMin": 21,
+      "remark": "已到ARRIVED",
+      "actArr": "2026-12-29T22:51"
     },
     "2026-12-29|JX785": {
       "date": "2026-12-29",
       "code": "JX785",
       "origin": "TPE",
       "destination": "MNL",
-      "status": "scheduled",
+      "status": "departed",
       "schedDep": "2026-12-29T08:15",
-      "delayMin": 0,
-      "remark": "準時ON TIME"
+      "delayMin": 12,
+      "remark": "出發DEPARTED",
+      "actDep": "2026-12-29T08:27"
     },
     "2026-12-29|JX786": {
       "date": "2026-12-29",
       "code": "JX786",
       "origin": "MNL",
       "destination": "TPE",
-      "status": "scheduled",
+      "status": "arrived",
       "schedArr": "2026-12-29T13:55",
-      "delayMin": 0,
-      "remark": "準時ON TIME"
+      "delayMin": 28,
+      "remark": "已到ARRIVED",
+      "actArr": "2026-12-29T14:23"
     },
     "2026-12-29|JX789": {
       "date": "2026-12-29",
@@ -3665,70 +3703,77 @@
       "code": "JX790",
       "origin": "CRK",
       "destination": "TPE",
-      "status": "scheduled",
+      "status": "arrived",
       "schedArr": "2026-12-29T12:05",
-      "delayMin": 0,
-      "remark": "準時ON TIME"
+      "delayMin": 25,
+      "remark": "已到ARRIVED",
+      "actArr": "2026-12-29T12:30"
     },
     "2026-12-29|JX800": {
       "date": "2026-12-29",
       "code": "JX800",
       "origin": "TPE",
       "destination": "NRT",
-      "status": "scheduled",
+      "status": "departed",
       "schedDep": "2026-12-29T08:25",
-      "delayMin": 0,
-      "remark": "準時ON TIME"
+      "delayMin": 10,
+      "remark": "出發DEPARTED",
+      "actDep": "2026-12-29T08:35"
     },
     "2026-12-29|JX801": {
       "date": "2026-12-29",
       "code": "JX801",
       "origin": "NRT",
       "destination": "TPE",
-      "status": "scheduled",
+      "status": "arrived",
       "schedArr": "2026-12-29T16:50",
-      "delayMin": 0,
-      "remark": "準時ON TIME"
+      "delayMin": 19,
+      "remark": "已到ARRIVED",
+      "actArr": "2026-12-29T17:09"
     },
     "2026-12-29|JX802": {
       "date": "2026-12-29",
       "code": "JX802",
       "origin": "TPE",
       "destination": "NRT",
-      "status": "scheduled",
+      "status": "departed",
       "schedDep": "2026-12-29T10:10",
-      "delayMin": 0,
-      "remark": "準時ON TIME"
+      "delayMin": 7,
+      "remark": "出發DEPARTED",
+      "actDep": "2026-12-29T10:17"
     },
     "2026-12-29|JX803": {
       "date": "2026-12-29",
       "code": "JX803",
       "origin": "NRT",
       "destination": "TPE",
-      "status": "scheduled",
+      "status": "arrived",
       "schedArr": "2026-12-29T18:45",
-      "delayMin": 0,
-      "remark": "準時ON TIME"
+      "delayMin": 44,
+      "remark": "已到ARRIVED",
+      "actArr": "2026-12-29T19:29"
     },
     "2026-12-29|JX804": {
       "date": "2026-12-29",
       "code": "JX804",
       "origin": "TPE",
       "destination": "NRT",
-      "status": "scheduled",
+      "status": "departed",
       "schedDep": "2026-12-29T15:00",
-      "delayMin": 0,
-      "remark": "準時ON TIME"
+      "delayMin": 25,
+      "remark": "出發DEPARTED",
+      "actDep": "2026-12-29T15:25"
     },
     "2026-12-29|JX805": {
       "date": "2026-12-29",
       "code": "JX805",
       "origin": "NRT",
       "destination": "TPE",
-      "status": "scheduled",
+      "status": "arrived",
       "schedArr": "2026-12-29T23:20",
-      "delayMin": 0,
-      "remark": "準時ON TIME"
+      "delayMin": 17,
+      "remark": "已到ARRIVED",
+      "actArr": "2026-12-29T23:37"
     },
     "2026-12-29|JX820": {
       "date": "2026-12-29",
@@ -3746,30 +3791,33 @@
       "code": "JX821",
       "origin": "KIX",
       "destination": "TPE",
-      "status": "scheduled",
+      "status": "arrived",
       "schedArr": "2026-12-29T14:40",
-      "delayMin": 0,
-      "remark": "準時ON TIME"
+      "delayMin": 6,
+      "remark": "已到ARRIVED",
+      "actArr": "2026-12-29T14:46"
     },
     "2026-12-29|JX822": {
       "date": "2026-12-29",
       "code": "JX822",
       "origin": "TPE",
       "destination": "KIX",
-      "status": "scheduled",
+      "status": "departed",
       "schedDep": "2026-12-29T09:20",
-      "delayMin": 0,
-      "remark": "準時ON TIME"
+      "delayMin": 2,
+      "remark": "出發DEPARTED",
+      "actDep": "2026-12-29T09:22"
     },
     "2026-12-29|JX823": {
       "date": "2026-12-29",
       "code": "JX823",
       "origin": "KIX",
       "destination": "TPE",
-      "status": "scheduled",
+      "status": "arrived",
       "schedArr": "2026-12-29T16:15",
-      "delayMin": 0,
-      "remark": "準時ON TIME"
+      "delayMin": 39,
+      "remark": "已到ARRIVED",
+      "actArr": "2026-12-29T16:54"
     },
     "2026-12-29|JX834": {
       "date": "2026-12-29",
@@ -3787,50 +3835,55 @@
       "code": "JX835",
       "origin": "UKB",
       "destination": "TPE",
-      "status": "scheduled",
+      "status": "arrived",
       "schedArr": "2026-12-29T13:50",
-      "delayMin": 0,
-      "remark": "準時ON TIME"
+      "delayMin": -1,
+      "remark": "已到ARRIVED",
+      "actArr": "2026-12-29T13:49"
     },
     "2026-12-29|JX838": {
       "date": "2026-12-29",
       "code": "JX838",
       "origin": "TPE",
       "destination": "NGO",
-      "status": "scheduled",
+      "status": "departed",
       "schedDep": "2026-12-29T14:55",
-      "delayMin": 0,
-      "remark": "準時ON TIME"
+      "delayMin": 50,
+      "remark": "出發DEPARTED",
+      "actDep": "2026-12-29T15:45"
     },
     "2026-12-29|JX839": {
       "date": "2026-12-29",
       "code": "JX839",
       "origin": "NGO",
       "destination": "TPE",
-      "status": "scheduled",
+      "status": "arrived",
       "schedArr": "2026-12-29T22:15",
-      "delayMin": 0,
-      "remark": "準時ON TIME"
+      "delayMin": 53,
+      "remark": "已到ARRIVED",
+      "actArr": "2026-12-29T23:08"
     },
     "2026-12-29|JX840": {
       "date": "2026-12-29",
       "code": "JX840",
       "origin": "TPE",
       "destination": "FUK",
-      "status": "scheduled",
+      "status": "departed",
       "schedDep": "2026-12-29T14:45",
-      "delayMin": 0,
-      "remark": "準時ON TIME"
+      "delayMin": 35,
+      "remark": "出發DEPARTED",
+      "actDep": "2026-12-29T15:20"
     },
     "2026-12-29|JX841": {
       "date": "2026-12-29",
       "code": "JX841",
       "origin": "FUK",
       "destination": "TPE",
-      "status": "scheduled",
+      "status": "arrived",
       "schedArr": "2026-12-29T20:50",
-      "delayMin": 0,
-      "remark": "準時ON TIME"
+      "delayMin": 23,
+      "remark": "已到ARRIVED",
+      "actArr": "2026-12-29T21:13"
     },
     "2026-12-29|JX842": {
       "date": "2026-12-29",
@@ -3848,10 +3901,11 @@
       "code": "JX843",
       "origin": "FUK",
       "destination": "TPE",
-      "status": "scheduled",
+      "status": "arrived",
       "schedArr": "2026-12-29T13:45",
-      "delayMin": 0,
-      "remark": "準時ON TIME"
+      "delayMin": 27,
+      "remark": "已到ARRIVED",
+      "actArr": "2026-12-29T14:12"
     },
     "2026-12-29|JX846": {
       "date": "2026-12-29",
@@ -3869,110 +3923,121 @@
       "code": "JX847",
       "origin": "KMJ",
       "destination": "TPE",
-      "status": "scheduled",
+      "status": "arrived",
       "schedArr": "2026-12-29T13:25",
-      "delayMin": 0,
-      "remark": "準時ON TIME"
+      "delayMin": 15,
+      "remark": "已到ARRIVED",
+      "actArr": "2026-12-29T13:40"
     },
     "2026-12-29|JX850": {
       "date": "2026-12-29",
       "code": "JX850",
       "origin": "TPE",
       "destination": "CTS",
-      "status": "scheduled",
+      "status": "departed",
       "schedDep": "2026-12-29T09:20",
-      "delayMin": 0,
-      "remark": "準時ON TIME"
+      "delayMin": 11,
+      "remark": "出發DEPARTED",
+      "actDep": "2026-12-29T09:31"
     },
     "2026-12-29|JX851": {
       "date": "2026-12-29",
       "code": "JX851",
       "origin": "CTS",
       "destination": "TPE",
-      "status": "scheduled",
+      "status": "arrived",
       "schedArr": "2026-12-29T19:05",
-      "delayMin": 0,
-      "remark": "準時ON TIME"
+      "delayMin": 4,
+      "remark": "已到ARRIVED",
+      "actArr": "2026-12-29T19:09"
     },
     "2026-12-29|JX860": {
       "date": "2026-12-29",
       "code": "JX860",
       "origin": "TPE",
       "destination": "HKD",
-      "status": "scheduled",
+      "status": "departed",
       "schedDep": "2026-12-29T12:00",
-      "delayMin": 0,
-      "remark": "準時ON TIME"
+      "delayMin": -2,
+      "remark": "出發DEPARTED",
+      "actDep": "2026-12-29T11:58"
     },
     "2026-12-29|JX861": {
       "date": "2026-12-29",
       "code": "JX861",
       "origin": "HKD",
       "destination": "TPE",
-      "status": "scheduled",
+      "status": "arrived",
       "schedArr": "2026-12-29T21:40",
-      "delayMin": 0,
-      "remark": "準時ON TIME"
+      "delayMin": 18,
+      "remark": "已到ARRIVED",
+      "actArr": "2026-12-29T21:58"
     },
     "2026-12-29|JX862": {
       "date": "2026-12-29",
       "code": "JX862",
       "origin": "TPE",
       "destination": "SDJ",
-      "status": "scheduled",
+      "status": "departed",
       "schedDep": "2026-12-29T11:50",
-      "delayMin": 0,
-      "remark": "準時ON TIME"
+      "delayMin": 2,
+      "remark": "出發DEPARTED",
+      "actDep": "2026-12-29T11:52"
     },
     "2026-12-29|JX863": {
       "date": "2026-12-29",
       "code": "JX863",
       "origin": "SDJ",
       "destination": "TPE",
-      "status": "scheduled",
+      "status": "arrived",
       "schedArr": "2026-12-29T20:35",
-      "delayMin": 0,
-      "remark": "準時ON TIME"
+      "delayMin": -12,
+      "remark": "已到ARRIVED",
+      "actArr": "2026-12-29T20:23"
     },
     "2026-12-29|JX870": {
       "date": "2026-12-29",
       "code": "JX870",
       "origin": "TPE",
       "destination": "OKA",
-      "status": "scheduled",
+      "status": "departed",
       "schedDep": "2026-12-29T11:40",
-      "delayMin": 0,
-      "remark": "準時ON TIME"
+      "delayMin": 39,
+      "remark": "出發DEPARTED",
+      "actDep": "2026-12-29T12:19"
     },
     "2026-12-29|JX871": {
       "date": "2026-12-29",
       "code": "JX871",
       "origin": "OKA",
       "destination": "TPE",
-      "status": "scheduled",
+      "status": "arrived",
       "schedArr": "2026-12-29T16:10",
-      "delayMin": 0,
-      "remark": "準時ON TIME"
+      "delayMin": 53,
+      "remark": "已到ARRIVED",
+      "actArr": "2026-12-29T17:03"
     },
     "2026-12-29|JX900": {
       "date": "2026-12-29",
       "code": "JX900",
       "origin": "TPE",
       "destination": "PUS",
-      "status": "scheduled",
+      "status": "departed",
       "schedDep": "2026-12-29T08:30",
-      "delayMin": 0,
-      "remark": "準時ON TIME"
+      "delayMin": 1,
+      "remark": "出發DEPARTED",
+      "actDep": "2026-12-29T08:31"
     },
     "2026-12-29|JX901": {
       "date": "2026-12-29",
       "code": "JX901",
       "origin": "PUS",
       "destination": "TPE",
-      "status": "scheduled",
+      "status": "arrived",
       "schedArr": "2026-12-29T14:05",
-      "delayMin": 0,
-      "remark": "準時ON TIME"
+      "delayMin": 23,
+      "remark": "已到ARRIVED",
+      "actArr": "2026-12-29T14:28"
     },
     "2026-12-30|JX001": {
       "date": "2026-12-30",
@@ -3999,10 +4064,11 @@
       "code": "JX009",
       "origin": "ONT",
       "destination": "TPE",
-      "status": "scheduled",
+      "status": "arrived",
       "schedArr": "2026-12-30T04:30",
-      "delayMin": 0,
-      "remark": "準時ON TIME"
+      "delayMin": -11,
+      "remark": "已到ARRIVED",
+      "actArr": "2026-12-30T04:19"
     },
     "2026-12-30|JX010": {
       "date": "2026-12-30",
@@ -4029,30 +4095,33 @@
       "code": "JX012",
       "origin": "TPE",
       "destination": "SFO",
-      "status": "scheduled",
+      "status": "departed",
       "schedDep": "2026-12-30T00:05",
-      "delayMin": 0,
-      "remark": "準時ON TIME"
+      "delayMin": 28,
+      "remark": "出發DEPARTED",
+      "actDep": "2026-12-30T00:33"
     },
     "2026-12-30|JX025": {
       "date": "2026-12-30",
       "code": "JX025",
       "origin": "PHX",
       "destination": "TPE",
-      "status": "scheduled",
+      "status": "arrived",
       "schedArr": "2026-12-30T04:55",
-      "delayMin": 0,
-      "remark": "準時ON TIME"
+      "delayMin": -17,
+      "remark": "已到ARRIVED",
+      "actArr": "2026-12-30T04:38"
     },
     "2026-12-30|JX031": {
       "date": "2026-12-30",
       "code": "JX031",
       "origin": "SEA",
       "destination": "TPE",
-      "status": "scheduled",
+      "status": "arrived",
       "schedArr": "2026-12-30T04:55",
-      "delayMin": 0,
-      "remark": "準時ON TIME"
+      "delayMin": -10,
+      "remark": "已到ARRIVED",
+      "actArr": "2026-12-30T04:45"
     },
     "2026-12-30|JX032": {
       "date": "2026-12-30",
@@ -4079,10 +4148,10 @@
       "code": "JX102",
       "origin": "PRG",
       "destination": "TPE",
-      "status": "scheduled",
+      "status": "delayed",
       "schedArr": "2026-12-30T07:25",
       "delayMin": 0,
-      "remark": "準時ON TIME"
+      "remark": "時間更改SCHEDULE CHANGE"
     },
     "2026-12-30|JX1751": {
       "date": "2026-12-30",
@@ -4203,6 +4272,186 @@
       "schedArr": "2026-12-30T21:40",
       "delayMin": 0,
       "remark": "準時ON TIME"
+    },
+    "2026-12-30|JX300": {
+      "date": "2026-12-30",
+      "code": "JX300",
+      "origin": "RMQ",
+      "destination": "TAK",
+      "status": "scheduled",
+      "schedDep": "2026-12-30T08:50",
+      "remark": "準時"
+    },
+    "2026-12-30|JX301": {
+      "date": "2026-12-30",
+      "code": "JX301",
+      "origin": "TAK",
+      "destination": "RMQ",
+      "status": "scheduled",
+      "schedArr": "2026-12-30T15:40",
+      "remark": "準時"
+    },
+    "2026-12-30|JX302": {
+      "date": "2026-12-30",
+      "code": "JX302",
+      "origin": "RMQ",
+      "destination": "OKA",
+      "status": "scheduled",
+      "schedDep": "2026-12-30T13:15",
+      "remark": "準時"
+    },
+    "2026-12-30|JX303": {
+      "date": "2026-12-30",
+      "code": "JX303",
+      "origin": "OKA",
+      "destination": "RMQ",
+      "status": "scheduled",
+      "schedArr": "2026-12-30T17:35",
+      "remark": "準時"
+    },
+    "2026-12-30|JX306": {
+      "date": "2026-12-30",
+      "code": "JX306",
+      "origin": "RMQ",
+      "destination": "UKB",
+      "status": "scheduled",
+      "schedDep": "2026-12-30T09:00",
+      "remark": "準時"
+    },
+    "2026-12-30|JX307": {
+      "date": "2026-12-30",
+      "code": "JX307",
+      "origin": "UKB",
+      "destination": "RMQ",
+      "status": "scheduled",
+      "schedArr": "2026-12-30T16:00",
+      "remark": "準時"
+    },
+    "2026-12-30|JX308": {
+      "date": "2026-12-30",
+      "code": "JX308",
+      "origin": "RMQ",
+      "destination": "SHI",
+      "status": "scheduled",
+      "schedDep": "2026-12-30T07:25",
+      "remark": "報到"
+    },
+    "2026-12-30|JX309": {
+      "date": "2026-12-30",
+      "code": "JX309",
+      "origin": "SHI",
+      "destination": "RMQ",
+      "status": "scheduled",
+      "schedArr": "2026-12-30T10:55",
+      "remark": "準時"
+    },
+    "2026-12-30|JX310": {
+      "date": "2026-12-30",
+      "code": "JX310",
+      "origin": "RMQ",
+      "destination": "PUS",
+      "status": "scheduled",
+      "schedDep": "2026-12-30T08:00",
+      "remark": "報到"
+    },
+    "2026-12-30|JX311": {
+      "date": "2026-12-30",
+      "code": "JX311",
+      "origin": "PUS",
+      "destination": "RMQ",
+      "status": "scheduled",
+      "schedArr": "2026-12-30T14:00",
+      "remark": "準時"
+    },
+    "2026-12-30|JX312": {
+      "date": "2026-12-30",
+      "code": "JX312",
+      "origin": "RMQ",
+      "destination": "OKA",
+      "status": "scheduled",
+      "schedDep": "2026-12-30T17:00",
+      "remark": "準時"
+    },
+    "2026-12-30|JX313": {
+      "date": "2026-12-30",
+      "code": "JX313",
+      "origin": "OKA",
+      "destination": "RMQ",
+      "status": "scheduled",
+      "schedArr": "2026-12-30T21:20",
+      "remark": "準時"
+    },
+    "2026-12-30|JX314": {
+      "date": "2026-12-30",
+      "code": "JX314",
+      "origin": "RMQ",
+      "destination": "NRT",
+      "status": "scheduled",
+      "schedDep": "2026-12-30T09:15",
+      "remark": "準時"
+    },
+    "2026-12-30|JX315": {
+      "date": "2026-12-30",
+      "code": "JX315",
+      "origin": "NRT",
+      "destination": "RMQ",
+      "status": "scheduled",
+      "schedArr": "2026-12-30T17:55",
+      "remark": "準時"
+    },
+    "2026-12-30|JX316": {
+      "date": "2026-12-30",
+      "code": "JX316",
+      "origin": "RMQ",
+      "destination": "KMJ",
+      "status": "scheduled",
+      "schedDep": "2026-12-30T15:05",
+      "remark": "準時"
+    },
+    "2026-12-30|JX317": {
+      "date": "2026-12-30",
+      "code": "JX317",
+      "origin": "KMJ",
+      "destination": "RMQ",
+      "status": "scheduled",
+      "schedArr": "2026-12-30T21:05",
+      "remark": "準時"
+    },
+    "2026-12-30|JX318": {
+      "date": "2026-12-30",
+      "code": "JX318",
+      "origin": "RMQ",
+      "destination": "CTS",
+      "status": "scheduled",
+      "schedDep": "2026-12-30T10:20",
+      "remark": "準時"
+    },
+    "2026-12-30|JX319": {
+      "date": "2026-12-30",
+      "code": "JX319",
+      "origin": "CTS",
+      "destination": "RMQ",
+      "status": "scheduled",
+      "schedArr": "2026-12-30T19:55",
+      "remark": "準時"
+    },
+    "2026-12-30|JX331": {
+      "date": "2026-12-30",
+      "code": "JX331",
+      "origin": "RMQ",
+      "destination": "MFM",
+      "status": "scheduled",
+      "schedDep": "2026-12-30T16:40",
+      "remark": "準時"
+    },
+    "2026-12-30|JX332": {
+      "date": "2026-12-30",
+      "code": "JX332",
+      "origin": "MFM",
+      "destination": "RMQ",
+      "status": "scheduled",
+      "schedArr": "2026-12-30T21:10",
+      "remark": "準時"
     },
     "2026-12-30|JX703": {
       "date": "2026-12-30",
@@ -4761,6 +5010,776 @@
       "destination": "TPE",
       "status": "scheduled",
       "schedArr": "2026-12-30T14:05",
+      "delayMin": 0,
+      "remark": "準時ON TIME"
+    },
+    "2026-12-31|JX001": {
+      "date": "2026-12-31",
+      "code": "JX001",
+      "origin": "LAX",
+      "destination": "TPE",
+      "status": "scheduled",
+      "schedArr": "2026-12-31T05:30",
+      "delayMin": 0,
+      "remark": "準時ON TIME"
+    },
+    "2026-12-31|JX002": {
+      "date": "2026-12-31",
+      "code": "JX002",
+      "origin": "TPE",
+      "destination": "LAX",
+      "status": "scheduled",
+      "schedDep": "2026-12-31T23:40",
+      "delayMin": 0,
+      "remark": "準時ON TIME"
+    },
+    "2026-12-31|JX009": {
+      "date": "2026-12-31",
+      "code": "JX009",
+      "origin": "ONT",
+      "destination": "TPE",
+      "status": "scheduled",
+      "schedArr": "2026-12-31T04:30",
+      "delayMin": 0,
+      "remark": "準時ON TIME"
+    },
+    "2026-12-31|JX011": {
+      "date": "2026-12-31",
+      "code": "JX011",
+      "origin": "SFO",
+      "destination": "TPE",
+      "status": "scheduled",
+      "schedArr": "2026-12-31T05:15",
+      "delayMin": 0,
+      "remark": "準時ON TIME"
+    },
+    "2026-12-31|JX012": {
+      "date": "2026-12-31",
+      "code": "JX012",
+      "origin": "TPE",
+      "destination": "SFO",
+      "status": "scheduled",
+      "schedDep": "2026-12-31T00:05",
+      "delayMin": 0,
+      "remark": "準時ON TIME"
+    },
+    "2026-12-31|JX025": {
+      "date": "2026-12-31",
+      "code": "JX025",
+      "origin": "PHX",
+      "destination": "TPE",
+      "status": "scheduled",
+      "schedArr": "2026-12-31T04:55",
+      "delayMin": 0,
+      "remark": "準時ON TIME"
+    },
+    "2026-12-31|JX026": {
+      "date": "2026-12-31",
+      "code": "JX026",
+      "origin": "TPE",
+      "destination": "PHX",
+      "status": "scheduled",
+      "schedDep": "2026-12-31T20:45",
+      "delayMin": 0,
+      "remark": "準時ON TIME"
+    },
+    "2026-12-31|JX031": {
+      "date": "2026-12-31",
+      "code": "JX031",
+      "origin": "SEA",
+      "destination": "TPE",
+      "status": "scheduled",
+      "schedArr": "2026-12-31T04:55",
+      "delayMin": 0,
+      "remark": "準時ON TIME"
+    },
+    "2026-12-31|JX032": {
+      "date": "2026-12-31",
+      "code": "JX032",
+      "origin": "TPE",
+      "destination": "SEA",
+      "status": "scheduled",
+      "schedDep": "2026-12-31T20:30",
+      "delayMin": 0,
+      "remark": "準時ON TIME"
+    },
+    "2026-12-31|JX1233": {
+      "date": "2026-12-31",
+      "code": "JX1233",
+      "origin": "TPE",
+      "destination": "HKG",
+      "status": "scheduled",
+      "schedDep": "2026-12-31T11:10",
+      "delayMin": 0,
+      "remark": "準時ON TIME"
+    },
+    "2026-12-31|JX1234": {
+      "date": "2026-12-31",
+      "code": "JX1234",
+      "origin": "HKG",
+      "destination": "TPE",
+      "status": "scheduled",
+      "schedArr": "2026-12-31T16:30",
+      "delayMin": 0,
+      "remark": "準時ON TIME"
+    },
+    "2026-12-31|JX1800": {
+      "date": "2026-12-31",
+      "code": "JX1800",
+      "origin": "TPE",
+      "destination": "NRT",
+      "status": "scheduled",
+      "schedDep": "2026-12-31T10:00",
+      "delayMin": 0,
+      "remark": "準時ON TIME"
+    },
+    "2026-12-31|JX1801": {
+      "date": "2026-12-31",
+      "code": "JX1801",
+      "origin": "NRT",
+      "destination": "TPE",
+      "status": "scheduled",
+      "schedArr": "2026-12-31T18:25",
+      "delayMin": 0,
+      "remark": "準時ON TIME"
+    },
+    "2026-12-31|JX1834": {
+      "date": "2026-12-31",
+      "code": "JX1834",
+      "origin": "TPE",
+      "destination": "UKB",
+      "status": "scheduled",
+      "schedDep": "2026-12-31T08:30",
+      "delayMin": 0,
+      "remark": "準時ON TIME"
+    },
+    "2026-12-31|JX1835": {
+      "date": "2026-12-31",
+      "code": "JX1835",
+      "origin": "UKB",
+      "destination": "TPE",
+      "status": "scheduled",
+      "schedArr": "2026-12-31T14:55",
+      "delayMin": 0,
+      "remark": "準時ON TIME"
+    },
+    "2026-12-31|JX201": {
+      "date": "2026-12-31",
+      "code": "JX201",
+      "origin": "TPE",
+      "destination": "MFM",
+      "status": "scheduled",
+      "schedDep": "2026-12-31T07:50",
+      "delayMin": 0,
+      "remark": "準時ON TIME"
+    },
+    "2026-12-31|JX202": {
+      "date": "2026-12-31",
+      "code": "JX202",
+      "origin": "MFM",
+      "destination": "TPE",
+      "status": "scheduled",
+      "schedArr": "2026-12-31T12:30",
+      "delayMin": 0,
+      "remark": "準時ON TIME"
+    },
+    "2026-12-31|JX205": {
+      "date": "2026-12-31",
+      "code": "JX205",
+      "origin": "TPE",
+      "destination": "MFM",
+      "status": "scheduled",
+      "schedDep": "2026-12-31T16:20",
+      "delayMin": 0,
+      "remark": "準時ON TIME"
+    },
+    "2026-12-31|JX206": {
+      "date": "2026-12-31",
+      "code": "JX206",
+      "origin": "MFM",
+      "destination": "TPE",
+      "status": "scheduled",
+      "schedArr": "2026-12-31T22:25",
+      "delayMin": 0,
+      "remark": "準時ON TIME"
+    },
+    "2026-12-31|JX233": {
+      "date": "2026-12-31",
+      "code": "JX233",
+      "origin": "TPE",
+      "destination": "HKG",
+      "status": "scheduled",
+      "schedDep": "2026-12-31T08:40",
+      "delayMin": 0,
+      "remark": "準時ON TIME"
+    },
+    "2026-12-31|JX234": {
+      "date": "2026-12-31",
+      "code": "JX234",
+      "origin": "HKG",
+      "destination": "TPE",
+      "status": "scheduled",
+      "schedArr": "2026-12-31T13:40",
+      "delayMin": 0,
+      "remark": "準時ON TIME"
+    },
+    "2026-12-31|JX235": {
+      "date": "2026-12-31",
+      "code": "JX235",
+      "origin": "TPE",
+      "destination": "HKG",
+      "status": "scheduled",
+      "schedDep": "2026-12-31T16:20",
+      "delayMin": 0,
+      "remark": "準時ON TIME"
+    },
+    "2026-12-31|JX236": {
+      "date": "2026-12-31",
+      "code": "JX236",
+      "origin": "HKG",
+      "destination": "TPE",
+      "status": "scheduled",
+      "schedArr": "2026-12-31T21:40",
+      "delayMin": 0,
+      "remark": "準時ON TIME"
+    },
+    "2026-12-31|JX703": {
+      "date": "2026-12-31",
+      "code": "JX703",
+      "origin": "TPE",
+      "destination": "DAD",
+      "status": "scheduled",
+      "schedDep": "2026-12-31T15:20",
+      "delayMin": 0,
+      "remark": "準時ON TIME"
+    },
+    "2026-12-31|JX704": {
+      "date": "2026-12-31",
+      "code": "JX704",
+      "origin": "DAD",
+      "destination": "TPE",
+      "status": "scheduled",
+      "schedArr": "2026-12-31T22:10",
+      "delayMin": 0,
+      "remark": "準時ON TIME"
+    },
+    "2026-12-31|JX711": {
+      "date": "2026-12-31",
+      "code": "JX711",
+      "origin": "TPE",
+      "destination": "SGN",
+      "status": "scheduled",
+      "schedDep": "2026-12-31T07:50",
+      "delayMin": 0,
+      "remark": "準時ON TIME"
+    },
+    "2026-12-31|JX712": {
+      "date": "2026-12-31",
+      "code": "JX712",
+      "origin": "SGN",
+      "destination": "TPE",
+      "status": "scheduled",
+      "schedArr": "2026-12-31T16:10",
+      "delayMin": 0,
+      "remark": "準時ON TIME"
+    },
+    "2026-12-31|JX713": {
+      "date": "2026-12-31",
+      "code": "JX713",
+      "origin": "TPE",
+      "destination": "SGN",
+      "status": "scheduled",
+      "schedDep": "2026-12-31T14:00",
+      "delayMin": 0,
+      "remark": "準時ON TIME"
+    },
+    "2026-12-31|JX714": {
+      "date": "2026-12-31",
+      "code": "JX714",
+      "origin": "SGN",
+      "destination": "TPE",
+      "status": "scheduled",
+      "schedArr": "2026-12-31T22:30",
+      "delayMin": 0,
+      "remark": "準時ON TIME"
+    },
+    "2026-12-31|JX715": {
+      "date": "2026-12-31",
+      "code": "JX715",
+      "origin": "TPE",
+      "destination": "HAN",
+      "status": "scheduled",
+      "schedDep": "2026-12-31T08:10",
+      "delayMin": 0,
+      "remark": "準時ON TIME"
+    },
+    "2026-12-31|JX716": {
+      "date": "2026-12-31",
+      "code": "JX716",
+      "origin": "HAN",
+      "destination": "TPE",
+      "status": "scheduled",
+      "schedArr": "2026-12-31T15:15",
+      "delayMin": 0,
+      "remark": "準時ON TIME"
+    },
+    "2026-12-31|JX725": {
+      "date": "2026-12-31",
+      "code": "JX725",
+      "origin": "TPE",
+      "destination": "KUL",
+      "status": "scheduled",
+      "schedDep": "2026-12-31T11:00",
+      "delayMin": 0,
+      "remark": "準時ON TIME"
+    },
+    "2026-12-31|JX726": {
+      "date": "2026-12-31",
+      "code": "JX726",
+      "origin": "KUL",
+      "destination": "TPE",
+      "status": "scheduled",
+      "schedArr": "2026-12-31T21:55",
+      "delayMin": 0,
+      "remark": "準時ON TIME"
+    },
+    "2026-12-31|JX741": {
+      "date": "2026-12-31",
+      "code": "JX741",
+      "origin": "TPE",
+      "destination": "BKK",
+      "status": "scheduled",
+      "schedDep": "2026-12-31T10:00",
+      "delayMin": 0,
+      "remark": "準時ON TIME"
+    },
+    "2026-12-31|JX742": {
+      "date": "2026-12-31",
+      "code": "JX742",
+      "origin": "BKK",
+      "destination": "TPE",
+      "status": "scheduled",
+      "schedArr": "2026-12-31T19:30",
+      "delayMin": 0,
+      "remark": "準時ON TIME"
+    },
+    "2026-12-31|JX745": {
+      "date": "2026-12-31",
+      "code": "JX745",
+      "origin": "TPE",
+      "destination": "BKK",
+      "status": "scheduled",
+      "schedDep": "2026-12-31T13:25",
+      "delayMin": 0,
+      "remark": "準時ON TIME"
+    },
+    "2026-12-31|JX746": {
+      "date": "2026-12-31",
+      "code": "JX746",
+      "origin": "BKK",
+      "destination": "TPE",
+      "status": "scheduled",
+      "schedArr": "2026-12-31T22:30",
+      "delayMin": 0,
+      "remark": "準時ON TIME"
+    },
+    "2026-12-31|JX751": {
+      "date": "2026-12-31",
+      "code": "JX751",
+      "origin": "TPE",
+      "destination": "CNX",
+      "status": "scheduled",
+      "schedDep": "2026-12-31T13:05",
+      "delayMin": 0,
+      "remark": "準時ON TIME"
+    },
+    "2026-12-31|JX752": {
+      "date": "2026-12-31",
+      "code": "JX752",
+      "origin": "CNX",
+      "destination": "TPE",
+      "status": "scheduled",
+      "schedArr": "2026-12-31T21:45",
+      "delayMin": 0,
+      "remark": "準時ON TIME"
+    },
+    "2026-12-31|JX765": {
+      "date": "2026-12-31",
+      "code": "JX765",
+      "origin": "TPE",
+      "destination": "DPS",
+      "status": "scheduled",
+      "schedDep": "2026-12-31T11:00",
+      "delayMin": 0,
+      "remark": "準時ON TIME"
+    },
+    "2026-12-31|JX766": {
+      "date": "2026-12-31",
+      "code": "JX766",
+      "origin": "DPS",
+      "destination": "TPE",
+      "status": "scheduled",
+      "schedArr": "2026-12-31T22:40",
+      "delayMin": 0,
+      "remark": "準時ON TIME"
+    },
+    "2026-12-31|JX771": {
+      "date": "2026-12-31",
+      "code": "JX771",
+      "origin": "TPE",
+      "destination": "SIN",
+      "status": "scheduled",
+      "schedDep": "2026-12-31T08:40",
+      "delayMin": 0,
+      "remark": "準時ON TIME"
+    },
+    "2026-12-31|JX772": {
+      "date": "2026-12-31",
+      "code": "JX772",
+      "origin": "SIN",
+      "destination": "TPE",
+      "status": "scheduled",
+      "schedArr": "2026-12-31T19:25",
+      "delayMin": 0,
+      "remark": "準時ON TIME"
+    },
+    "2026-12-31|JX781": {
+      "date": "2026-12-31",
+      "code": "JX781",
+      "origin": "TPE",
+      "destination": "CEB",
+      "status": "scheduled",
+      "schedDep": "2026-12-31T06:55",
+      "delayMin": 0,
+      "remark": "準時ON TIME"
+    },
+    "2026-12-31|JX782": {
+      "date": "2026-12-31",
+      "code": "JX782",
+      "origin": "CEB",
+      "destination": "TPE",
+      "status": "scheduled",
+      "schedArr": "2026-12-31T13:40",
+      "delayMin": 0,
+      "remark": "準時ON TIME"
+    },
+    "2026-12-31|JX785": {
+      "date": "2026-12-31",
+      "code": "JX785",
+      "origin": "TPE",
+      "destination": "MNL",
+      "status": "scheduled",
+      "schedDep": "2026-12-31T08:30",
+      "delayMin": 0,
+      "remark": "準時ON TIME"
+    },
+    "2026-12-31|JX786": {
+      "date": "2026-12-31",
+      "code": "JX786",
+      "origin": "MNL",
+      "destination": "TPE",
+      "status": "scheduled",
+      "schedArr": "2026-12-31T14:10",
+      "delayMin": 0,
+      "remark": "準時ON TIME"
+    },
+    "2026-12-31|JX791": {
+      "date": "2026-12-31",
+      "code": "JX791",
+      "origin": "TPE",
+      "destination": "CRK",
+      "status": "scheduled",
+      "schedDep": "2026-12-31T17:10",
+      "delayMin": 0,
+      "remark": "準時ON TIME"
+    },
+    "2026-12-31|JX792": {
+      "date": "2026-12-31",
+      "code": "JX792",
+      "origin": "CRK",
+      "destination": "TPE",
+      "status": "scheduled",
+      "schedArr": "2026-12-31T22:20",
+      "delayMin": 0,
+      "remark": "準時ON TIME"
+    },
+    "2026-12-31|JX800": {
+      "date": "2026-12-31",
+      "code": "JX800",
+      "origin": "TPE",
+      "destination": "NRT",
+      "status": "scheduled",
+      "schedDep": "2026-12-31T08:25",
+      "delayMin": 0,
+      "remark": "準時ON TIME"
+    },
+    "2026-12-31|JX801": {
+      "date": "2026-12-31",
+      "code": "JX801",
+      "origin": "NRT",
+      "destination": "TPE",
+      "status": "scheduled",
+      "schedArr": "2026-12-31T16:50",
+      "delayMin": 0,
+      "remark": "準時ON TIME"
+    },
+    "2026-12-31|JX802": {
+      "date": "2026-12-31",
+      "code": "JX802",
+      "origin": "TPE",
+      "destination": "NRT",
+      "status": "scheduled",
+      "schedDep": "2026-12-31T10:10",
+      "delayMin": 0,
+      "remark": "準時ON TIME"
+    },
+    "2026-12-31|JX803": {
+      "date": "2026-12-31",
+      "code": "JX803",
+      "origin": "NRT",
+      "destination": "TPE",
+      "status": "scheduled",
+      "schedArr": "2026-12-31T18:45",
+      "delayMin": 0,
+      "remark": "準時ON TIME"
+    },
+    "2026-12-31|JX804": {
+      "date": "2026-12-31",
+      "code": "JX804",
+      "origin": "TPE",
+      "destination": "NRT",
+      "status": "scheduled",
+      "schedDep": "2026-12-31T15:00",
+      "delayMin": 0,
+      "remark": "準時ON TIME"
+    },
+    "2026-12-31|JX805": {
+      "date": "2026-12-31",
+      "code": "JX805",
+      "origin": "NRT",
+      "destination": "TPE",
+      "status": "scheduled",
+      "schedArr": "2026-12-31T23:20",
+      "delayMin": 0,
+      "remark": "準時ON TIME"
+    },
+    "2026-12-31|JX820": {
+      "date": "2026-12-31",
+      "code": "JX820",
+      "origin": "TPE",
+      "destination": "KIX",
+      "status": "scheduled",
+      "schedDep": "2026-12-31T07:40",
+      "delayMin": 0,
+      "remark": "準時ON TIME"
+    },
+    "2026-12-31|JX821": {
+      "date": "2026-12-31",
+      "code": "JX821",
+      "origin": "KIX",
+      "destination": "TPE",
+      "status": "scheduled",
+      "schedArr": "2026-12-31T14:40",
+      "delayMin": 0,
+      "remark": "準時ON TIME"
+    },
+    "2026-12-31|JX822": {
+      "date": "2026-12-31",
+      "code": "JX822",
+      "origin": "TPE",
+      "destination": "KIX",
+      "status": "scheduled",
+      "schedDep": "2026-12-31T09:20",
+      "delayMin": 0,
+      "remark": "準時ON TIME"
+    },
+    "2026-12-31|JX823": {
+      "date": "2026-12-31",
+      "code": "JX823",
+      "origin": "KIX",
+      "destination": "TPE",
+      "status": "scheduled",
+      "schedArr": "2026-12-31T16:15",
+      "delayMin": 0,
+      "remark": "準時ON TIME"
+    },
+    "2026-12-31|JX834": {
+      "date": "2026-12-31",
+      "code": "JX834",
+      "origin": "TPE",
+      "destination": "UKB",
+      "status": "scheduled",
+      "schedDep": "2026-12-31T07:00",
+      "delayMin": 0,
+      "remark": "準時ON TIME"
+    },
+    "2026-12-31|JX835": {
+      "date": "2026-12-31",
+      "code": "JX835",
+      "origin": "UKB",
+      "destination": "TPE",
+      "status": "scheduled",
+      "schedArr": "2026-12-31T13:50",
+      "delayMin": 0,
+      "remark": "準時ON TIME"
+    },
+    "2026-12-31|JX838": {
+      "date": "2026-12-31",
+      "code": "JX838",
+      "origin": "TPE",
+      "destination": "NGO",
+      "status": "scheduled",
+      "schedDep": "2026-12-31T15:30",
+      "delayMin": 0,
+      "remark": "準時ON TIME"
+    },
+    "2026-12-31|JX839": {
+      "date": "2026-12-31",
+      "code": "JX839",
+      "origin": "NGO",
+      "destination": "TPE",
+      "status": "scheduled",
+      "schedArr": "2026-12-31T22:50",
+      "delayMin": 0,
+      "remark": "準時ON TIME"
+    },
+    "2026-12-31|JX840": {
+      "date": "2026-12-31",
+      "code": "JX840",
+      "origin": "TPE",
+      "destination": "FUK",
+      "status": "scheduled",
+      "schedDep": "2026-12-31T14:45",
+      "delayMin": 0,
+      "remark": "準時ON TIME"
+    },
+    "2026-12-31|JX841": {
+      "date": "2026-12-31",
+      "code": "JX841",
+      "origin": "FUK",
+      "destination": "TPE",
+      "status": "scheduled",
+      "schedArr": "2026-12-31T20:50",
+      "delayMin": 0,
+      "remark": "準時ON TIME"
+    },
+    "2026-12-31|JX846": {
+      "date": "2026-12-31",
+      "code": "JX846",
+      "origin": "TPE",
+      "destination": "KMJ",
+      "status": "scheduled",
+      "schedDep": "2026-12-31T07:30",
+      "delayMin": 0,
+      "remark": "準時ON TIME"
+    },
+    "2026-12-31|JX847": {
+      "date": "2026-12-31",
+      "code": "JX847",
+      "origin": "KMJ",
+      "destination": "TPE",
+      "status": "scheduled",
+      "schedArr": "2026-12-31T13:25",
+      "delayMin": 0,
+      "remark": "準時ON TIME"
+    },
+    "2026-12-31|JX850": {
+      "date": "2026-12-31",
+      "code": "JX850",
+      "origin": "TPE",
+      "destination": "CTS",
+      "status": "scheduled",
+      "schedDep": "2026-12-31T09:20",
+      "delayMin": 0,
+      "remark": "準時ON TIME"
+    },
+    "2026-12-31|JX851": {
+      "date": "2026-12-31",
+      "code": "JX851",
+      "origin": "CTS",
+      "destination": "TPE",
+      "status": "scheduled",
+      "schedArr": "2026-12-31T19:05",
+      "delayMin": 0,
+      "remark": "準時ON TIME"
+    },
+    "2026-12-31|JX860": {
+      "date": "2026-12-31",
+      "code": "JX860",
+      "origin": "TPE",
+      "destination": "HKD",
+      "status": "scheduled",
+      "schedDep": "2026-12-31T12:00",
+      "delayMin": 0,
+      "remark": "準時ON TIME"
+    },
+    "2026-12-31|JX861": {
+      "date": "2026-12-31",
+      "code": "JX861",
+      "origin": "HKD",
+      "destination": "TPE",
+      "status": "scheduled",
+      "schedArr": "2026-12-31T21:40",
+      "delayMin": 0,
+      "remark": "準時ON TIME"
+    },
+    "2026-12-31|JX862": {
+      "date": "2026-12-31",
+      "code": "JX862",
+      "origin": "TPE",
+      "destination": "SDJ",
+      "status": "scheduled",
+      "schedDep": "2026-12-31T11:50",
+      "delayMin": 0,
+      "remark": "準時ON TIME"
+    },
+    "2026-12-31|JX863": {
+      "date": "2026-12-31",
+      "code": "JX863",
+      "origin": "SDJ",
+      "destination": "TPE",
+      "status": "scheduled",
+      "schedArr": "2026-12-31T20:35",
+      "delayMin": 0,
+      "remark": "準時ON TIME"
+    },
+    "2026-12-31|JX870": {
+      "date": "2026-12-31",
+      "code": "JX870",
+      "origin": "TPE",
+      "destination": "OKA",
+      "status": "scheduled",
+      "schedDep": "2026-12-31T11:40",
+      "delayMin": 0,
+      "remark": "準時ON TIME"
+    },
+    "2026-12-31|JX871": {
+      "date": "2026-12-31",
+      "code": "JX871",
+      "origin": "OKA",
+      "destination": "TPE",
+      "status": "scheduled",
+      "schedArr": "2026-12-31T16:10",
+      "delayMin": 0,
+      "remark": "準時ON TIME"
+    },
+    "2026-12-31|JX902": {
+      "date": "2026-12-31",
+      "code": "JX902",
+      "origin": "TPE",
+      "destination": "PUS",
+      "status": "scheduled",
+      "schedDep": "2026-12-31T15:00",
+      "delayMin": 0,
+      "remark": "準時ON TIME"
+    },
+    "2026-12-31|JX903": {
+      "date": "2026-12-31",
+      "code": "JX903",
+      "origin": "PUS",
+      "destination": "TPE",
+      "status": "scheduled",
+      "schedArr": "2026-12-31T20:35",
       "delayMin": 0,
       "remark": "準時ON TIME"
     }
