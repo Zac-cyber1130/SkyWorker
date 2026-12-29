@@ -1,7 +1,7 @@
 {
   "month": "2026-12",
   "source": "TDX (MOTC Taiwan)",
-  "updatedAt": "2026-12-28T17:03:28Z",
+  "updatedAt": "2026-12-29T00:17:56Z",
   "flights": {
     "2026-12-26|JX001": {
       "date": "2026-12-26",
@@ -3020,10 +3020,11 @@
       "code": "JX001",
       "origin": "LAX",
       "destination": "TPE",
-      "status": "scheduled",
+      "status": "arrived",
       "schedArr": "2026-12-29T05:25",
-      "delayMin": 0,
-      "remark": "準時ON TIME"
+      "delayMin": -14,
+      "remark": "已到ARRIVED",
+      "actArr": "2026-12-29T05:11"
     },
     "2026-12-29|JX002": {
       "date": "2026-12-29",
@@ -3050,10 +3051,11 @@
       "code": "JX011",
       "origin": "SFO",
       "destination": "TPE",
-      "status": "scheduled",
+      "status": "arrived",
       "schedArr": "2026-12-29T05:15",
-      "delayMin": 0,
-      "remark": "準時ON TIME"
+      "delayMin": -13,
+      "remark": "已到ARRIVED",
+      "actArr": "2026-12-29T05:02"
     },
     "2026-12-29|JX012": {
       "date": "2026-12-29",
@@ -3071,10 +3073,11 @@
       "code": "JX025",
       "origin": "PHX",
       "destination": "TPE",
-      "status": "delayed",
+      "status": "arrived",
       "schedArr": "2026-12-29T04:55",
-      "delayMin": 0,
-      "remark": "準時ON TIME"
+      "delayMin": 19,
+      "remark": "已到ARRIVED",
+      "actArr": "2026-12-29T05:14"
     },
     "2026-12-29|JX026": {
       "date": "2026-12-29",
@@ -3091,10 +3094,11 @@
       "code": "JX031",
       "origin": "SEA",
       "destination": "TPE",
-      "status": "scheduled",
+      "status": "arrived",
       "schedArr": "2026-12-29T04:55",
-      "delayMin": 0,
-      "remark": "準時ON TIME"
+      "delayMin": -26,
+      "remark": "已到ARRIVED",
+      "actArr": "2026-12-29T04:29"
     },
     "2026-12-29|JX032": {
       "date": "2026-12-29",
@@ -3181,10 +3185,11 @@
       "code": "JX3011",
       "origin": "SFO",
       "destination": "TPE",
-      "status": "delayed",
+      "status": "arrived",
       "schedArr": "2026-12-29T01:35",
-      "delayMin": 0,
-      "remark": "準時ON TIME"
+      "delayMin": 44,
+      "remark": "已到ARRIVED",
+      "actArr": "2026-12-29T02:19"
     },
     "2026-12-29|JX302": {
       "date": "2026-12-29",
@@ -3211,7 +3216,7 @@
       "destination": "UKB",
       "status": "scheduled",
       "schedDep": "2026-12-29T09:00",
-      "remark": "準時"
+      "remark": "檢查"
     },
     "2026-12-29|JX307": {
       "date": "2026-12-29",
@@ -3227,9 +3232,11 @@
       "code": "JX310",
       "origin": "RMQ",
       "destination": "PUS",
-      "status": "scheduled",
+      "status": "departed",
       "schedDep": "2026-12-29T08:00",
-      "remark": "準時"
+      "remark": "出發",
+      "actDep": "2026-12-29T07:42",
+      "delayMin": -18
     },
     "2026-12-29|JX311": {
       "date": "2026-12-29",
@@ -3265,7 +3272,7 @@
       "destination": "NRT",
       "status": "scheduled",
       "schedDep": "2026-12-29T09:15",
-      "remark": "準時"
+      "remark": "報到"
     },
     "2026-12-29|JX315": {
       "date": "2026-12-29",
@@ -3301,7 +3308,7 @@
       "destination": "CTS",
       "status": "scheduled",
       "schedDep": "2026-12-29T10:20",
-      "remark": "準時"
+      "remark": "報到"
     },
     "2026-12-29|JX319": {
       "date": "2026-12-29",
@@ -3317,9 +3324,11 @@
       "code": "JX320",
       "origin": "RMQ",
       "destination": "NGO",
-      "status": "scheduled",
+      "status": "departed",
       "schedDep": "2026-12-29T07:05",
-      "remark": "準時"
+      "remark": "出發",
+      "actDep": "2026-12-29T07:05",
+      "delayMin": 0
     },
     "2026-12-29|JX3201": {
       "date": "2026-12-29",
@@ -3383,10 +3392,11 @@
       "code": "JX711",
       "origin": "TPE",
       "destination": "SGN",
-      "status": "scheduled",
+      "status": "departed",
       "schedDep": "2026-12-29T07:45",
-      "delayMin": 0,
-      "remark": "準時ON TIME"
+      "delayMin": 11,
+      "remark": "出發DEPARTED",
+      "actDep": "2026-12-29T07:56"
     },
     "2026-12-29|JX712": {
       "date": "2026-12-29",
@@ -3463,10 +3473,10 @@
       "code": "JX7300",
       "origin": "AUH",
       "destination": "TPE",
-      "status": "scheduled",
+      "status": "delayed",
       "schedArr": "2026-12-29T09:00",
       "delayMin": 0,
-      "remark": "準時ON TIME"
+      "remark": "時間更改SCHEDULE CHANGE"
     },
     "2026-12-29|JX7301": {
       "date": "2026-12-29",
@@ -3543,10 +3553,11 @@
       "code": "JX761",
       "origin": "TPE",
       "destination": "CGK",
-      "status": "scheduled",
+      "status": "departed",
       "schedDep": "2026-12-29T06:45",
-      "delayMin": 0,
-      "remark": "準時ON TIME"
+      "delayMin": 22,
+      "remark": "出發DEPARTED",
+      "actDep": "2026-12-29T07:07"
     },
     "2026-12-29|JX762": {
       "date": "2026-12-29",
@@ -3643,10 +3654,11 @@
       "code": "JX789",
       "origin": "TPE",
       "destination": "CRK",
-      "status": "scheduled",
+      "status": "departed",
       "schedDep": "2026-12-29T06:55",
-      "delayMin": 0,
-      "remark": "準時ON TIME"
+      "delayMin": 5,
+      "remark": "出發DEPARTED",
+      "actDep": "2026-12-29T07:00"
     },
     "2026-12-29|JX790": {
       "date": "2026-12-29",
@@ -3723,10 +3735,11 @@
       "code": "JX820",
       "origin": "TPE",
       "destination": "KIX",
-      "status": "scheduled",
+      "status": "departed",
       "schedDep": "2026-12-29T07:40",
-      "delayMin": 0,
-      "remark": "準時ON TIME"
+      "delayMin": 15,
+      "remark": "出發DEPARTED",
+      "actDep": "2026-12-29T07:55"
     },
     "2026-12-29|JX821": {
       "date": "2026-12-29",
@@ -3763,10 +3776,11 @@
       "code": "JX834",
       "origin": "TPE",
       "destination": "UKB",
-      "status": "scheduled",
+      "status": "departed",
       "schedDep": "2026-12-29T07:00",
-      "delayMin": 0,
-      "remark": "準時ON TIME"
+      "delayMin": -7,
+      "remark": "出發DEPARTED",
+      "actDep": "2026-12-29T06:53"
     },
     "2026-12-29|JX835": {
       "date": "2026-12-29",
@@ -3823,10 +3837,11 @@
       "code": "JX842",
       "origin": "TPE",
       "destination": "FUK",
-      "status": "scheduled",
+      "status": "departed",
       "schedDep": "2026-12-29T07:50",
-      "delayMin": 0,
-      "remark": "準時ON TIME"
+      "delayMin": -6,
+      "remark": "出發DEPARTED",
+      "actDep": "2026-12-29T07:44"
     },
     "2026-12-29|JX843": {
       "date": "2026-12-29",
@@ -3843,10 +3858,11 @@
       "code": "JX846",
       "origin": "TPE",
       "destination": "KMJ",
-      "status": "scheduled",
+      "status": "departed",
       "schedDep": "2026-12-29T07:30",
-      "delayMin": 0,
-      "remark": "準時ON TIME"
+      "delayMin": 13,
+      "remark": "出發DEPARTED",
+      "actDep": "2026-12-29T07:43"
     },
     "2026-12-29|JX847": {
       "date": "2026-12-29",
