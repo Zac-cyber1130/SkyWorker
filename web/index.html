@@ -34,7 +34,7 @@
 
   <title>SkyWorker</title>
   <link rel="manifest" href="manifest.json">
-  <link rel="preload" as="image" href="splash_crew.webp" type="image/webp" fetchpriority="high">
+  <link rel="preload" as="image" href="splash_welcome_aboard.webp" type="image/webp" fetchpriority="high">
   <link rel="preconnect" href="https://firestore.googleapis.com">
   <link rel="preconnect" href="https://identitytoolkit.googleapis.com">
   <style>
@@ -61,11 +61,14 @@
       flex-direction: column;
       align-items: center;
       justify-content: center;
-      gap: 10px;
-      padding: 24px;
+      gap: 12px;
+      padding: 20px;
       background-color: #F7F5F2;
       font-family: -apple-system, BlinkMacSystemFont, "PingFang TC", "Noto Sans TC", sans-serif;
-      transition: opacity 0.3s ease-out;
+      transition: opacity 0.35s ease-out;
+      cursor: pointer;
+      user-select: none;
+      -webkit-user-select: none;
     }
 
     #sky-splash.sky-splash-hidden {
@@ -74,8 +77,9 @@
     }
 
     #sky-splash .sky-splash-stage {
-      width: min(300px, 80vw);
-      aspect-ratio: 440 / 236;
+      width: min(320px, 84vw);
+      max-height: 76vh;
+      aspect-ratio: 320 / 440;
       display: flex;
       align-items: center;
       justify-content: center;
@@ -90,22 +94,16 @@
       -webkit-user-drag: none;
     }
 
-    #sky-splash .sky-title {
-      font-size: 20px;
-      font-weight: 800;
-      letter-spacing: 0.6px;
-      color: #1D2733;
-      margin-top: 2px;
-    }
-
     #sky-splash .sky-loading-row {
       display: inline-flex;
       align-items: center;
       gap: 6px;
-      font-size: 13px;
+      font-size: 12.5px;
       font-weight: 500;
       color: #8A7A66;
-      letter-spacing: 0.3px;
+      letter-spacing: 0.4px;
+      min-height: 18px;
+      transition: opacity 0.25s ease;
     }
 
     #sky-splash .sky-dots {
@@ -115,8 +113,8 @@
     }
 
     #sky-splash .sky-dots span {
-      width: 5px;
-      height: 5px;
+      width: 4.5px;
+      height: 4.5px;
       border-radius: 50%;
       background-color: #A6895B;
       opacity: 0.35;
@@ -144,13 +142,12 @@
   </style>
 </head>
 <body>
-  <div id="sky-splash" aria-label="SkyWorker 載入中">
+  <div id="sky-splash" aria-label="SkyWorker 載入中" role="button" tabindex="0">
     <picture class="sky-splash-stage">
-      <source srcset="splash_crew.webp" type="image/webp">
-      <img src="splash_crew.gif" alt="SkyWorker 機組員起飛準備動畫" width="440" height="236" decoding="sync" fetchpriority="high">
+      <source srcset="splash_welcome_aboard.webp" type="image/webp">
+      <img src="splash_welcome_aboard.gif" alt="SkyWorker Welcome aboard 啟動動畫" width="320" height="440" decoding="sync" fetchpriority="high">
     </picture>
-    <div class="sky-title">SkyWorker</div>
-    <div class="sky-loading-row">
+    <div id="sky-splash-hint" class="sky-loading-row">
       <span>登機準備中</span>
       <span class="sky-dots" aria-hidden="true"><span></span><span></span><span></span></span>
     </div>
@@ -158,27 +155,42 @@
 
   <script>
     // Dismiss instant HTML splash smoothly once Flutter paints its first frame,
-    // while guaranteeing the opening animation plays for at least 1 second.
+    // guaranteeing at least 3.6s so users see the straight climb & "Welcome aboard",
+    // while allowing a tap/click anywhere to enter early once Flutter is ready.
     (function () {
-      var MIN_SPLASH_MS = 1000;
+      var MIN_SPLASH_MS = 3600;
       var animStartMs = Date.now();
       var flutterReady = false;
+      var userRequestedSkip = false;
       var dismissed = false;
       var dismissTimer = null;
 
       function doHideSplash() {
         if (dismissed) return;
         dismissed = true;
+        if (dismissTimer) clearTimeout(dismissTimer);
         var el = document.getElementById('sky-splash');
         if (!el || el.classList.contains('sky-splash-hidden')) return;
         el.classList.add('sky-splash-hidden');
         setTimeout(function () {
           if (el && el.parentNode) el.parentNode.removeChild(el);
-        }, 320);
+        }, 380);
+      }
+
+      function updateHintForReady() {
+        var hint = document.getElementById('sky-splash-hint');
+        if (hint) {
+          hint.textContent = '輕觸畫面提前進入';
+        }
       }
 
       function scheduleHideIfReady() {
         if (!flutterReady || dismissed) return;
+        if (userRequestedSkip) {
+          doHideSplash();
+          return;
+        }
+        updateHintForReady();
         var elapsed = Date.now() - animStartMs;
         var remaining = Math.max(0, MIN_SPLASH_MS - elapsed);
         if (dismissTimer) clearTimeout(dismissTimer);
@@ -187,6 +199,14 @@
         } else {
           dismissTimer = setTimeout(doHideSplash, remaining);
         }
+      }
+
+      var splashEl = document.getElementById('sky-splash');
+      if (splashEl) {
+        splashEl.addEventListener('click', function () {
+          userRequestedSkip = true;
+          scheduleHideIfReady();
+        });
       }
 
       var splashImg = document.querySelector('#sky-splash img');
@@ -203,7 +223,7 @@
       }, { once: true });
 
       // Safety fallback in case the event fires before listener registration.
-      setTimeout(doHideSplash, 8000);
+      setTimeout(doHideSplash, 10000);
 
       // Prevent iOS Safari native left-edge back-swipe from reloading the PWA
       // while leaving top AppBar back-button taps (y <= 96) completely untouched.

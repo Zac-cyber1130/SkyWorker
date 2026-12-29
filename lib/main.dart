@@ -9,6 +9,7 @@ import 'screens/home_shell.dart';
 import 'services/cloud_sync_service.dart';
 import 'state/roster_controller.dart';
 import 'theme/app_theme.dart';
+import 'widgets/sky/sky_launch_splash_overlay.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -42,6 +43,7 @@ Future<void> main() async {
         firestore: firestore,
         auth: auth,
       ),
+      enableNativeLaunchSplash: !kIsWeb,
     ),
   );
 }
@@ -49,11 +51,13 @@ Future<void> main() async {
 class FlightRosterSyncApp extends StatefulWidget {
   final RosterController? controller;
   final CloudSyncService? cloudSyncService;
+  final bool enableNativeLaunchSplash;
 
   const FlightRosterSyncApp({
     super.key,
     this.controller,
     this.cloudSyncService,
+    this.enableNativeLaunchSplash = false,
   });
 
   @override
@@ -88,6 +92,7 @@ class _FlightRosterSyncAppState extends State<FlightRosterSyncApp> {
     return ListenableBuilder(
       listenable: _controller,
       builder: (context, _) {
+        final homeWidget = HomeShell(controller: _controller);
         return MaterialApp(
           title: 'SkyWorker',
           debugShowCheckedModeBanner: false,
@@ -99,7 +104,12 @@ class _FlightRosterSyncAppState extends State<FlightRosterSyncApp> {
               child: child ?? const SizedBox.shrink(),
             );
           },
-          home: HomeShell(controller: _controller),
+          home: widget.enableNativeLaunchSplash
+              ? SkyLaunchSplashOverlay(
+                  isAppLoading: _controller.isLoading,
+                  child: homeWidget,
+                )
+              : homeWidget,
         );
       },
     );
