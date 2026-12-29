@@ -1,3 +1,4 @@
+import 'package:flutter/gestures.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../models/calendar_event.dart';
@@ -439,33 +440,46 @@ class _CalendarScreenState extends State<CalendarScreen> {
       child: Row(
         children: [
           Expanded(
-            child: SingleChildScrollView(
-              scrollDirection: Axis.horizontal,
-              child: Row(
-                children: [
-                  if (!widget.controller.isFamilyMode) ...[
-                    ChoiceChip(
-                      label: const Text('我的班表'),
-                      selected: activeCode == null,
-                      selectedColor: sky.accentSoft,
-                      side: BorderSide(color: sky.borderSubtle),
-                      onSelected: (_) =>
-                          widget.controller.selectCalendarOwner(null),
-                    ),
-                    const SizedBox(width: 8),
+            child: ScrollConfiguration(
+              behavior: ScrollConfiguration.of(context).copyWith(
+                dragDevices: const {
+                  PointerDeviceKind.touch,
+                  PointerDeviceKind.mouse,
+                  PointerDeviceKind.trackpad,
+                },
+                scrollbars: false,
+              ),
+              child: SingleChildScrollView(
+                scrollDirection: Axis.horizontal,
+                physics: const AlwaysScrollableScrollPhysics(
+                  parent: BouncingScrollPhysics(),
+                ),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    if (!widget.controller.isFamilyMode) ...[
+                      _buildOwnerChip(
+                        theme: theme,
+                        sky: sky,
+                        label: '我的班表',
+                        selected: activeCode == null,
+                        onTap: () => widget.controller.selectCalendarOwner(null),
+                      ),
+                      const SizedBox(width: 8),
+                    ],
+                    for (final sub in widget.controller.subscriptions) ...[
+                      _buildOwnerChip(
+                        theme: theme,
+                        sky: sky,
+                        label: sub.ownerName,
+                        selected: activeCode == sub.inviteCode,
+                        onTap: () => widget.controller
+                            .selectCalendarOwner(sub.inviteCode),
+                      ),
+                      const SizedBox(width: 8),
+                    ],
                   ],
-                  for (final sub in widget.controller.subscriptions) ...[
-                    ChoiceChip(
-                      label: Text(sub.ownerName),
-                      selected: activeCode == sub.inviteCode,
-                      selectedColor: sky.accentSoft,
-                      side: BorderSide(color: sky.borderSubtle),
-                      onSelected: (_) => widget.controller
-                          .selectCalendarOwner(sub.inviteCode),
-                    ),
-                    const SizedBox(width: 8),
-                  ],
-                ],
+                ),
               ),
             ),
           ),
@@ -491,6 +505,59 @@ class _CalendarScreenState extends State<CalendarScreen> {
             ),
           ),
         ],
+      ),
+    );
+  }
+
+  Widget _buildOwnerChip({
+    required ThemeData theme,
+    required SkyThemeExtension sky,
+    required String label,
+    required bool selected,
+    required VoidCallback onTap,
+  }) {
+    return Material(
+      color: selected ? sky.accentSoft : sky.surfaceCard,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(10),
+        side: BorderSide(
+          color: selected
+              ? sky.accentBrand.withValues(alpha: 0.35)
+              : sky.borderSubtle,
+        ),
+      ),
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(10),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              if (selected) ...[
+                Icon(
+                  Icons.check_rounded,
+                  size: 16,
+                  color: sky.accentBrand,
+                ),
+                const SizedBox(width: 5),
+              ],
+              Text(
+                label,
+                maxLines: 1,
+                softWrap: false,
+                overflow: TextOverflow.visible,
+                style: theme.textTheme.bodyMedium?.copyWith(
+                  fontSize: 13.5,
+                  fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
+                  color: selected
+                      ? theme.colorScheme.onSurface
+                      : theme.colorScheme.onSurface.withValues(alpha: 0.85),
+                ),
+              ),
+            ],
+          ),
+        ),
       ),
     );
   }
