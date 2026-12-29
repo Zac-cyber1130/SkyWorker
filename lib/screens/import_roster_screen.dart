@@ -70,6 +70,11 @@ class _ImportRosterScreenState extends State<ImportRosterScreen> {
 
   Future<void> _pickScreenshot() async {
     try {
+      if (kIsWeb) {
+        // Drop Flutter focus synchronously (without awaiting, so iOS Safari
+        // preserves the user-gesture activation needed for the file picker).
+        FocusManager.instance.primaryFocus?.unfocus();
+      }
       final picked = await _imagePicker.pickImage(source: ImageSource.gallery);
       if (picked == null) return;
       final bytes = await picked.readAsBytes();
