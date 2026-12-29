@@ -2,10 +2,11 @@ name: Collect TDX Flight Status (Daily Central Cache)
 
 on:
   schedule:
-    # 每日台灣時間 14:30 (UTC 06:30) 與 23:45 (UTC 15:45) 收集當日星宇實際起降與延誤紀錄
+    # 每日台灣時間 14:17 (UTC 06:17) 與 22:13 (UTC 14:13) 收集當日星宇實際起降與延誤紀錄
+    # 改採冷門分鐘避開 GitHub 整點／半點排程尖峰，並將晚班提前至 22:13 避免延遲跨日
     # 全體 100+ 位組員共享同份 GitHub Pages 靜態月檔，零額外 API 耗用
-    - cron: "30 6 * * *"
-    - cron: "45 15 * * *"
+    - cron: "17 6 * * *"
+    - cron: "13 14 * * *"
   workflow_dispatch:
     inputs:
       dry_run:
