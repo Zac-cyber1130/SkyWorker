@@ -34,6 +34,7 @@
 
   <title>SkyWorker</title>
   <link rel="manifest" href="manifest.json">
+  <link rel="preload" as="image" href="splash_crew.webp" type="image/webp" fetchpriority="high">
   <link rel="preconnect" href="https://firestore.googleapis.com">
   <link rel="preconnect" href="https://identitytoolkit.googleapis.com">
   <style>
@@ -60,10 +61,11 @@
       flex-direction: column;
       align-items: center;
       justify-content: center;
-      gap: 14px;
+      gap: 10px;
+      padding: 24px;
       background-color: #F7F5F2;
       font-family: -apple-system, BlinkMacSystemFont, "PingFang TC", "Noto Sans TC", sans-serif;
-      transition: opacity 0.25s ease-out;
+      transition: opacity 0.3s ease-out;
     }
 
     #sky-splash.sky-splash-hidden {
@@ -71,39 +73,87 @@
       pointer-events: none;
     }
 
-    #sky-splash img {
-      width: 84px;
-      height: 84px;
-      border-radius: 22px;
-      box-shadow: 0 8px 24px rgba(24, 34, 48, 0.08);
+    #sky-splash .sky-splash-stage {
+      width: min(300px, 80vw);
+      aspect-ratio: 440 / 236;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    #sky-splash .sky-splash-stage img {
+      width: 100%;
+      height: 100%;
+      object-fit: contain;
+      display: block;
+      user-select: none;
+      -webkit-user-drag: none;
     }
 
     #sky-splash .sky-title {
-      font-size: 18px;
-      font-weight: 700;
-      letter-spacing: 0.4px;
+      font-size: 20px;
+      font-weight: 800;
+      letter-spacing: 0.6px;
       color: #1D2733;
+      margin-top: 2px;
     }
 
-    #sky-splash .sky-spinner {
-      width: 22px;
-      height: 22px;
-      border: 2.5px solid rgba(154, 123, 79, 0.22);
-      border-top-color: #9A7B4F;
+    #sky-splash .sky-loading-row {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 13px;
+      font-weight: 500;
+      color: #8A7A66;
+      letter-spacing: 0.3px;
+    }
+
+    #sky-splash .sky-dots {
+      display: inline-flex;
+      gap: 4px;
+      align-items: center;
+    }
+
+    #sky-splash .sky-dots span {
+      width: 5px;
+      height: 5px;
       border-radius: 50%;
-      animation: sky-spin 0.8s linear infinite;
+      background-color: #A6895B;
+      opacity: 0.35;
+      animation: sky-dot-pulse 1.2s ease-in-out infinite;
     }
 
-    @keyframes sky-spin {
-      to { transform: rotate(360deg); }
+    #sky-splash .sky-dots span:nth-child(2) {
+      animation-delay: 0.2s;
+    }
+
+    #sky-splash .sky-dots span:nth-child(3) {
+      animation-delay: 0.4s;
+    }
+
+    @keyframes sky-dot-pulse {
+      0%, 80%, 100% {
+        opacity: 0.3;
+        transform: scale(0.85);
+      }
+      40% {
+        opacity: 1;
+        transform: scale(1.15);
+      }
     }
   </style>
 </head>
 <body>
   <div id="sky-splash" aria-label="SkyWorker 載入中">
-    <img src="icons/Icon-192.png" alt="SkyWorker">
+    <picture class="sky-splash-stage">
+      <source srcset="splash_crew.webp" type="image/webp">
+      <img src="splash_crew.gif" alt="SkyWorker 機組員起飛準備動畫" width="440" height="236" decoding="sync" fetchpriority="high">
+    </picture>
     <div class="sky-title">SkyWorker</div>
-    <div class="sky-spinner"></div>
+    <div class="sky-loading-row">
+      <span>登機準備中</span>
+      <span class="sky-dots" aria-hidden="true"><span></span><span></span><span></span></span>
+    </div>
   </div>
 
   <script>
