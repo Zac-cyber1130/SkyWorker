@@ -34,7 +34,7 @@
 
   <title>SkyWorker</title>
   <link rel="manifest" href="manifest.json">
-  <link rel="preload" as="image" href="splash_welcome_aboard.webp" type="image/webp" fetchpriority="high">
+  <link rel="preload" as="image" href="splash_welcome_aboard.webp?v=2" type="image/webp" fetchpriority="high">
   <link rel="preconnect" href="https://firestore.googleapis.com">
   <link rel="preconnect" href="https://identitytoolkit.googleapis.com">
   <style>
@@ -69,6 +69,8 @@
       cursor: pointer;
       user-select: none;
       -webkit-user-select: none;
+      -webkit-font-smoothing: antialiased;
+      -moz-osx-font-smoothing: grayscale;
     }
 
     #sky-splash.sky-splash-hidden {
@@ -77,6 +79,7 @@
     }
 
     #sky-splash .sky-splash-stage {
+      position: relative;
       width: min(320px, 84vw);
       max-height: 76vh;
       aspect-ratio: 320 / 440;
@@ -85,6 +88,7 @@
       justify-content: center;
     }
 
+    #sky-splash .sky-splash-stage picture,
     #sky-splash .sky-splash-stage img {
       width: 100%;
       height: 100%;
@@ -92,6 +96,99 @@
       display: block;
       user-select: none;
       -webkit-user-drag: none;
+    }
+
+    /* Crisp Retina vector "Welcome aboard" overlay synced to straight climb */
+    #sky-splash .sky-welcome-overlay {
+      position: absolute;
+      inset: 0;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      pointer-events: none;
+      opacity: 0;
+      transform: translateY(16px);
+    }
+
+    #sky-splash.sky-anim-playing .sky-welcome-overlay {
+      animation: sky-welcome-rise 0.8s cubic-bezier(0.22, 1, 0.36, 1) 1.95s forwards;
+    }
+
+    #sky-splash .sky-welcome-title {
+      font-family: Georgia, "Times New Roman", "Palatino Linotype", serif;
+      font-style: italic;
+      font-weight: 700;
+      font-size: clamp(31px, 8.6vw, 37px);
+      line-height: 1.15;
+      letter-spacing: 0.4px;
+      color: #080A0D;
+      text-rendering: geometricPrecision;
+      white-space: nowrap;
+    }
+
+    #sky-splash .sky-welcome-rule {
+      width: 120px;
+      height: 2px;
+      margin: 12px 0 9px;
+      border-radius: 2px;
+      background: linear-gradient(90deg, rgba(176, 144, 92, 0.15), #B0905C 50%, rgba(176, 144, 92, 0.15));
+      transform: scaleX(0);
+    }
+
+    #sky-splash.sky-anim-playing .sky-welcome-rule {
+      animation: sky-rule-expand 0.7s cubic-bezier(0.22, 1, 0.36, 1) 2.05s forwards;
+    }
+
+    #sky-splash .sky-welcome-brand {
+      font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", "Segoe UI", sans-serif;
+      font-size: 11px;
+      font-weight: 700;
+      letter-spacing: 5.5px;
+      text-indent: 5.5px;
+      color: #5C4E3C;
+    }
+
+    #sky-splash .sky-star {
+      position: absolute;
+      fill: #B0905C;
+      opacity: 0;
+    }
+
+    #sky-splash.sky-anim-playing .sky-star {
+      animation: sky-star-twinkle 1.6s ease-in-out 2.1s infinite;
+    }
+
+    #sky-splash .sky-star-1 { width: 16px; height: 16px; top: 38%; left: 6%; animation-delay: 2.05s; }
+    #sky-splash .sky-star-2 { width: 14px; height: 14px; top: 36%; right: 7%; animation-delay: 2.35s; }
+    #sky-splash .sky-star-3 { width: 11px; height: 11px; top: 57%; left: 14%; animation-delay: 2.55s; }
+    #sky-splash .sky-star-4 { width: 15px; height: 15px; top: 58%; right: 12%; animation-delay: 2.2s; }
+
+    @keyframes sky-welcome-rise {
+      from {
+        opacity: 0;
+        transform: translateY(16px);
+      }
+      to {
+        opacity: 1;
+        transform: translateY(0);
+      }
+    }
+
+    @keyframes sky-rule-expand {
+      from { transform: scaleX(0); }
+      to { transform: scaleX(1); }
+    }
+
+    @keyframes sky-star-twinkle {
+      0%, 100% {
+        opacity: 0.4;
+        transform: scale(0.8);
+      }
+      50% {
+        opacity: 1;
+        transform: scale(1.15);
+      }
     }
 
     #sky-splash .sky-loading-row {
@@ -143,10 +240,21 @@
 </head>
 <body>
   <div id="sky-splash" aria-label="SkyWorker 載入中" role="button" tabindex="0">
-    <picture class="sky-splash-stage">
-      <source srcset="splash_welcome_aboard.webp" type="image/webp">
-      <img src="splash_welcome_aboard.gif" alt="SkyWorker Welcome aboard 啟動動畫" width="320" height="440" decoding="sync" fetchpriority="high">
-    </picture>
+    <div class="sky-splash-stage">
+      <picture>
+        <source srcset="splash_welcome_aboard.webp?v=2" type="image/webp">
+        <img src="splash_welcome_aboard.gif?v=2" alt="SkyWorker 起飛啟動動畫" width="440" height="605" decoding="sync" fetchpriority="high">
+      </picture>
+      <div class="sky-welcome-overlay" aria-hidden="true">
+        <svg class="sky-star sky-star-1" viewBox="0 0 24 24"><path d="M12 1L14.8 9.2L23 12L14.8 14.8L12 23L9.2 14.8L1 12L9.2 9.2Z"/></svg>
+        <svg class="sky-star sky-star-2" viewBox="0 0 24 24"><path d="M12 1L14.8 9.2L23 12L14.8 14.8L12 23L9.2 14.8L1 12L9.2 9.2Z"/></svg>
+        <svg class="sky-star sky-star-3" viewBox="0 0 24 24"><path d="M12 1L14.8 9.2L23 12L14.8 14.8L12 23L9.2 14.8L1 12L9.2 9.2Z"/></svg>
+        <svg class="sky-star sky-star-4" viewBox="0 0 24 24"><path d="M12 1L14.8 9.2L23 12L14.8 14.8L12 23L9.2 14.8L1 12L9.2 9.2Z"/></svg>
+        <div class="sky-welcome-title">Welcome aboard</div>
+        <div class="sky-welcome-rule"></div>
+        <div class="sky-welcome-brand">SKYWORKER</div>
+      </div>
+    </div>
     <div id="sky-splash-hint" class="sky-loading-row">
       <span>登機準備中</span>
       <span class="sky-dots" aria-hidden="true"><span></span><span></span><span></span></span>
@@ -155,8 +263,8 @@
 
   <script>
     // Dismiss instant HTML splash smoothly once Flutter paints its first frame,
-    // guaranteeing at least 3.6s so users see the straight climb & "Welcome aboard",
-    // while allowing a tap/click anywhere to enter early once Flutter is ready.
+    // guaranteeing at least 3.6s so users see the straight climb & razor-sharp
+    // Retina vector "Welcome aboard", while allowing a tap/click to enter early.
     (function () {
       var MIN_SPLASH_MS = 3600;
       var animStartMs = Date.now();
@@ -164,6 +272,15 @@
       var userRequestedSkip = false;
       var dismissed = false;
       var dismissTimer = null;
+
+      function startVectorRevealClock() {
+        animStartMs = Date.now();
+        var el = document.getElementById('sky-splash');
+        if (el && !el.classList.contains('sky-anim-playing')) {
+          el.classList.add('sky-anim-playing');
+        }
+        scheduleHideIfReady();
+      }
 
       function doHideSplash() {
         if (dismissed) return;
@@ -211,10 +328,10 @@
 
       var splashImg = document.querySelector('#sky-splash img');
       if (splashImg && !splashImg.complete) {
-        splashImg.addEventListener('load', function () {
-          animStartMs = Date.now();
-          scheduleHideIfReady();
-        }, { once: true });
+        splashImg.addEventListener('load', startVectorRevealClock, { once: true });
+        splashImg.addEventListener('error', startVectorRevealClock, { once: true });
+      } else {
+        startVectorRevealClock();
       }
 
       window.addEventListener('flutter-first-frame', function () {

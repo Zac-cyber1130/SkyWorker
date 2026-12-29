@@ -20,9 +20,14 @@ void main() {
         expect(find.byKey(const Key('sky_native_launch_splash')), findsOneWidget);
         expect(find.text('輕觸畫面提前進入'), findsOneWidget);
 
-        // Still visible at 3.0s (before 3.6s minimum).
+        // Still visible at 3.0s (before 3.6s minimum) with razor-sharp vector Welcome aboard text.
         await tester.pump(const Duration(milliseconds: 3000));
         expect(find.byKey(const Key('sky_native_launch_splash')), findsOneWidget);
+        final welcomeText = tester.widget<Text>(
+          find.byKey(const Key('sky_welcome_aboard_text')),
+        );
+        expect(welcomeText.data, equals('Welcome aboard'));
+        expect(welcomeText.style?.color, equals(const Color(0xFF080A0D)));
 
         // Reaches 3.6s -> starts fade out -> unmounts cleanly after 350ms fade.
         await tester.pump(const Duration(milliseconds: 650));
