@@ -17,6 +17,11 @@ on:
         required: false
         default: false
         type: boolean
+      force_aerodatabox:
+        description: "強制呼叫 AeroDataBox 補抓今日＋明日機型（略過晚班時段節流）"
+        required: false
+        default: false
+        type: boolean
 
 permissions:
   contents: write
@@ -49,10 +54,14 @@ jobs:
           TDX_CLIENT_ID: ${{ secrets.TDX_CLIENT_ID }}
           TDX_CLIENT_SECRET: ${{ secrets.TDX_CLIENT_SECRET }}
           AIRLABS_API_KEY: ${{ secrets.AIRLABS_API_KEY }}
+          AERODATABOX_RAPIDAPI_KEY: ${{ secrets.AERODATABOX_RAPIDAPI_KEY }}
         run: |
           ARGS=()
           if [ "${{ inputs.dry_run }}" = "true" ]; then
             ARGS+=(--dry-run)
+          fi
+          if [ "${{ inputs.force_aerodatabox }}" = "true" ]; then
+            ARGS+=(--force-aerodatabox)
           fi
           python3 scripts/collect_tdx_flight_status.py "${ARGS[@]}"
           if [ -f tdx_status_summary.md ]; then

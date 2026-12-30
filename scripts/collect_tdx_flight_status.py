@@ -467,68 +467,174 @@ def _fetch_airlabs_json(
     return []
 
 
-def fetch_airlabs_aircraft_assignments(
+def fetch_airlabs_live_aircraft(
     api_key: str,
     today_tw: str,
-    airports: tuple[str, ...] = DEFAULT_AIRPORTS,
-) -> tuple[dict[tuple[str, str], str], dict[str, str]]:
-    """Fetches real assigned Starlux aircraft types from AirLabs /schedules
-    (TPE/RMQ dep & arr) and /flights (live airborne radar).
-
-    Returns:
-      - `by_date_code`: `{(YYYY-MM-DD, JXxxx): "A350-900"}` from /schedules
-      - `live_by_code`: `{JXxxx: "A350-900"}` from /flights (airborne right now)
+) -> dict[str, str]:
+    """Fetches real assigned Starlux aircraft types from AirLabs /flights
+    (live airborne radar, 1 API call per run, 100% aircraft coverage for airborne
+    JX flights). Free-tier /schedules omits aircraft_icao so we skip it to save quota.
     """
-    by_date_code: dict[tuple[str, str], str] = {}
     live_by_code: dict[str, str] = {}
+    try:
+        items = _fetch_airlabs_json("flights", api_key, {})
+        for item in items:
+            if str(item.get("airline_iata") or "").strip().upper() != STARLUX_IATA:
+                continue
+            cs = str(item.get("cs_airline_iata") or "").strip().upper()
+            if cs and cs != STARLUX_IATA:
+                continue
+            raw_flt = str(item.get("flight_iata") or item.get("flight_number") or "").strip()
+            code = normalize_starlux_code(STARLUX_IATA, raw_flt)
+            if not code:
+                continue
+            aircraft = normalize_aircraft(
+                str(item.get("aircraft_icao") or item.get("model") or ""),
+                airline_iata=STARLUX_IATA,
+            )
+            if aircraft:
+                live_by_code[code] = aircraft
+        print(
+            f"  [AirLabs] /flights live -> {len(items)} rows, {len(live_by_code)} with valid JX aircraft",
+            flush=True,
+        )
+    except Exception as e:
+        print(f"  [warn] AirLabs /flights failed: {e}", file=sys.stderr, flush=True)
+    return live_by_code
 
-    queries: list[tuple[str, dict[str, str], str]] = []
-    for ap in airports:
-        queries.append(("schedules", {"dep_iata": ap}, f"schedules dep={ap}"))
-        queries.append(("schedules", {"arr_iata": ap}, f"schedules arr={ap}"))
-    queries.append(("flights", {}, "flights live"))
 
-    for endpoint, params, label in queries:
+def fetch_aerodatabox_aircraft_for_date(
+    rapidapi_key: str,
+    target_date: dt.date,
+    hub: str = "TPE",
+    timeout: int = 30,
+) -> list[dict[str, Any]]:
+    """Fetches full 24h TPE Starlux departures + arrivals from AeroDataBox
+    (2 x 12h windows = 2 API calls/day = ~60 / 200 free req/mo) to lock in
+    accurate D+1 (next-day) assigned aircraft types before departure.
+    """
+    headers = {
+        "X-RapidAPI-Key": rapidapi_key,
+        "X-RapidAPI-Host": "aerodatabox.p.rapidapi.com",
+        "Accept": "application/json",
+        "User-Agent": "SkyWorker-TDX-Collector/1.0",
+    }
+    date_str = target_date.isoformat()
+    windows = [
+        (f"{date_str}T00:00", f"{date_str}T11:59"),
+        (f"{date_str}T12:00", f"{date_str}T23:59"),
+    ]
+    by_key: dict[tuple[str, str], dict[str, Any]] = {}
+
+    for w_start, w_end in windows:
+        params = urllib.parse.urlencode(
+            {
+                "withLeg": "true",
+                "direction": "Both",
+                "withCancelled": "false",
+                "withCodeshared": "false",
+                "withCargo": "false",
+                "withPrivate": "false",
+            }
+        )
+        url = (
+            f"https://aerodatabox.p.rapidapi.com/flights/airports/iata/"
+            f"{hub}/{w_start}/{w_end}?{params}"
+        )
         try:
-            items = _fetch_airlabs_json(endpoint, api_key, params)
-            matched = 0
-            for item in items:
-                if str(item.get("airline_iata") or "").strip().upper() != STARLUX_IATA:
+            req = urllib.request.Request(url, headers=headers, method="GET")
+            with urllib.request.urlopen(req, timeout=timeout) as resp:
+                raw = resp.read()
+                if resp.headers.get("Content-Encoding", "").lower() == "gzip":
+                    raw = gzip.decompress(raw)
+                payload = json.loads(raw.decode("utf-8"))
+        except urllib.error.HTTPError as e:
+            body = e.read().decode("utf-8", errors="ignore")[:200]
+            print(
+                f"  [warn] AeroDataBox {hub} ({w_start}) HTTP {e.code}: {body}",
+                file=sys.stderr,
+                flush=True,
+            )
+            continue
+        except Exception as e:
+            print(
+                f"  [warn] AeroDataBox {hub} ({w_start}) failed: {e}",
+                file=sys.stderr,
+                flush=True,
+            )
+            continue
+
+        if not isinstance(payload, dict):
+            continue
+
+        for direction_key in ("departures", "arrivals"):
+            for item in payload.get(direction_key) or []:
+                if not isinstance(item, dict):
                     continue
-                cs = str(item.get("cs_airline_iata") or "").strip().upper()
-                if cs and cs != STARLUX_IATA:
+                if item.get("codeshareStatus") == "IsCodeshared":
                     continue
-                raw_flt = str(item.get("flight_iata") or item.get("flight_number") or "").strip()
-                code = normalize_starlux_code(STARLUX_IATA, raw_flt)
+                airline = item.get("airline") or {}
+                if str(airline.get("iata") or "").strip().upper() != STARLUX_IATA:
+                    continue
+                code = normalize_starlux_code(
+                    STARLUX_IATA, str(item.get("number") or "")
+                )
                 if not code:
                     continue
                 aircraft = normalize_aircraft(
-                    str(item.get("aircraft_icao") or item.get("model") or ""),
+                    str((item.get("aircraft") or {}).get("model") or ""),
                     airline_iata=STARLUX_IATA,
                 )
                 if not aircraft:
                     continue
-                matched += 1
-                if endpoint == "flights":
-                    live_by_code[code] = aircraft
-                    by_date_code.setdefault((today_tw, code), aircraft)
-                else:
-                    is_arr = "arr_iata" in params
-                    raw_time = str(
-                        item.get("arr_time") if is_arr else item.get("dep_time")
-                    ) or str(item.get("dep_time") or item.get("arr_time") or "")
-                    fdate = raw_time.strip()[:10]
-                    if not re.match(r"^\d{4}-\d{2}-\d{2}$", fdate):
-                        fdate = today_tw
-                    by_date_code[(fdate, code)] = aircraft
-            print(
-                f"  [AirLabs] {label} -> {len(items)} rows, {matched} with valid JX aircraft",
-                flush=True,
-            )
-        except Exception as e:
-            print(f"  [warn] AirLabs {label} failed: {e}", file=sys.stderr, flush=True)
 
-    return by_date_code, live_by_code
+                dep = item.get("departure") or {}
+                arr = item.get("arrival") or {}
+                dep_iata = str((dep.get("airport") or {}).get("iata") or "").strip().upper()
+                arr_iata = str((arr.get("airport") or {}).get("iata") or "").strip().upper()
+                if direction_key == "departures" and not dep_iata:
+                    dep_iata = hub
+                if direction_key == "arrivals" and not arr_iata:
+                    arr_iata = hub
+
+                rec = by_key.get((date_str, code)) or {
+                    "date": date_str,
+                    "code": code,
+                    "origin": dep_iata,
+                    "destination": arr_iata,
+                    "status": "scheduled",
+                }
+                rec["aircraft"] = aircraft
+                if dep_iata and not rec.get("origin"):
+                    rec["origin"] = dep_iata
+                if arr_iata and not rec.get("destination"):
+                    rec["destination"] = arr_iata
+                by_key[(date_str, code)] = rec
+
+    print(
+        f"  [AeroDataBox] {hub} {date_str} -> {len(by_key)} JX flights with valid aircraft",
+        flush=True,
+    )
+    return list(by_key.values())
+
+
+def _count_existing_aircraft_for_date(output_dir: pathlib.Path, date_str: str) -> int:
+    month_file = output_dir / f"{date_str[:7]}.json"
+    if not month_file.exists():
+        return 0
+    try:
+        doc = json.loads(month_file.read_text(encoding="utf-8"))
+        flights = doc.get("flights")
+        if not isinstance(flights, dict):
+            return 0
+        prefix = f"{date_str}|"
+        return sum(
+            1
+            for k, v in flights.items()
+            if k.startswith(prefix) and isinstance(v, dict) and str(v.get("aircraft") or "").strip()
+        )
+    except Exception:
+        return 0
 
 
 def main() -> int:
@@ -538,6 +644,11 @@ def main() -> int:
     parser.add_argument("--output-dir", type=pathlib.Path, default=DEFAULT_OUTPUT_DIR)
     parser.add_argument("--summary-path", type=pathlib.Path, default=DEFAULT_SUMMARY_PATH)
     parser.add_argument("--dry-run", action="store_true")
+    parser.add_argument(
+        "--force-aerodatabox",
+        action="store_true",
+        help="Force AeroDataBox aircraft lookup for today & tomorrow regardless of hour/cache",
+    )
     args = parser.parse_args()
 
     client_id = os.environ.get("TDX_CLIENT_ID", "").strip()
@@ -582,28 +693,67 @@ def main() -> int:
     now_iso = now_utc.strftime("%Y-%m-%dT%H:%M:%SZ")
     now_tw_dt = now_utc + dt.timedelta(hours=8)
     now_tw = now_tw_dt.strftime("%Y-%m-%d %H:%M (UTC+8)")
-    today_tw = now_tw_dt.strftime("%Y-%m-%d")
+    today_tw_date = now_tw_dt.date()
+    today_tw = today_tw_date.isoformat()
+    tomorrow_tw_date = today_tw_date + dt.timedelta(days=1)
+    tomorrow_tw = tomorrow_tw_date.isoformat()
 
-    # Enrich TDX records with real assigned aircraft types from AirLabs
-    # (/schedules + live /flights) since TPE TDX FIDS omits AircraftType.
+    # 1. AeroDataBox D+1 (tomorrow) aircraft assignment lookup
+    #    Smart 1x/day quota guard: runs at most once per day (evening >= 20:00
+    #    TW time when next-day equipment is locked, or when --force-aerodatabox
+    #    is passed), using only 2 calls/day (~60 / 200 free req/mo).
+    adb_key = os.environ.get("AERODATABOX_RAPIDAPI_KEY", "").strip()
+    adb_aircraft_count = 0
+    adb_note = "未設定 `AERODATABOX_RAPIDAPI_KEY`（略過）"
+    if adb_key:
+        adb_targets: list[dt.date] = []
+        existing_tomorrow = _count_existing_aircraft_for_date(args.output_dir, tomorrow_tw)
+        if args.force_aerodatabox or (now_tw_dt.hour >= 20 and existing_tomorrow < 10):
+            adb_targets.append(tomorrow_tw_date)
+        if args.force_aerodatabox:
+            existing_today = _count_existing_aircraft_for_date(args.output_dir, today_tw)
+            if existing_today < 20:
+                adb_targets.insert(0, today_tw_date)
+
+        if adb_targets:
+            adb_records: list[dict[str, Any]] = []
+            for d in adb_targets:
+                adb_records.extend(fetch_aerodatabox_aircraft_for_date(adb_key, d))
+            adb_aircraft_map = {
+                (r["date"], r["code"]): r["aircraft"]
+                for r in adb_records
+                if r.get("aircraft")
+            }
+            existing_tdx_keys = {(r["date"], r["code"]) for r in all_records}
+            for rec in all_records:
+                ac = adb_aircraft_map.get((rec["date"], rec["code"]))
+                if ac:
+                    rec["aircraft"] = ac
+                    adb_aircraft_count += 1
+            for r in adb_records:
+                if (r["date"], r["code"]) not in existing_tdx_keys:
+                    all_records.append(r)
+                    adb_aircraft_count += 1
+            dates_label = ", ".join(d.isoformat() for d in adb_targets)
+            adb_note = f"已補齊 {adb_aircraft_count} 筆（{dates_label}）"
+        else:
+            adb_note = f"今日已達節流條件（明日已有 {existing_tomorrow} 筆或非晚班時段，節省免費額度）"
+
+    # 2. AirLabs live /flights radar (1 API call/run) catches real-time
+    #    same-day aircraft swaps for currently airborne JX flights.
     airlabs_key = os.environ.get("AIRLABS_API_KEY", "").strip()
     airlabs_enriched = 0
     if airlabs_key:
-        by_date_code, live_by_code = fetch_airlabs_aircraft_assignments(
-            airlabs_key,
-            today_tw=today_tw,
-        )
+        live_by_code = fetch_airlabs_live_aircraft(airlabs_key, today_tw=today_tw)
         for rec in all_records:
-            if rec.get("aircraft"):
+            if rec["date"] != today_tw:
                 continue
-            ac = by_date_code.get((rec["date"], rec["code"]))
-            if not ac and rec["date"] == today_tw:
-                ac = live_by_code.get(rec["code"])
+            ac = live_by_code.get(rec["code"])
             if ac:
                 rec["aircraft"] = ac
                 airlabs_enriched += 1
         print(
-            f"  [AirLabs] Enriched {airlabs_enriched} TDX records with valid JX aircraft types.",
+            f"  [AirLabs] Enriched {airlabs_enriched} live today TDX records with valid JX aircraft.",
             flush=True,
         )
 
@@ -619,9 +769,10 @@ def main() -> int:
         "",
         f"- **同步時間**：`{now_tw}`（UTC `{now_iso}`）",
         f"- **本次抓回航班筆數**：{len(all_records)} 筆（TPE / RMQ）",
-        f"- **AirLabs 實際派飛機型補齊**：{airlabs_enriched} 筆"
+        f"- **AeroDataBox D+1 派飛機型**：{adb_note}",
+        f"- **AirLabs 即時雷達機型補齊**：{airlabs_enriched} 筆"
         if airlabs_key
-        else "- **AirLabs 機型補齊**：未設定 `AIRLABS_API_KEY`（略過）",
+        else "- **AirLabs 即時雷達機型**：未設定 `AIRLABS_API_KEY`（略過）",
         "",
     ]
 
