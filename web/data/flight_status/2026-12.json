@@ -1,7 +1,7 @@
 {
   "month": "2026-12",
   "source": "TDX (MOTC Taiwan)",
-  "updatedAt": "2026-12-30T20:44:03Z",
+  "updatedAt": "2026-12-30T22:30:58Z",
   "flights": {
     "2026-12-26|JX001": {
       "date": "2026-12-26",
@@ -5206,11 +5206,12 @@
       "code": "JX001",
       "origin": "LAX",
       "destination": "TPE",
-      "status": "delayed",
+      "status": "arrived",
       "schedArr": "2026-12-31T05:30",
-      "delayMin": 0,
-      "remark": "準時ON TIME",
-      "aircraft": "A350-1000"
+      "delayMin": 21,
+      "remark": "已到ARRIVED",
+      "aircraft": "A350-1000",
+      "actArr": "2026-12-31T05:51"
     },
     "2026-12-31|JX002": {
       "date": "2026-12-31",
@@ -5263,11 +5264,12 @@
       "code": "JX025",
       "origin": "PHX",
       "destination": "TPE",
-      "status": "scheduled",
+      "status": "arrived",
       "schedArr": "2026-12-31T04:55",
-      "delayMin": 0,
-      "remark": "準時ON TIME",
-      "aircraft": "A350-900"
+      "delayMin": -6,
+      "remark": "已到ARRIVED",
+      "aircraft": "A350-900",
+      "actArr": "2026-12-31T04:49"
     },
     "2026-12-31|JX026": {
       "date": "2026-12-31",
@@ -5456,7 +5458,7 @@
       "destination": "TAK",
       "status": "scheduled",
       "schedDep": "2026-12-31T08:50",
-      "remark": "準時"
+      "remark": "報到"
     },
     "2026-12-31|JX301": {
       "date": "2026-12-31",
@@ -5492,7 +5494,7 @@
       "destination": "UKB",
       "status": "scheduled",
       "schedDep": "2026-12-31T09:00",
-      "remark": "準時"
+      "remark": "報到"
     },
     "2026-12-31|JX307": {
       "date": "2026-12-31",
@@ -5510,7 +5512,7 @@
       "destination": "PUS",
       "status": "scheduled",
       "schedDep": "2026-12-31T08:00",
-      "remark": "準時"
+      "remark": "報到"
     },
     "2026-12-31|JX311": {
       "date": "2026-12-31",
@@ -5600,7 +5602,7 @@
       "destination": "NGO",
       "status": "scheduled",
       "schedDep": "2026-12-31T07:05",
-      "remark": "準時"
+      "remark": "檢查"
     },
     "2026-12-31|JX321": {
       "date": "2026-12-31",
