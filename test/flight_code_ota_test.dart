@@ -187,7 +187,7 @@ void main() {
     });
 
     test(
-        'refreshDayEventsFromRemote updates selected day event times and aircraft from OTA + monthly flight_status',
+        'refreshMonthEventsFromRemote updates all flight events across the month from OTA + monthly flight_status',
         () async {
       final db = LocalDatabase(customDbPath: inMemoryDatabasePath);
       addTearDown(() async => db.close());
@@ -231,6 +231,14 @@ void main() {
                 'origin': 'TPE',
                 'destination': 'OKA',
                 'status': 'scheduled',
+                'aircraft': 'A350-900',
+              },
+              '2026-12-31|JX870': {
+                'date': '2026-12-31',
+                'code': 'JX870',
+                'origin': 'TPE',
+                'destination': 'OKA',
+                'status': 'scheduled',
                 'aircraft': 'A330-900neo',
               },
             },
@@ -249,37 +257,42 @@ void main() {
         flightCodeOtaService: otaService,
       );
       await controller.initialize();
-      await controller.saveCalendarEvent(
-        const CalendarEvent(
-          dateKey: '2026-12-30',
-          code: 'JX870',
-          airline: '星宇航空',
-          title: '星宇航空 JX 870 (TPE → OKA)',
-          origin: 'TPE',
-          originTerminal: '1',
-          destination: 'OKA',
-          destinationTerminal: 'I',
-          startTime: '11:40',
-          endTime: '14:15',
-          duration: '1小時35分鐘',
-          notes: '機型：A321neo｜臺北市飛往沖繩（去程）',
-        ),
-      );
+      for (final dateKey in ['2026-12-30', '2026-12-31']) {
+        await controller.saveCalendarEvent(
+          CalendarEvent(
+            dateKey: dateKey,
+            code: 'JX870',
+            airline: '星宇航空',
+            title: '星宇航空 JX 870 (TPE → OKA)',
+            origin: 'TPE',
+            originTerminal: '1',
+            destination: 'OKA',
+            destinationTerminal: 'I',
+            startTime: '11:40',
+            endTime: '14:15',
+            duration: '1小時35分鐘',
+            notes: '機型：A321neo｜臺北市飛往沖繩（去程）',
+          ),
+        );
+      }
 
-      final result = await controller.refreshDayEventsFromRemote(
-        DateTime(2026, 12, 30),
+      final result = await controller.refreshMonthEventsFromRemote(
+        DateTime(2026, 12, 1),
         statusHttpClient: mockStatusClient,
       );
 
       expect(result.success, isTrue);
-      expect(result.updatedEvents, 1);
-      expect(result.message, contains('已更新 1 筆行程資料'));
+      expect(result.updatedEvents, 2);
+      expect(result.message, contains('已更新 12 月 2 筆行程資料'));
 
-      final updated = controller.eventsForDate(DateTime(2026, 12, 30)).first;
-      expect(updated.startTime, '11:45');
-      expect(updated.endTime, '14:20');
-      expect(updated.notes, contains('機型：A330-900neo'));
-      expect(updated.notes, contains('臺北市飛往沖繩（去程）'));
+      final dec30 = controller.eventsForDate(DateTime(2026, 12, 30)).first;
+      expect(dec30.startTime, '11:45');
+      expect(dec30.endTime, '14:20');
+      expect(dec30.notes, contains('機型：A350-900'));
+
+      final dec31 = controller.eventsForDate(DateTime(2026, 12, 31)).first;
+      expect(dec31.startTime, '11:45');
+      expect(dec31.notes, contains('機型：A330-900neo'));
 
       controller.dispose();
     });

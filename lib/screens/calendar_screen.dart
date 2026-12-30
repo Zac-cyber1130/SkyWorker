@@ -43,7 +43,7 @@ class _CalendarScreenState extends State<CalendarScreen> {
     setState(() => _isRefreshingDayData = true);
     try {
       final result =
-          await widget.controller.refreshDayEventsFromRemote(_selectedDate);
+          await widget.controller.refreshMonthEventsFromRemote(_focusedMonth);
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(content: Text(result.message)),

@@ -1266,11 +1266,12 @@ class RosterController extends ChangeNotifier {
   }
 
   /// Manually pulls the latest remote `flight_codes.json` (bypassing the 24h
-  /// throttle) and the monthly `flight_status/YYYY-MM.json`, then refreshes
-  /// flight events on [date] (times, terminals, duration, title, aircraft/notes).
+  /// throttle) and the monthly `flight_status/YYYY-MM.json`, then refreshes ALL
+  /// flight events in [monthDate]'s calendar month (times, terminals, duration,
+  /// title, and actual assigned aircraft/notes).
   Future<({int updatedEvents, bool success, String message})>
-      refreshDayEventsFromRemote(
-    DateTime date, {
+      refreshMonthEventsFromRemote(
+    DateTime monthDate, {
     http.Client? statusHttpClient,
     String statusBaseUrl = FlightStatusService.defaultBaseUrl,
   }) async {
@@ -1280,8 +1281,8 @@ class RosterController extends ChangeNotifier {
     }
 
     final statusMap = await FlightStatusService.fetchMonthlyStatus(
-      year: date.year,
-      month: date.month,
+      year: monthDate.year,
+      month: monthDate.month,
       baseUrl: statusBaseUrl,
       httpClient: statusHttpClient,
       bypassCache: true,
@@ -1290,18 +1291,20 @@ class RosterController extends ChangeNotifier {
       return (updatedEvents: 0, success: false, message: '頁面已關閉');
     }
 
-    final dateKey = CalendarEvent.formatDateKey(date);
-    final dayEvents = eventsForDate(date);
+    final ymPrefix =
+        '${monthDate.year.toString().padLeft(4, '0')}-${monthDate.month.toString().padLeft(2, '0')}-';
+    final monthEvents =
+        _events.where((ev) => ev.dateKey.startsWith(ymPrefix)).toList();
     final codeMap = flightCodeMap;
     final aliasCodeMap = <String, FlightCode>{
       for (final fc in _flightCodes)
         FlightStatusService.normalizeFlightAlias(fc.normalizedCode): fc,
     };
 
-    var dayFlightCount = 0;
+    var monthFlightCount = 0;
     var updatedCount = 0;
 
-    for (final ev in dayEvents) {
+    for (final ev in monthEvents) {
       final codeUpper = ev.code.trim().toUpperCase();
       if (ev.id == null ||
           ev.isOffDay ||
@@ -1312,10 +1315,10 @@ class RosterController extends ChangeNotifier {
 
       final alias = FlightStatusService.normalizeFlightAlias(codeUpper);
       final fc = codeMap[codeUpper] ?? aliasCodeMap[alias];
-      final statusRec = statusMap['$dateKey|$alias'];
+      final statusRec = statusMap['${ev.dateKey}|$alias'];
       if (fc == null && statusRec == null) continue;
 
-      dayFlightCount++;
+      monthFlightCount++;
 
       var nextNotes =
           (fc != null && fc.notes.trim().isNotEmpty) ? fc.notes : ev.notes;
@@ -1374,6 +1377,7 @@ class RosterController extends ChangeNotifier {
     final verTag = _otaFlightCodesVersion > 0
         ? '（代碼庫 v$_otaFlightCodesVersion）'
         : '';
+    final monthLabel = '${monthDate.month} 月';
 
     if (otaResult.status == OtaSyncStatus.failed &&
         statusMap.isEmpty &&
@@ -1389,22 +1393,36 @@ class RosterController extends ChangeNotifier {
       return (
         updatedEvents: updatedCount,
         success: true,
-        message: '已更新 $updatedCount 筆行程資料$verTag',
+        message: '已更新 $monthLabel $updatedCount 筆行程資料$verTag',
       );
     }
 
-    if (dayFlightCount == 0) {
+    if (monthFlightCount == 0) {
       return (
         updatedEvents: 0,
         success: true,
-        message: '已同步最新代碼庫$verTag，本日無航班行程可更新',
+        message: '已同步最新代碼庫$verTag，$monthLabel無航班行程可更新',
       );
     }
 
     return (
       updatedEvents: 0,
       success: true,
-      message: '本日 $dayFlightCount 筆行程已是最新資料$verTag',
+      message: '$monthLabel $monthFlightCount 筆行程已是最新資料$verTag',
+    );
+  }
+
+  /// Convenience alias delegating to [refreshMonthEventsFromRemote].
+  Future<({int updatedEvents, bool success, String message})>
+      refreshDayEventsFromRemote(
+    DateTime date, {
+    http.Client? statusHttpClient,
+    String statusBaseUrl = FlightStatusService.defaultBaseUrl,
+  }) {
+    return refreshMonthEventsFromRemote(
+      date,
+      statusHttpClient: statusHttpClient,
+      statusBaseUrl: statusBaseUrl,
     );
   }
 
