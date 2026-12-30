@@ -35,13 +35,31 @@ STARLUX_IATA = "JX"
 
 AIRCRAFT_MAP = {
     "A359": "A350-900",
-    "A35K": "A350-1000",
-    "A339": "A330-900neo",
-    "A21N": "A321neo",
+    "A350-900": "A350-900",
+    "A350-941": "A350-900",
     "359": "A350-900",
+    "A35K": "A350-1000",
+    "A350-1000": "A350-1000",
+    "A350-1041": "A350-1000",
     "351": "A350-1000",
+    "A339": "A330-900neo",
+    "A330-900": "A330-900neo",
+    "A330-900NEO": "A330-900neo",
+    "A330-941": "A330-900neo",
     "339": "A330-900neo",
+    "A21N": "A321neo",
+    "A321NEO": "A321neo",
+    "A321-252NX": "A321neo",
     "32Q": "A321neo",
+}
+
+# Starlux (JX) operating fleet allowlist — rejects bogus upstream API values
+# such as "AT76" (ATR 72-600) that Starlux does not operate.
+STARLUX_VALID_FLEET = {
+    "A321neo",
+    "A330-900neo",
+    "A350-900",
+    "A350-1000",
 }
 
 
@@ -58,11 +76,14 @@ def normalize_starlux_code(airline_id: str, raw_number: str) -> str:
     return f"{airline}{padded}"
 
 
-def normalize_aircraft(raw: str) -> str:
-    cleaned = (raw or "").strip().upper()
+def normalize_aircraft(raw: str, airline_iata: str = STARLUX_IATA) -> str:
+    cleaned = re.sub(r"^(Airbus|Boeing)\s+", "", (raw or "").strip(), flags=re.IGNORECASE).strip().upper()
     if not cleaned:
         return ""
-    return AIRCRAFT_MAP.get(cleaned, cleaned)
+    mapped = AIRCRAFT_MAP.get(cleaned, cleaned)
+    if airline_iata.strip().upper() == STARLUX_IATA and mapped not in STARLUX_VALID_FLEET:
+        return ""
+    return mapped
 
 
 def parse_tdx_datetime(raw: str) -> dt.datetime | None:
@@ -408,6 +429,108 @@ def render_changed_flights_table(
     return lines
 
 
+def _fetch_airlabs_json(
+    endpoint: str,
+    api_key: str,
+    extra_params: dict[str, str],
+    timeout: int = 25,
+) -> list[dict[str, Any]]:
+    params = urllib.parse.urlencode(
+        {
+            "airline_iata": STARLUX_IATA,
+            "api_key": api_key,
+            **extra_params,
+        }
+    )
+    url = f"https://airlabs.co/api/v9/{endpoint}?{params}"
+    req = urllib.request.Request(
+        url,
+        headers={
+            "Accept": "application/json",
+            "Accept-Encoding": "gzip",
+            "User-Agent": "SkyWorker-TDX-Collector/1.0",
+        },
+        method="GET",
+    )
+    with urllib.request.urlopen(req, timeout=timeout) as resp:
+        raw = resp.read()
+        if resp.headers.get("Content-Encoding", "").lower() == "gzip":
+            raw = gzip.decompress(raw)
+        data = json.loads(raw.decode("utf-8"))
+    if isinstance(data, dict) and data.get("error"):
+        err_msg = data["error"].get("message") or str(data["error"])
+        print(f"  [warn] AirLabs /{endpoint} ({extra_params}) error: {err_msg}", file=sys.stderr, flush=True)
+        return []
+    resp_list = data.get("response") if isinstance(data, dict) else []
+    if isinstance(resp_list, list):
+        return [x for x in resp_list if isinstance(x, dict)]
+    return []
+
+
+def fetch_airlabs_aircraft_assignments(
+    api_key: str,
+    today_tw: str,
+    airports: tuple[str, ...] = DEFAULT_AIRPORTS,
+) -> tuple[dict[tuple[str, str], str], dict[str, str]]:
+    """Fetches real assigned Starlux aircraft types from AirLabs /schedules
+    (TPE/RMQ dep & arr) and /flights (live airborne radar).
+
+    Returns:
+      - `by_date_code`: `{(YYYY-MM-DD, JXxxx): "A350-900"}` from /schedules
+      - `live_by_code`: `{JXxxx: "A350-900"}` from /flights (airborne right now)
+    """
+    by_date_code: dict[tuple[str, str], str] = {}
+    live_by_code: dict[str, str] = {}
+
+    queries: list[tuple[str, dict[str, str], str]] = []
+    for ap in airports:
+        queries.append(("schedules", {"dep_iata": ap}, f"schedules dep={ap}"))
+        queries.append(("schedules", {"arr_iata": ap}, f"schedules arr={ap}"))
+    queries.append(("flights", {}, "flights live"))
+
+    for endpoint, params, label in queries:
+        try:
+            items = _fetch_airlabs_json(endpoint, api_key, params)
+            matched = 0
+            for item in items:
+                if str(item.get("airline_iata") or "").strip().upper() != STARLUX_IATA:
+                    continue
+                cs = str(item.get("cs_airline_iata") or "").strip().upper()
+                if cs and cs != STARLUX_IATA:
+                    continue
+                raw_flt = str(item.get("flight_iata") or item.get("flight_number") or "").strip()
+                code = normalize_starlux_code(STARLUX_IATA, raw_flt)
+                if not code:
+                    continue
+                aircraft = normalize_aircraft(
+                    str(item.get("aircraft_icao") or item.get("model") or ""),
+                    airline_iata=STARLUX_IATA,
+                )
+                if not aircraft:
+                    continue
+                matched += 1
+                if endpoint == "flights":
+                    live_by_code[code] = aircraft
+                    by_date_code.setdefault((today_tw, code), aircraft)
+                else:
+                    is_arr = "arr_iata" in params
+                    raw_time = str(
+                        item.get("arr_time") if is_arr else item.get("dep_time")
+                    ) or str(item.get("dep_time") or item.get("arr_time") or "")
+                    fdate = raw_time.strip()[:10]
+                    if not re.match(r"^\d{4}-\d{2}-\d{2}$", fdate):
+                        fdate = today_tw
+                    by_date_code[(fdate, code)] = aircraft
+            print(
+                f"  [AirLabs] {label} -> {len(items)} rows, {matched} with valid JX aircraft",
+                flush=True,
+            )
+        except Exception as e:
+            print(f"  [warn] AirLabs {label} failed: {e}", file=sys.stderr, flush=True)
+
+    return by_date_code, live_by_code
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(
         description="Collect Taiwan MOTC TDX Starlux actual flight status into monthly JSON"
@@ -455,6 +578,35 @@ def main() -> int:
         print("No Starlux FIDS records returned from TDX.", flush=True)
         return 0
 
+    now_utc = dt.datetime.now(dt.timezone.utc)
+    now_iso = now_utc.strftime("%Y-%m-%dT%H:%M:%SZ")
+    now_tw_dt = now_utc + dt.timedelta(hours=8)
+    now_tw = now_tw_dt.strftime("%Y-%m-%d %H:%M (UTC+8)")
+    today_tw = now_tw_dt.strftime("%Y-%m-%d")
+
+    # Enrich TDX records with real assigned aircraft types from AirLabs
+    # (/schedules + live /flights) since TPE TDX FIDS omits AircraftType.
+    airlabs_key = os.environ.get("AIRLABS_API_KEY", "").strip()
+    airlabs_enriched = 0
+    if airlabs_key:
+        by_date_code, live_by_code = fetch_airlabs_aircraft_assignments(
+            airlabs_key,
+            today_tw=today_tw,
+        )
+        for rec in all_records:
+            if rec.get("aircraft"):
+                continue
+            ac = by_date_code.get((rec["date"], rec["code"]))
+            if not ac and rec["date"] == today_tw:
+                ac = live_by_code.get(rec["code"])
+            if ac:
+                rec["aircraft"] = ac
+                airlabs_enriched += 1
+        print(
+            f"  [AirLabs] Enriched {airlabs_enriched} TDX records with valid JX aircraft types.",
+            flush=True,
+        )
+
     # Group records by YYYY-MM
     by_month: dict[str, list[dict[str, Any]]] = {}
     for rec in all_records:
@@ -462,14 +614,14 @@ def main() -> int:
         by_month.setdefault(ym, []).append(rec)
 
     args.output_dir.mkdir(parents=True, exist_ok=True)
-    now_utc = dt.datetime.now(dt.timezone.utc)
-    now_iso = now_utc.strftime("%Y-%m-%dT%H:%M:%SZ")
-    now_tw = (now_utc + dt.timedelta(hours=8)).strftime("%Y-%m-%d %H:%M (UTC+8)")
     summary_lines = [
         "## 🛫 TDX 星宇實際起降紀錄同步報告",
         "",
         f"- **同步時間**：`{now_tw}`（UTC `{now_iso}`）",
         f"- **本次抓回航班筆數**：{len(all_records)} 筆（TPE / RMQ）",
+        f"- **AirLabs 實際派飛機型補齊**：{airlabs_enriched} 筆"
+        if airlabs_key
+        else "- **AirLabs 機型補齊**：未設定 `AIRLABS_API_KEY`（略過）",
         "",
     ]
 

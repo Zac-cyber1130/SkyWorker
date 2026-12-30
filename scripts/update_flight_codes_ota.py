@@ -84,7 +84,15 @@ def format_local_time_with_offset(
     return start_str, end_str
 
 
-def normalize_aircraft_label(raw_model: str) -> str:
+STARLUX_VALID_FLEET = {
+    "A321neo",
+    "A330-900neo",
+    "A350-900",
+    "A350-1000",
+}
+
+
+def normalize_aircraft_label(raw_model: str, airline_iata: str = STARLUX_IATA) -> str:
     text = (raw_model or "").strip()
     if not text:
         return ""
@@ -93,11 +101,27 @@ def normalize_aircraft_label(raw_model: str) -> str:
     # Map common ICAO/short forms
     mapping = {
         "A359": "A350-900",
+        "A350-900": "A350-900",
+        "A350-941": "A350-900",
+        "359": "A350-900",
         "A35K": "A350-1000",
+        "A350-1000": "A350-1000",
+        "A350-1041": "A350-1000",
+        "351": "A350-1000",
         "A339": "A330-900neo",
+        "A330-900": "A330-900neo",
+        "A330-900NEO": "A330-900neo",
+        "A330-941": "A330-900neo",
+        "339": "A330-900neo",
         "A21N": "A321neo",
+        "A321NEO": "A321neo",
+        "A321-252NX": "A321neo",
+        "32Q": "A321neo",
     }
-    return mapping.get(text.upper(), text)
+    mapped = mapping.get(text.upper(), text)
+    if airline_iata.strip().upper() == STARLUX_IATA and mapped not in STARLUX_VALID_FLEET:
+        return ""
+    return mapped
 
 
 def update_aircraft_in_notes(existing_notes: str, aircraft: str) -> str:

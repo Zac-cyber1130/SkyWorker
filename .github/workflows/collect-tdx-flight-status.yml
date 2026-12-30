@@ -48,6 +48,7 @@ jobs:
         env:
           TDX_CLIENT_ID: ${{ secrets.TDX_CLIENT_ID }}
           TDX_CLIENT_SECRET: ${{ secrets.TDX_CLIENT_SECRET }}
+          AIRLABS_API_KEY: ${{ secrets.AIRLABS_API_KEY }}
         run: |
           ARGS=()
           if [ "${{ inputs.dry_run }}" = "true" ]; then
