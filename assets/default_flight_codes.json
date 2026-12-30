@@ -1897,8 +1897,8 @@
     "destination": "",
     "destination_terminal": "",
     "destination_gate": "",
-    "start_time": "09:00",
-    "end_time": "17:00",
+    "start_time": "08:30",
+    "end_time": "17:30",
     "duration": "8小時00分鐘",
     "is_all_day": false,
     "notes": "地面勤務 / 訓練課程"
