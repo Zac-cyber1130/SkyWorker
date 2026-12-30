@@ -2,9 +2,9 @@ name: Update Flight Codes OTA (Flight Schedule API)
 
 on:
   schedule:
-    # 每週一 台灣時間 10:00 (UTC 02:00) 自動拉取星宇最新時刻表
-    # AirLabs 每月僅用 ~12 / 1,000 次；AeroDataBox 每月僅用 ~16 / 200 次
-    - cron: "0 2 * * 1"
+    # 每週一、四 台灣時間 10:23 (UTC 02:23，冷門分鐘避開整點排程尖峰) 自動拉取星宇最新時刻表
+    # AirLabs 月計 ~144 次（含每日 TDX 共 ~237 / 1,000 次）；AeroDataBox 月計 ~36 次（含每日 D+1 共 ~98 / 200 次）
+    - cron: "23 2 * * 1,4"
   workflow_dispatch:
     inputs:
       season:
