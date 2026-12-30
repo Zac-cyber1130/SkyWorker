@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter/foundation.dart';
+import 'package:http/http.dart' as http;
 
 import '../data/local_database.dart';
 import '../models/calendar_event.dart';
@@ -10,6 +11,7 @@ import '../models/shared_subscription.dart';
 import '../services/ai_analysis_service.dart';
 import '../services/cloud_sync_service.dart';
 import '../services/flight_code_ota_service.dart';
+import '../services/flight_status_service.dart';
 import '../services/secure_storage_service.dart';
 import '../theme/app_theme.dart';
 
@@ -1102,6 +1104,8 @@ class RosterController extends ChangeNotifier {
   /// database and merges updates into the local database without overwriting
   /// codes manually edited by the user.
   ///
+  Future<OtaFlightCodeSyncResult>? _inFlightOtaCheck;
+
   /// When [force] is false, automatically throttles checks to once every 24h.
   Future<OtaFlightCodeSyncResult> checkAndApplyFlightCodeOta({
     bool force = false,
@@ -1112,11 +1116,8 @@ class RosterController extends ChangeNotifier {
         message: '控制器已釋放，略過檢查',
       );
     }
-    if (_isCheckingFlightCodeOta) {
-      return const OtaFlightCodeSyncResult(
-        status: OtaSyncStatus.skipped,
-        message: '正在檢查代碼庫更新，請稍候…',
-      );
+    if (_inFlightOtaCheck != null) {
+      return _inFlightOtaCheck!;
     }
 
     if (!force && _otaFlightCodesCheckedAt.isNotEmpty) {
@@ -1133,6 +1134,20 @@ class RosterController extends ChangeNotifier {
       }
     }
 
+    final future = _runFlightCodeOtaCheck(force: force);
+    _inFlightOtaCheck = future;
+    try {
+      return await future;
+    } finally {
+      if (identical(_inFlightOtaCheck, future)) {
+        _inFlightOtaCheck = null;
+      }
+    }
+  }
+
+  Future<OtaFlightCodeSyncResult> _runFlightCodeOtaCheck({
+    required bool force,
+  }) async {
     _isCheckingFlightCodeOta = true;
     _safeNotify();
 
@@ -1248,6 +1263,160 @@ class RosterController extends ChangeNotifier {
     _rebuildEventIndex();
     _safeNotify();
     await _autoSyncIfEnabled();
+  }
+
+  /// Manually pulls the latest remote `flight_codes.json` (bypassing the 24h
+  /// throttle) and the monthly `flight_status/YYYY-MM.json`, then refreshes
+  /// flight events on [date] (times, terminals, duration, title, aircraft/notes).
+  Future<({int updatedEvents, bool success, String message})>
+      refreshDayEventsFromRemote(
+    DateTime date, {
+    http.Client? statusHttpClient,
+    String statusBaseUrl = FlightStatusService.defaultBaseUrl,
+  }) async {
+    final otaResult = await checkAndApplyFlightCodeOta(force: true);
+    if (_disposed) {
+      return (updatedEvents: 0, success: false, message: '頁面已關閉');
+    }
+
+    final statusMap = await FlightStatusService.fetchMonthlyStatus(
+      year: date.year,
+      month: date.month,
+      baseUrl: statusBaseUrl,
+      httpClient: statusHttpClient,
+      bypassCache: true,
+    );
+    if (_disposed) {
+      return (updatedEvents: 0, success: false, message: '頁面已關閉');
+    }
+
+    final dateKey = CalendarEvent.formatDateKey(date);
+    final dayEvents = eventsForDate(date);
+    final codeMap = flightCodeMap;
+    final aliasCodeMap = <String, FlightCode>{
+      for (final fc in _flightCodes)
+        FlightStatusService.normalizeFlightAlias(fc.normalizedCode): fc,
+    };
+
+    var dayFlightCount = 0;
+    var updatedCount = 0;
+
+    for (final ev in dayEvents) {
+      final codeUpper = ev.code.trim().toUpperCase();
+      if (ev.id == null ||
+          ev.isOffDay ||
+          codeUpper.isEmpty ||
+          codeUpper == 'LAYOVER') {
+        continue;
+      }
+
+      final alias = FlightStatusService.normalizeFlightAlias(codeUpper);
+      final fc = codeMap[codeUpper] ?? aliasCodeMap[alias];
+      final statusRec = statusMap['$dateKey|$alias'];
+      if (fc == null && statusRec == null) continue;
+
+      dayFlightCount++;
+
+      var nextNotes =
+          (fc != null && fc.notes.trim().isNotEmpty) ? fc.notes : ev.notes;
+      if (statusRec != null && statusRec.aircraft.isNotEmpty) {
+        nextNotes = _mergeAircraftIntoNotes(nextNotes, statusRec.aircraft);
+      }
+
+      final updated = ev.copyWith(
+        airline:
+            (fc != null && fc.airline.isNotEmpty) ? fc.airline : ev.airline,
+        title: (fc != null && fc.title.isNotEmpty) ? fc.title : ev.title,
+        origin: (fc != null && fc.origin.isNotEmpty) ? fc.origin : ev.origin,
+        originTerminal: (fc != null && fc.originTerminal.isNotEmpty)
+            ? fc.originTerminal
+            : ev.originTerminal,
+        destination: (fc != null && fc.destination.isNotEmpty)
+            ? fc.destination
+            : ev.destination,
+        destinationTerminal: (fc != null && fc.destinationTerminal.isNotEmpty)
+            ? fc.destinationTerminal
+            : ev.destinationTerminal,
+        startTime: (fc != null && fc.startTime.isNotEmpty)
+            ? fc.startTime
+            : ev.startTime,
+        endTime:
+            (fc != null && fc.endTime.isNotEmpty) ? fc.endTime : ev.endTime,
+        duration:
+            (fc != null && fc.duration.isNotEmpty) ? fc.duration : ev.duration,
+        notes: nextNotes,
+      );
+
+      final changed = updated.airline != ev.airline ||
+          updated.title != ev.title ||
+          updated.origin != ev.origin ||
+          updated.originTerminal != ev.originTerminal ||
+          updated.destination != ev.destination ||
+          updated.destinationTerminal != ev.destinationTerminal ||
+          updated.startTime != ev.startTime ||
+          updated.endTime != ev.endTime ||
+          updated.duration != ev.duration ||
+          updated.notes != ev.notes;
+
+      if (changed) {
+        await _db.saveCalendarEvent(updated);
+        updatedCount++;
+      }
+    }
+
+    if (updatedCount > 0) {
+      _events = await _db.getAllCalendarEvents();
+      _rebuildEventIndex();
+      _safeNotify();
+      await _autoSyncIfEnabled();
+    }
+
+    final verTag = _otaFlightCodesVersion > 0
+        ? '（代碼庫 v$_otaFlightCodesVersion）'
+        : '';
+
+    if (otaResult.status == OtaSyncStatus.failed &&
+        statusMap.isEmpty &&
+        updatedCount == 0) {
+      return (
+        updatedEvents: 0,
+        success: false,
+        message: '無法連線至雲端資料庫，請檢查網路後重試',
+      );
+    }
+
+    if (updatedCount > 0) {
+      return (
+        updatedEvents: updatedCount,
+        success: true,
+        message: '已更新 $updatedCount 筆行程資料$verTag',
+      );
+    }
+
+    if (dayFlightCount == 0) {
+      return (
+        updatedEvents: 0,
+        success: true,
+        message: '已同步最新代碼庫$verTag，本日無航班行程可更新',
+      );
+    }
+
+    return (
+      updatedEvents: 0,
+      success: true,
+      message: '本日 $dayFlightCount 筆行程已是最新資料$verTag',
+    );
+  }
+
+  static String _mergeAircraftIntoNotes(String existingNotes, String aircraft) {
+    final trimmedAc = aircraft.trim();
+    if (trimmedAc.isEmpty) return existingNotes;
+    if (existingNotes.trim().isEmpty) return '機型：$trimmedAc';
+    final pattern = RegExp(r'機型：[^｜|\n]+');
+    if (pattern.hasMatch(existingNotes)) {
+      return existingNotes.replaceFirst(pattern, '機型：$trimmedAc');
+    }
+    return '機型：$trimmedAc｜$existingNotes';
   }
 
   /// Persists that this browser has completed the one-time Web access passcode

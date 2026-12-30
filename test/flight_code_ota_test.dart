@@ -1,12 +1,16 @@
 import 'dart:convert';
 
 import 'package:flight_roster_sync/data/local_database.dart';
+import 'package:flight_roster_sync/models/calendar_event.dart';
 import 'package:flight_roster_sync/models/flight_code.dart';
+import 'package:flight_roster_sync/screens/calendar_screen.dart';
 import 'package:flight_roster_sync/services/flight_code_ota_service.dart';
 import 'package:flight_roster_sync/state/roster_controller.dart';
+import 'package:flight_roster_sync/theme/app_theme.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
 void main() {
@@ -180,6 +184,137 @@ void main() {
       expect(requestCount, countBeforeSkip);
 
       controller.dispose();
+    });
+
+    test(
+        'refreshDayEventsFromRemote updates selected day event times and aircraft from OTA + monthly flight_status',
+        () async {
+      final db = LocalDatabase(customDbPath: inMemoryDatabasePath);
+      addTearDown(() async => db.close());
+
+      final mockOtaClient = MockClient((req) async {
+        return http.Response(
+          jsonEncode({
+            'version': 20261231,
+            'season': '2026-W',
+            'updatedAt': '2026-12-30T00:00:00Z',
+            'codes': [
+              {
+                'code': 'JX870',
+                'return_code': 'JX871',
+                'airline': '星宇航空',
+                'title': '星宇航空 JX 870 (TPE → OKA)',
+                'origin': 'TPE',
+                'origin_terminal': '1',
+                'destination': 'OKA',
+                'destination_terminal': 'I',
+                'start_time': '11:45',
+                'end_time': '14:20',
+                'duration': '1小時35分鐘',
+                'is_all_day': false,
+                'notes': '機型：A321neo｜臺北市飛往沖繩（去程）',
+              },
+            ],
+          }),
+          200,
+          headers: {'content-type': 'application/json; charset=utf-8'},
+        );
+      });
+
+      final mockStatusClient = MockClient((req) async {
+        return http.Response(
+          jsonEncode({
+            'flights': {
+              '2026-12-30|JX870': {
+                'date': '2026-12-30',
+                'code': 'JX870',
+                'origin': 'TPE',
+                'destination': 'OKA',
+                'status': 'scheduled',
+                'aircraft': 'A330-900neo',
+              },
+            },
+          }),
+          200,
+          headers: {'content-type': 'application/json; charset=utf-8'},
+        );
+      });
+
+      final otaService = FlightCodeOtaService(
+        httpClient: mockOtaClient,
+        minValidCodes: 1,
+      );
+      final controller = RosterController(
+        database: db,
+        flightCodeOtaService: otaService,
+      );
+      await controller.initialize();
+      await controller.saveCalendarEvent(
+        const CalendarEvent(
+          dateKey: '2026-12-30',
+          code: 'JX870',
+          airline: '星宇航空',
+          title: '星宇航空 JX 870 (TPE → OKA)',
+          origin: 'TPE',
+          originTerminal: '1',
+          destination: 'OKA',
+          destinationTerminal: 'I',
+          startTime: '11:40',
+          endTime: '14:15',
+          duration: '1小時35分鐘',
+          notes: '機型：A321neo｜臺北市飛往沖繩（去程）',
+        ),
+      );
+
+      final result = await controller.refreshDayEventsFromRemote(
+        DateTime(2026, 12, 30),
+        statusHttpClient: mockStatusClient,
+      );
+
+      expect(result.success, isTrue);
+      expect(result.updatedEvents, 1);
+      expect(result.message, contains('已更新 1 筆行程資料'));
+
+      final updated = controller.eventsForDate(DateTime(2026, 12, 30)).first;
+      expect(updated.startTime, '11:45');
+      expect(updated.endTime, '14:20');
+      expect(updated.notes, contains('機型：A330-900neo'));
+      expect(updated.notes, contains('臺北市飛往沖繩（去程）'));
+
+      controller.dispose();
+    });
+
+    testWidgets(
+        'CalendarScreen renders 更新資料 button in crew mode and hides it in family mode',
+        (WidgetTester tester) async {
+      final db = LocalDatabase(customDbPath: inMemoryDatabasePath);
+      final controller = RosterController(database: db);
+      addTearDown(() async {
+        await tester.runAsync(() => db.close());
+        controller.dispose();
+      });
+
+      await tester.runAsync(() async {
+        await db.setSetting('app_mode', 'crew');
+        await controller.initialize();
+      });
+
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: AppTheme.build(controller.themeStyle),
+          home: CalendarScreen(controller: controller),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.text('更新資料'), findsOneWidget);
+
+      await tester.runAsync(() async {
+        await controller.switchAppMode(AppUserMode.family);
+      });
+      await tester.pumpAndSettle();
+
+      expect(find.text('更新資料'), findsNothing);
     });
   });
 }

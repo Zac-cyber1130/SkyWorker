@@ -107,9 +107,15 @@ class FlightStatusService {
     required int month,
     String baseUrl = defaultBaseUrl,
     http.Client? httpClient,
+    bool bypassCache = false,
   }) async {
     final ym = '$year-${month.toString().padLeft(2, '0')}';
-    final uri = Uri.parse('${baseUrl.trim()}/$ym.json');
+    var uri = Uri.parse('${baseUrl.trim()}/$ym.json');
+    if (bypassCache) {
+      final params = Map<String, String>.from(uri.queryParameters);
+      params['t'] = DateTime.now().millisecondsSinceEpoch.toString();
+      uri = uri.replace(queryParameters: params);
+    }
     final client = httpClient ?? http.Client();
     final ownsClient = httpClient == null;
     try {

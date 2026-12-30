@@ -28,6 +28,7 @@ class _CalendarScreenState extends State<CalendarScreen> {
 
   late DateTime _focusedMonth;
   late DateTime _selectedDate;
+  bool _isRefreshingDayData = false;
 
   @override
   void initState() {
@@ -35,6 +36,28 @@ class _CalendarScreenState extends State<CalendarScreen> {
     final now = DateTime.now();
     _focusedMonth = DateTime(now.year, now.month, 1);
     _selectedDate = DateTime(now.year, now.month, now.day);
+  }
+
+  Future<void> _refreshSelectedDayData() async {
+    if (_isRefreshingDayData) return;
+    setState(() => _isRefreshingDayData = true);
+    try {
+      final result =
+          await widget.controller.refreshDayEventsFromRemote(_selectedDate);
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(result.message)),
+      );
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('更新資料失敗：$e')),
+      );
+    } finally {
+      if (mounted) {
+        setState(() => _isRefreshingDayData = false);
+      }
+    }
   }
 
   void _changeMonth(int delta) {
@@ -349,7 +372,12 @@ class _CalendarScreenState extends State<CalendarScreen> {
                 ),
               ),
               SliverToBoxAdapter(
-                child: _buildSelectedDayHeader(theme, sky, dayEvents),
+                child: _buildSelectedDayHeader(
+                  theme,
+                  sky,
+                  dayEvents,
+                  readOnly: isShared || isFamily,
+                ),
               ),
               if (dayEvents.isEmpty)
                 SliverFillRemaining(
@@ -803,8 +831,9 @@ class _CalendarScreenState extends State<CalendarScreen> {
   Widget _buildSelectedDayHeader(
     ThemeData theme,
     SkyThemeExtension sky,
-    List<CalendarEvent> dayEvents,
-  ) {
+    List<CalendarEvent> dayEvents, {
+    bool readOnly = false,
+  }) {
     final weekday = _weekLabels[_selectedDate.weekday % 7];
     final dateTitle =
         '${_selectedDate.month.toString().padLeft(2, '0')}/${_selectedDate.day.toString().padLeft(2, '0')}（週$weekday）';
@@ -827,29 +856,82 @@ class _CalendarScreenState extends State<CalendarScreen> {
     }
 
     return Padding(
-      padding: const EdgeInsets.fromLTRB(18, 8, 18, 6),
-      child: Wrap(
-        spacing: 8,
-        runSpacing: 2,
-        crossAxisAlignment: WrapCrossAlignment.center,
+      padding: const EdgeInsets.fromLTRB(18, 8, 16, 6),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.center,
         children: [
-          Text(
-            dateTitle,
-            style: theme.textTheme.titleMedium?.copyWith(
-              fontWeight: FontWeight.w700,
-              fontFeatures: const [FontFeature.tabularFigures()],
+          Expanded(
+            child: Wrap(
+              spacing: 8,
+              runSpacing: 2,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              children: [
+                Text(
+                  dateTitle,
+                  style: theme.textTheme.titleMedium?.copyWith(
+                    fontWeight: FontWeight.w700,
+                    fontFeatures: const [FontFeature.tabularFigures()],
+                  ),
+                ),
+                Text(
+                  count == 0
+                      ? '無排班'
+                      : pairingSpan != null
+                          ? '整趟 $pairingSpan（共 $count 筆）'
+                          : '$count 筆行程',
+                  style: theme.textTheme.bodySmall?.copyWith(
+                    color: sky.mutedText,
+                  ),
+                ),
+              ],
             ),
           ),
-          Text(
-            count == 0
-                ? '無排班'
-                : pairingSpan != null
-                    ? '整趟 $pairingSpan（共 $count 筆）'
-                    : '$count 筆行程',
-            style: theme.textTheme.bodySmall?.copyWith(
-              color: sky.mutedText,
+          if (!readOnly) ...[
+            const SizedBox(width: 8),
+            OutlinedButton(
+              onPressed: _isRefreshingDayData ? null : _refreshSelectedDayData,
+              style: OutlinedButton.styleFrom(
+                backgroundColor: sky.surfaceCard,
+                foregroundColor: sky.accentBrand,
+                side: BorderSide(color: sky.borderSubtle),
+                shape: const StadiumBorder(),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 11,
+                  vertical: 4,
+                ),
+                minimumSize: const Size(0, 30),
+                tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+              ),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  if (_isRefreshingDayData)
+                    SizedBox(
+                      width: 13,
+                      height: 13,
+                      child: CircularProgressIndicator(
+                        strokeWidth: 1.8,
+                        color: sky.accentBrand,
+                      ),
+                    )
+                  else
+                    Icon(
+                      Icons.sync_rounded,
+                      size: 14,
+                      color: sky.accentBrand,
+                    ),
+                  const SizedBox(width: 4),
+                  Text(
+                    _isRefreshingDayData ? '更新中' : '更新資料',
+                    style: const TextStyle(
+                      fontSize: 12,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                ],
+              ),
             ),
-          ),
+          ],
         ],
       ),
     );
