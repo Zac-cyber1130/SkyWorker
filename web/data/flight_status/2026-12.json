@@ -1,7 +1,7 @@
 {
   "month": "2026-12",
   "source": "TDX (MOTC Taiwan)",
-  "updatedAt": "2026-12-30T14:30:21Z",
+  "updatedAt": "2026-12-30T20:44:03Z",
   "flights": {
     "2026-12-26|JX001": {
       "date": "2026-12-26",
@@ -4056,11 +4056,12 @@
       "code": "JX002",
       "origin": "TPE",
       "destination": "LAX",
-      "status": "scheduled",
+      "status": "departed",
       "schedDep": "2026-12-30T23:40",
-      "delayMin": 0,
-      "remark": "準時ON TIME",
-      "aircraft": "A350-1000"
+      "delayMin": 20,
+      "remark": "出發DEPARTED",
+      "aircraft": "A350-1000",
+      "actDep": "2026-12-31T00:00"
     },
     "2026-12-30|JX009": {
       "date": "2026-12-30",
@@ -4150,11 +4151,12 @@
       "code": "JX101",
       "origin": "TPE",
       "destination": "PRG",
-      "status": "scheduled",
+      "status": "departed",
       "schedDep": "2026-12-30T22:20",
-      "delayMin": 0,
-      "remark": "準時ON TIME",
-      "aircraft": "A350-1000"
+      "delayMin": 17,
+      "remark": "出發DEPARTED",
+      "aircraft": "A350-1000",
+      "actDep": "2026-12-30T22:37"
     },
     "2026-12-30|JX102": {
       "date": "2026-12-30",
@@ -4256,11 +4258,12 @@
       "code": "JX206",
       "origin": "MFM",
       "destination": "TPE",
-      "status": "scheduled",
+      "status": "arrived",
       "schedArr": "2026-12-30T22:25",
-      "delayMin": 0,
-      "remark": "準時ON TIME",
-      "aircraft": "A321neo"
+      "delayMin": 16,
+      "remark": "已到ARRIVED",
+      "aircraft": "A321neo",
+      "actArr": "2026-12-30T22:41"
     },
     "2026-12-30|JX233": {
       "date": "2026-12-30",
@@ -4574,11 +4577,12 @@
       "code": "JX706",
       "origin": "PQC",
       "destination": "TPE",
-      "status": "delayed",
+      "status": "arrived",
       "schedArr": "2026-12-30T23:20",
-      "delayMin": 0,
-      "remark": "時間更改SCHEDULE CHANGE",
-      "aircraft": "A321neo"
+      "delayMin": 19,
+      "remark": "已到ARRIVED",
+      "aircraft": "A321neo",
+      "actArr": "2026-12-30T23:39"
     },
     "2026-12-30|JX711": {
       "date": "2026-12-30",
@@ -4620,11 +4624,12 @@
       "code": "JX714",
       "origin": "SGN",
       "destination": "TPE",
-      "status": "scheduled",
+      "status": "arrived",
       "schedArr": "2026-12-30T22:20",
-      "delayMin": 0,
-      "remark": "準時ON TIME",
-      "aircraft": "A330-900neo"
+      "delayMin": 24,
+      "remark": "已到ARRIVED",
+      "aircraft": "A330-900neo",
+      "actArr": "2026-12-30T22:44"
     },
     "2026-12-30|JX715": {
       "date": "2026-12-30",
@@ -4713,11 +4718,12 @@
       "code": "JX742",
       "origin": "BKK",
       "destination": "TPE",
-      "status": "delayed",
+      "status": "arrived",
       "schedArr": "2026-12-30T18:25",
-      "delayMin": 0,
-      "remark": "時間更改SCHEDULE CHANGE",
-      "aircraft": "A350-900"
+      "delayMin": 343,
+      "remark": "已到ARRIVED",
+      "aircraft": "A350-900",
+      "actArr": "2026-12-31T00:08"
     },
     "2026-12-30|JX745": {
       "date": "2026-12-30",
@@ -4736,11 +4742,12 @@
       "code": "JX746",
       "origin": "BKK",
       "destination": "TPE",
-      "status": "delayed",
+      "status": "arrived",
       "schedArr": "2026-12-30T22:30",
-      "delayMin": 0,
-      "remark": "準時ON TIME",
-      "aircraft": "A350-900"
+      "delayMin": 29,
+      "remark": "已到ARRIVED",
+      "aircraft": "A350-900",
+      "actArr": "2026-12-30T22:59"
     },
     "2026-12-30|JX761": {
       "date": "2026-12-30",
@@ -4852,11 +4859,12 @@
       "code": "JX792",
       "origin": "CRK",
       "destination": "TPE",
-      "status": "scheduled",
+      "status": "arrived",
       "schedArr": "2026-12-30T22:20",
-      "delayMin": 0,
-      "remark": "準時ON TIME",
-      "aircraft": "A350-900"
+      "delayMin": 12,
+      "remark": "已到ARRIVED",
+      "aircraft": "A350-900",
+      "actArr": "2026-12-30T22:32"
     },
     "2026-12-30|JX800": {
       "date": "2026-12-30",
@@ -4923,11 +4931,12 @@
       "code": "JX805",
       "origin": "NRT",
       "destination": "TPE",
-      "status": "scheduled",
+      "status": "arrived",
       "schedArr": "2026-12-30T23:20",
-      "delayMin": 0,
-      "remark": "準時ON TIME",
-      "aircraft": "A350-1000"
+      "delayMin": 9,
+      "remark": "已到ARRIVED",
+      "aircraft": "A350-1000",
+      "actArr": "2026-12-30T23:29"
     },
     "2026-12-30|JX820": {
       "date": "2026-12-30",
@@ -4993,11 +5002,12 @@
       "code": "JX839",
       "origin": "NGO",
       "destination": "TPE",
-      "status": "scheduled",
+      "status": "arrived",
       "schedArr": "2026-12-30T22:50",
-      "delayMin": 0,
-      "remark": "準時ON TIME",
-      "aircraft": "A330-900neo"
+      "delayMin": -10,
+      "remark": "已到ARRIVED",
+      "aircraft": "A330-900neo",
+      "actArr": "2026-12-30T22:40"
     },
     "2026-12-30|JX840": {
       "date": "2026-12-30",
@@ -5218,11 +5228,12 @@
       "code": "JX009",
       "origin": "ONT",
       "destination": "TPE",
-      "status": "delayed",
+      "status": "arrived",
       "schedArr": "2026-12-31T04:30",
-      "delayMin": 0,
-      "remark": "時間更改SCHEDULE CHANGE",
-      "aircraft": "A350-900"
+      "delayMin": -34,
+      "remark": "已到ARRIVED",
+      "aircraft": "A350-900",
+      "actArr": "2026-12-31T03:56"
     },
     "2026-12-31|JX011": {
       "date": "2026-12-31",
@@ -5240,11 +5251,12 @@
       "code": "JX012",
       "origin": "TPE",
       "destination": "SFO",
-      "status": "scheduled",
+      "status": "departed",
       "schedDep": "2026-12-31T00:05",
-      "delayMin": 0,
-      "remark": "準時ON TIME",
-      "aircraft": "A350-900"
+      "delayMin": 16,
+      "remark": "出發DEPARTED",
+      "aircraft": "A350-900",
+      "actDep": "2026-12-31T00:21"
     },
     "2026-12-31|JX025": {
       "date": "2026-12-31",
@@ -5273,11 +5285,12 @@
       "code": "JX031",
       "origin": "SEA",
       "destination": "TPE",
-      "status": "delayed",
+      "status": "arrived",
       "schedArr": "2026-12-31T04:55",
-      "delayMin": 0,
-      "remark": "時間更改SCHEDULE CHANGE",
-      "aircraft": "A350-900"
+      "delayMin": -39,
+      "remark": "已到ARRIVED",
+      "aircraft": "A350-900",
+      "actArr": "2026-12-31T04:16"
     },
     "2026-12-31|JX032": {
       "date": "2026-12-31",
@@ -5435,6 +5448,186 @@
       "delayMin": 0,
       "remark": "準時ON TIME",
       "aircraft": "A330-900neo"
+    },
+    "2026-12-31|JX300": {
+      "date": "2026-12-31",
+      "code": "JX300",
+      "origin": "RMQ",
+      "destination": "TAK",
+      "status": "scheduled",
+      "schedDep": "2026-12-31T08:50",
+      "remark": "準時"
+    },
+    "2026-12-31|JX301": {
+      "date": "2026-12-31",
+      "code": "JX301",
+      "origin": "TAK",
+      "destination": "RMQ",
+      "status": "scheduled",
+      "schedArr": "2026-12-31T15:40",
+      "remark": "準時"
+    },
+    "2026-12-31|JX302": {
+      "date": "2026-12-31",
+      "code": "JX302",
+      "origin": "RMQ",
+      "destination": "OKA",
+      "status": "scheduled",
+      "schedDep": "2026-12-31T15:20",
+      "remark": "準時"
+    },
+    "2026-12-31|JX303": {
+      "date": "2026-12-31",
+      "code": "JX303",
+      "origin": "OKA",
+      "destination": "RMQ",
+      "status": "scheduled",
+      "schedArr": "2026-12-31T19:40",
+      "remark": "準時"
+    },
+    "2026-12-31|JX306": {
+      "date": "2026-12-31",
+      "code": "JX306",
+      "origin": "RMQ",
+      "destination": "UKB",
+      "status": "scheduled",
+      "schedDep": "2026-12-31T09:00",
+      "remark": "準時"
+    },
+    "2026-12-31|JX307": {
+      "date": "2026-12-31",
+      "code": "JX307",
+      "origin": "UKB",
+      "destination": "RMQ",
+      "status": "scheduled",
+      "schedArr": "2026-12-31T16:00",
+      "remark": "準時"
+    },
+    "2026-12-31|JX310": {
+      "date": "2026-12-31",
+      "code": "JX310",
+      "origin": "RMQ",
+      "destination": "PUS",
+      "status": "scheduled",
+      "schedDep": "2026-12-31T08:00",
+      "remark": "準時"
+    },
+    "2026-12-31|JX311": {
+      "date": "2026-12-31",
+      "code": "JX311",
+      "origin": "PUS",
+      "destination": "RMQ",
+      "status": "scheduled",
+      "schedArr": "2026-12-31T14:00",
+      "remark": "準時"
+    },
+    "2026-12-31|JX312": {
+      "date": "2026-12-31",
+      "code": "JX312",
+      "origin": "RMQ",
+      "destination": "OKA",
+      "status": "scheduled",
+      "schedDep": "2026-12-31T17:00",
+      "remark": "準時"
+    },
+    "2026-12-31|JX313": {
+      "date": "2026-12-31",
+      "code": "JX313",
+      "origin": "OKA",
+      "destination": "RMQ",
+      "status": "scheduled",
+      "schedArr": "2026-12-31T21:20",
+      "remark": "準時"
+    },
+    "2026-12-31|JX314": {
+      "date": "2026-12-31",
+      "code": "JX314",
+      "origin": "RMQ",
+      "destination": "NRT",
+      "status": "scheduled",
+      "schedDep": "2026-12-31T09:15",
+      "remark": "準時"
+    },
+    "2026-12-31|JX315": {
+      "date": "2026-12-31",
+      "code": "JX315",
+      "origin": "NRT",
+      "destination": "RMQ",
+      "status": "scheduled",
+      "schedArr": "2026-12-31T17:55",
+      "remark": "準時"
+    },
+    "2026-12-31|JX316": {
+      "date": "2026-12-31",
+      "code": "JX316",
+      "origin": "RMQ",
+      "destination": "KMJ",
+      "status": "scheduled",
+      "schedDep": "2026-12-31T15:05",
+      "remark": "準時"
+    },
+    "2026-12-31|JX317": {
+      "date": "2026-12-31",
+      "code": "JX317",
+      "origin": "KMJ",
+      "destination": "RMQ",
+      "status": "scheduled",
+      "schedArr": "2026-12-31T21:05",
+      "remark": "準時"
+    },
+    "2026-12-31|JX318": {
+      "date": "2026-12-31",
+      "code": "JX318",
+      "origin": "RMQ",
+      "destination": "CTS",
+      "status": "scheduled",
+      "schedDep": "2026-12-31T10:20",
+      "remark": "準時"
+    },
+    "2026-12-31|JX319": {
+      "date": "2026-12-31",
+      "code": "JX319",
+      "origin": "CTS",
+      "destination": "RMQ",
+      "status": "scheduled",
+      "schedArr": "2026-12-31T19:55",
+      "remark": "準時"
+    },
+    "2026-12-31|JX320": {
+      "date": "2026-12-31",
+      "code": "JX320",
+      "origin": "RMQ",
+      "destination": "NGO",
+      "status": "scheduled",
+      "schedDep": "2026-12-31T07:05",
+      "remark": "準時"
+    },
+    "2026-12-31|JX321": {
+      "date": "2026-12-31",
+      "code": "JX321",
+      "origin": "NGO",
+      "destination": "RMQ",
+      "status": "scheduled",
+      "schedArr": "2026-12-31T14:20",
+      "remark": "準時"
+    },
+    "2026-12-31|JX331": {
+      "date": "2026-12-31",
+      "code": "JX331",
+      "origin": "RMQ",
+      "destination": "MFM",
+      "status": "scheduled",
+      "schedDep": "2026-12-31T17:20",
+      "remark": "準時"
+    },
+    "2026-12-31|JX332": {
+      "date": "2026-12-31",
+      "code": "JX332",
+      "origin": "MFM",
+      "destination": "RMQ",
+      "status": "scheduled",
+      "schedArr": "2026-12-31T21:10",
+      "remark": "準時"
     },
     "2026-12-31|JX703": {
       "date": "2026-12-31",
