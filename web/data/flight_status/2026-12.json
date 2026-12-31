@@ -1,7 +1,7 @@
 {
   "month": "2026-12",
   "source": "TDX (MOTC Taiwan)",
-  "updatedAt": "2026-12-31T14:41:57Z",
+  "updatedAt": "2026-12-31T20:54:03Z",
   "flights": {
     "2026-12-26|JX001": {
       "date": "2026-12-26",
@@ -5218,11 +5218,12 @@
       "code": "JX002",
       "origin": "TPE",
       "destination": "LAX",
-      "status": "scheduled",
+      "status": "departed",
       "schedDep": "2026-12-31T23:40",
-      "delayMin": 0,
-      "remark": "準時ON TIME",
-      "aircraft": "A350-1000"
+      "delayMin": 15,
+      "remark": "出發DEPARTED",
+      "aircraft": "A350-1000",
+      "actDep": "2026-12-31T23:55"
     },
     "2026-12-31|JX009": {
       "date": "2026-12-31",
@@ -5418,9 +5419,9 @@
       "destination": "TPE",
       "status": "arrived",
       "schedArr": "2026-12-31T22:25",
-      "delayMin": 3,
+      "delayMin": 9,
       "remark": "已到ARRIVED",
-      "actArr": "2026-12-31T22:28"
+      "actArr": "2026-12-31T22:34"
     },
     "2026-12-31|JX233": {
       "date": "2026-12-31",
@@ -5757,11 +5758,12 @@
       "code": "JX714",
       "origin": "SGN",
       "destination": "TPE",
-      "status": "scheduled",
+      "status": "arrived",
       "schedArr": "2026-12-31T22:30",
-      "delayMin": 0,
-      "remark": "準時ON TIME",
-      "aircraft": "A330-900neo"
+      "delayMin": 34,
+      "remark": "已到ARRIVED",
+      "aircraft": "A330-900neo",
+      "actArr": "2026-12-31T23:04"
     },
     "2026-12-31|JX715": {
       "date": "2026-12-31",
@@ -5990,11 +5992,12 @@
       "code": "JX792",
       "origin": "CRK",
       "destination": "TPE",
-      "status": "scheduled",
+      "status": "arrived",
       "schedArr": "2026-12-31T22:20",
-      "delayMin": 0,
-      "remark": "準時ON TIME",
-      "aircraft": "A321neo"
+      "delayMin": 32,
+      "remark": "已到ARRIVED",
+      "aircraft": "A321neo",
+      "actArr": "2026-12-31T22:52"
     },
     "2026-12-31|JX800": {
       "date": "2026-12-31",
@@ -6061,11 +6064,12 @@
       "code": "JX805",
       "origin": "NRT",
       "destination": "TPE",
-      "status": "scheduled",
+      "status": "arrived",
       "schedArr": "2026-12-31T23:20",
-      "delayMin": 0,
-      "remark": "準時ON TIME",
-      "aircraft": "A350-1000"
+      "delayMin": 24,
+      "remark": "已到ARRIVED",
+      "aircraft": "A350-1000",
+      "actArr": "2026-12-31T23:44"
     },
     "2026-12-31|JX820": {
       "date": "2026-12-31",
@@ -6154,11 +6158,12 @@
       "code": "JX839",
       "origin": "NGO",
       "destination": "TPE",
-      "status": "scheduled",
+      "status": "arrived",
       "schedArr": "2026-12-31T22:50",
-      "delayMin": 0,
-      "remark": "準時ON TIME",
-      "aircraft": "A330-900neo"
+      "delayMin": 2,
+      "remark": "已到ARRIVED",
+      "aircraft": "A330-900neo",
+      "actArr": "2026-12-31T22:52"
     },
     "2026-12-31|JX840": {
       "date": "2026-12-31",
