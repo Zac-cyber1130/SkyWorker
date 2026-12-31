@@ -1,7 +1,7 @@
 {
   "month": "2027-01",
   "source": "TDX (MOTC Taiwan)",
-  "updatedAt": "2026-12-30T20:44:03Z",
+  "updatedAt": "2026-12-31T08:19:21Z",
   "flights": {
     "2027-01-01|JX001": {
       "date": "2027-01-01",
@@ -89,7 +89,7 @@
       "origin": "TPE",
       "destination": "PRG",
       "status": "scheduled",
-      "schedDep": "2027-01-01T21:15",
+      "schedDep": "2027-01-01T22:25",
       "delayMin": 0,
       "remark": "準時ON TIME"
     },
@@ -190,6 +190,16 @@
       "destination": "HKG",
       "status": "scheduled",
       "schedDep": "2027-01-01T08:55",
+      "delayMin": 0,
+      "remark": "準時ON TIME"
+    },
+    "2027-01-01|JX2339": {
+      "date": "2027-01-01",
+      "code": "JX2339",
+      "origin": "TSA",
+      "destination": "TPE",
+      "status": "scheduled",
+      "schedArr": "2027-01-01T12:20",
       "delayMin": 0,
       "remark": "準時ON TIME"
     },
