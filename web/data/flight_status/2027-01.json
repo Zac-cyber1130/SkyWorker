@@ -1,7 +1,7 @@
 {
   "month": "2027-01",
   "source": "TDX (MOTC Taiwan)",
-  "updatedAt": "2026-12-31T20:54:03Z",
+  "updatedAt": "2026-12-31T22:15:47Z",
   "flights": {
     "2027-01-01|JX001": {
       "date": "2027-01-01",
@@ -12,7 +12,7 @@
       "schedArr": "2027-01-01T05:25",
       "delayMin": 0,
       "remark": "時間更改SCHEDULE CHANGE",
-      "aircraft": "A350-900"
+      "aircraft": "A350-1000"
     },
     "2027-01-01|JX002": {
       "date": "2027-01-01",
@@ -53,11 +53,12 @@
       "code": "JX011",
       "origin": "SFO",
       "destination": "TPE",
-      "status": "delayed",
+      "status": "arrived",
       "schedArr": "2027-01-01T05:15",
-      "delayMin": 0,
-      "remark": "準時ON TIME",
-      "aircraft": "A350-900"
+      "delayMin": 33,
+      "remark": "已到ARRIVED",
+      "aircraft": "A350-900",
+      "actArr": "2027-01-01T05:48"
     },
     "2027-01-01|JX012": {
       "date": "2027-01-01",
@@ -75,11 +76,12 @@
       "code": "JX031",
       "origin": "SEA",
       "destination": "TPE",
-      "status": "delayed",
+      "status": "arrived",
       "schedArr": "2027-01-01T04:55",
-      "delayMin": 0,
-      "remark": "準時ON TIME",
-      "aircraft": "A350-900"
+      "delayMin": 29,
+      "remark": "已到ARRIVED",
+      "aircraft": "A350-900",
+      "actArr": "2027-01-01T05:24"
     },
     "2027-01-01|JX032": {
       "date": "2027-01-01",
@@ -311,7 +313,7 @@
       "destination": "PUS",
       "status": "scheduled",
       "schedDep": "2027-01-01T08:00",
-      "remark": "準時"
+      "remark": "報到"
     },
     "2027-01-01|JX311": {
       "date": "2027-01-01",
@@ -401,7 +403,7 @@
       "destination": "MFM",
       "status": "scheduled",
       "schedDep": "2027-01-01T07:45",
-      "remark": "準時"
+      "remark": "報到"
     },
     "2027-01-01|JX330": {
       "date": "2027-01-01",
