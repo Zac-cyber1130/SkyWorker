@@ -1,7 +1,7 @@
 {
-  "version": 20261232,
+  "version": 20261233,
   "season": "2026-W",
-  "updatedAt": "2026-12-31T06:23:20Z",
+  "updatedAt": "2026-12-31T09:33:06Z",
   "notes": "2026 冬季班表基準資料庫（星宇航空 JX 全航線與常用執勤代碼）",
   "codes": [
     {
@@ -1543,7 +1543,7 @@
       "origin_terminal": "1",
       "origin_gate": "",
       "destination": "FUK",
-      "destination_terminal": "I",
+      "destination_terminal": "4",
       "destination_gate": "",
       "start_time": "14:45",
       "end_time": "18:00",
@@ -1557,7 +1557,7 @@
       "airline": "星宇航空",
       "title": "星宇航空 JX 841 (FUK → TPE)",
       "origin": "FUK",
-      "origin_terminal": "I",
+      "origin_terminal": "4",
       "origin_gate": "",
       "destination": "TPE",
       "destination_terminal": "1",
