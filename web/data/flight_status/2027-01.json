@@ -1,7 +1,7 @@
 {
   "month": "2027-01",
   "source": "TDX (MOTC Taiwan)",
-  "updatedAt": "2027-01-01T21:18:13Z",
+  "updatedAt": "2027-01-01T22:28:22Z",
   "flights": {
     "2027-01-01|JX001": {
       "date": "2027-01-01",
@@ -1156,11 +1156,12 @@
       "code": "JX001",
       "origin": "LAX",
       "destination": "TPE",
-      "status": "delayed",
+      "status": "arrived",
       "schedArr": "2027-01-02T05:15",
-      "delayMin": 0,
-      "remark": "時間更改SCHEDULE CHANGE",
-      "aircraft": "A350-1000"
+      "delayMin": 66,
+      "remark": "已到ARRIVED",
+      "aircraft": "A350-1000",
+      "actArr": "2027-01-02T06:21"
     },
     "2027-01-02|JX002": {
       "date": "2027-01-02",
@@ -1189,11 +1190,12 @@
       "code": "JX011",
       "origin": "SFO",
       "destination": "TPE",
-      "status": "delayed",
+      "status": "arrived",
       "schedArr": "2027-01-02T05:15",
-      "delayMin": 0,
-      "remark": "準時ON TIME",
-      "aircraft": "A350-1000"
+      "delayMin": 28,
+      "remark": "已到ARRIVED",
+      "aircraft": "A350-1000",
+      "actArr": "2027-01-02T05:43"
     },
     "2027-01-02|JX012": {
       "date": "2027-01-02",
@@ -1379,7 +1381,7 @@
       "destination": "SHI",
       "status": "scheduled",
       "schedDep": "2027-01-02T07:25",
-      "remark": "報到"
+      "remark": "檢查"
     },
     "2027-01-02|JX309": {
       "date": "2027-01-02",
@@ -1397,7 +1399,7 @@
       "destination": "PUS",
       "status": "scheduled",
       "schedDep": "2027-01-02T08:00",
-      "remark": "準時"
+      "remark": "報到"
     },
     "2027-01-02|JX311": {
       "date": "2027-01-02",
@@ -1487,7 +1489,7 @@
       "destination": "NGO",
       "status": "scheduled",
       "schedDep": "2027-01-02T07:05",
-      "remark": "報到"
+      "remark": "檢查"
     },
     "2027-01-02|JX321": {
       "date": "2027-01-02",
